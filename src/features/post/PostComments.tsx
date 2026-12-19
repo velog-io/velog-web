@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link } from '@tanstack/react-router';
 import { Minus, Plus } from 'lucide-react';
 import { graphqlFetch } from '@/lib/graphql/client';
 import { GET_REPLIES, WRITE_COMMENT } from '@/lib/graphql/post';
@@ -125,7 +125,7 @@ function CommentBody({
       <div className={styles.itemHead}>
         <div className={styles.person}>
           {user ? (
-            <Link to={`/@${user.username}/posts`} className={styles.avatar}>
+            <Link to={`/@${user.username}/posts` as string} className={styles.avatar}>
               <Avatar src={user.profile.thumbnail} name={name} />
             </Link>
           ) : (
@@ -135,7 +135,7 @@ function CommentBody({
           )}
           <div>
             <div className={styles.name}>
-              {user ? <Link to={`/@${user.username}/posts`}>{name}</Link> : name}
+              {user ? <Link to={`/@${user.username}/posts` as string}>{name}</Link> : name}
             </div>
             <div className={styles.date}>{formatDate(comment.created_at, new Date(renderedAt))}</div>
           </div>

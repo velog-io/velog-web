@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react';
 import type { SeriesPost } from '@/lib/graphql/types';
 import styles from './PostSeriesInfo.module.css';
@@ -25,7 +25,7 @@ export function PostSeriesInfo({ name, urlSlug, username, postId, posts }: PostS
   return (
     <section className={styles.card}>
       <h2>
-        <Link to={`/@${username}/series/${urlSlug}`}>{name}</Link>
+        <Link to={`/@${username}/series/${urlSlug}` as string}>{name}</Link>
       </h2>
       <span className={styles.ribbon} aria-hidden="true" />
       {open && (
@@ -33,7 +33,8 @@ export function PostSeriesInfo({ name, urlSlug, username, postId, posts }: PostS
           {posts.map((post) => (
             <li key={post.id}>
               <Link
-                to={`/@${post.user.username}/${post.url_slug}`}
+                to="/$username/$urlSlug"
+                params={{ username: `@${post.user.username}`, urlSlug: post.url_slug }}
                 className={post.id === postId ? styles.current : undefined}
               >
                 {post.title}
@@ -59,7 +60,7 @@ export function PostSeriesInfo({ name, urlSlug, username, postId, posts }: PostS
               aria-label="시리즈 이전 글"
               onClick={() => {
                 if (!previous) return;
-                navigate(`/@${previous.user.username}/${previous.url_slug}`);
+                void navigate({ to: "/$username/$urlSlug", params: { username: `@${previous.user.username}`, urlSlug: previous.url_slug } });
               }}
             >
               <ChevronLeft size={18} />
@@ -71,7 +72,7 @@ export function PostSeriesInfo({ name, urlSlug, username, postId, posts }: PostS
               aria-label="시리즈 다음 글"
               onClick={() => {
                 if (!next) return;
-                navigate(`/@${next.user.username}/${next.url_slug}`);
+                void navigate({ to: "/$username/$urlSlug", params: { username: `@${next.user.username}`, urlSlug: next.url_slug } });
               }}
             >
               <ChevronRight size={18} />

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link } from '@tanstack/react-router';
 import { Lock } from 'lucide-react';
 import type { Post } from '@/lib/graphql/types';
 import type { TocHeading } from '@/lib/markdown';
@@ -32,7 +32,7 @@ export function PostHead({ post, headings, renderedAt, followed, onToggleFollow 
         <div className={styles.sub}>
           <div className={styles.info}>
             <span className={styles.username}>
-              <Link to={`/@${post.user.username}/posts`}>{displayName}</Link>
+              <Link to={`/@${post.user.username}/posts` as string}>{displayName}</Link>
             </span>
             <span className={styles.separator}>·</span>
             <span>{formatDate(post.released_at, new Date(renderedAt))}</span>
@@ -62,7 +62,7 @@ export function PostHead({ post, headings, renderedAt, followed, onToggleFollow 
         {post.tags.length > 0 && (
           <div className={styles.tags}>
             {post.tags.map((tag) => (
-              <Link key={tag} to={`/tags/${slugify(tag)}`} className={styles.tag}>
+              <Link key={tag} to={`/tags/${slugify(tag)}` as string} className={styles.tag}>
                 {tag}
               </Link>
             ))}

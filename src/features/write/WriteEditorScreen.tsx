@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useRouter } from '@tanstack/react-router';
 import { slugify } from '@/lib/utils/slugify';
 import { CodeMirrorEditor, type CodeMirrorEditorHandle } from './CodeMirrorEditor';
 import { clearDraft, loadDraft, saveDraft, type WriteDraft } from './draftStorage';
@@ -25,6 +25,7 @@ type SeriesSelection = {
 
 export function WriteEditorScreen({ initial }: WriteEditorScreenProps) {
   const navigate = useNavigate();
+  const router = useRouter();
   const editorRef = useRef<CodeMirrorEditorHandle>(null);
   const slugTouched = useRef(Boolean(initial.post?.url_slug));
   const descriptionTouched = useRef(Boolean(initial.post?.short_description));
@@ -117,7 +118,7 @@ export function WriteEditorScreen({ initial }: WriteEditorScreenProps) {
         setPostId(saved.id);
         saveDraft({ ...draft, id: saved.id, urlSlug: saved.url_slug || draft.urlSlug });
         if (saved.id && saved.id !== postId) {
-          navigate(`/write?id=${saved.id}`, { replace: true });
+          void navigate({ to: "/write", search: { id: saved.id }, replace: true });
         }
       }
       showNotice('임시저장됨');
@@ -183,7 +184,7 @@ export function WriteEditorScreen({ initial }: WriteEditorScreenProps) {
       clearDraft(saved.id || postId);
       const username = saved.user?.username || initial.user?.username;
       if (username && saved.url_slug) {
-        navigate(`/@${username}/${saved.url_slug}`);
+        void navigate({ to: "/$username/$urlSlug", params: { username: `@${username}`, urlSlug: saved.url_slug } });
         return;
       }
       setPublishError('출간 결과를 확인하지 못했습니다.');
@@ -269,8 +270,8 @@ export function WriteEditorScreen({ initial }: WriteEditorScreenProps) {
               notice={notice}
               saving={saving}
               onGoBack={() => {
-                if (window.history.length > 1) navigate(-1);
-                else navigate('/');
+                if (window.history.length > 1) router.history.back();
+                else void navigate({ to: "/" });
               }}
               onTempSave={() => {
                 void tempSave();

@@ -1,0 +1,67 @@
+import { createFileRoute, notFound } from '@tanstack/react-router';
+import { createServerFn } from '@tanstack/react-start';
+import { getRequestHeader, getRequestUrl } from '@tanstack/react-start/server';
+import { Header } from '@/components/common/Header';
+import { PostViewer } from '@/features/post/PostViewer';
+import { buildPostHead } from '@/features/post/postMeta';
+import { getPostBySlug } from '@/lib/graphql/post';
+import { renderMarkdown } from '@/lib/markdown';
+
+const fetchPostSSR = createServerFn({ method: 'GET' })
+  .validator((data: { usernameParam: string; urlSlug: string }) => data)
+  .handler(async ({ data }) => {
+    const { usernameParam, urlSlug } = data;
+    if (!usernameParam.startsWith('@') || !urlSlug) {
+      return null;
+    }
+
+    const username = usernameParam.slice(1);
+    const cookie = getRequestHeader('cookie');
+    const post = await getPostBySlug(username, urlSlug, cookie ?? undefined);
+
+    if (!post) {
+      return null;
+    }
+
+    const { html, headings } = await renderMarkdown(post.body);
+    const siteUrl = getRequestUrl().origin;
+
+    return {
+      post,
+      html,
+      headings,
+      siteUrl,
+      renderedAt: new Date().toISOString(),
+    };
+  });
+
+export const Route = createFileRoute('/$username/$urlSlug')({
+  loader: async ({ params }) => {
+    const result = await fetchPostSSR({
+      data: {
+        usernameParam: params.username ?? '',
+        urlSlug: params.urlSlug ?? '',
+      },
+    });
+    if (!result) {
+      throw notFound();
+    }
+    return result;
+  },
+  head: ({ loaderData }) => {
+    if (!loaderData) return {};
+    return buildPostHead(loaderData.post, loaderData.siteUrl);
+  },
+  component: PostRoute,
+});
+
+function PostRoute() {
+  const { post, html, headings, renderedAt } = Route.useLoaderData();
+
+  return (
+    <div>
+      <Header username={post.user.username} velogTitle={post.user.velog_config?.title} />
+      <PostViewer post={post} html={html} headings={headings} renderedAt={renderedAt} />
+    </div>
+  );
+}

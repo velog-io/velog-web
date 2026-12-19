@@ -1,12 +1,11 @@
 {
   "include": [
-    "**/*",
-    "**/.server/**/*",
-    "**/.client/**/*",
-    ".react-router/types/**/*"
+    "**/*.ts",
+    "**/*.tsx"
   ],
   "exclude": [
-    "**/*.test.ts"
+    "node_modules",
+    "dist"
   ],
   "compilerOptions": {
     "lib": [
@@ -22,10 +21,6 @@
     "module": "ES2022",
     "moduleResolution": "bundler",
     "jsx": "react-jsx",
-    "rootDirs": [
-      ".",
-      "./.react-router/types"
-    ],
     "baseUrl": ".",
     "paths": {
       "@/*": [
@@ -33,7 +28,6 @@
       ]
     },
     "esModuleInterop": true,
-    "verbatimModuleSyntax": false,
     "noEmit": true,
     "resolveJsonModule": true,
     "skipLibCheck": true,

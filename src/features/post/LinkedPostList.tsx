@@ -1,4 +1,4 @@
-import { Link } from 'react-router';
+import { Link } from '@tanstack/react-router';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import type { LinkedPost, LinkedPosts } from '@/lib/graphql/types';
 import styles from './LinkedPostList.module.css';
@@ -11,7 +11,7 @@ function LinkedCard({ post, direction }: { post: LinkedPost; direction: 'previou
   const next = direction === 'next';
   return (
     <Link
-      to={`/@${post.user.username}/${post.url_slug}`}
+      to="/$username/$urlSlug" params={{ username: `@${post.user.username}`, urlSlug: post.url_slug }}
       className={next ? styles.cardNext : styles.card}
     >
       <span className={styles.icon} aria-hidden="true">

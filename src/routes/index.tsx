@@ -1,22 +1,25 @@
-import { Link } from 'react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
 import { Header } from '@/components/common/Header';
 import styles from './home.module.css';
 
-export function meta() {
-  return [{ title: 'velog' }];
-}
+export const Route = createFileRoute('/')({
+  head: () => ({
+    meta: [{ title: 'velog' }],
+  }),
+  component: HomeRoute,
+});
 
-export default function HomeRoute() {
+function HomeRoute() {
   return (
     <div>
       <Header />
       <main className={styles.main}>
-        <p className={styles.kicker}>React Router v7 · SSR</p>
+        <p className={styles.kicker}>TanStack Start · SSR</p>
         <h1>벨로그를 서버에서 다시 그립니다</h1>
         <p className={styles.lead}>
-          velog-web은 벨로그를 React Router v7 Framework Mode로 다시 작성한 SSR 앱입니다.
-          Vite 6, React 19, Bun 위에서 라우트 로더가 마크다운을 HTML로 렌더링하고, 포스트
-          제목과 본문, 목차를 첫 응답에 함께 내려줍니다.
+          velog-web은 벨로그를 TanStack Start로 다시 작성한 자체 호스팅 SSR 앱입니다.
+          Vite 8, React 19, Bun 위에서 서버 함수와 라우트 로더가 마크다운을 HTML로 렌더링하고,
+          포스트 제목과 본문, 목차를 첫 응답에 함께 내려줍니다.
         </p>
         <ul className={styles.points}>
           <li>포스트 뷰 <code>/@:username/:urlSlug</code> 를 서버에서 렌더링합니다.</li>

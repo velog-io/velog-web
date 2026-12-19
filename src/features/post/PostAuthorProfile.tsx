@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Facebook, Github, House, Mail, Twitter } from 'lucide-react';
-import { Link } from 'react-router';
+import { Link } from '@tanstack/react-router';
 import type { PostUser } from '@/lib/graphql/types';
 import styles from './PostAuthorProfile.module.css';
 
@@ -41,12 +41,12 @@ export function PostAuthorProfile({ user, followed, onToggleFollow }: PostAuthor
     <section className={styles.profile}>
       <div className={styles.row}>
         <div className={styles.identity}>
-          <Link to={profileUrl} className={styles.avatarLink} aria-label={`${displayName} 프로필`}>
+          <Link to={profileUrl as string} className={styles.avatarLink} aria-label={`${displayName} 프로필`}>
             <Avatar src={user.profile.thumbnail} name={displayName} />
           </Link>
           <div>
             <div className={styles.name}>
-              <Link to={profileUrl}>{displayName}</Link>
+              <Link to={profileUrl as string}>{displayName}</Link>
             </div>
             {user.profile.short_bio && <p className={styles.bio}>{user.profile.short_bio}</p>}
           </div>

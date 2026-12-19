@@ -1,4 +1,4 @@
-import { Link } from 'react-router';
+import { Link } from '@tanstack/react-router';
 import { Moon, Search, Sun } from 'lucide-react';
 import { useTheme } from '@/providers/AppProviders';
 import styles from './Header.module.css';
@@ -44,7 +44,7 @@ export function Header({ username, velogTitle }: HeaderProps) {
             <Link to="/" className={styles.markLink} aria-label="velog 홈">
               <VelogMark />
             </Link>
-            <Link to={`/@${username}/posts`} className={styles.velogTitle}>
+            <Link to={`/@${username}/posts` as string} className={styles.velogTitle}>
               {personalTitle}
             </Link>
           </div>
@@ -58,7 +58,7 @@ export function Header({ username, velogTitle }: HeaderProps) {
             <Sun className={styles.sun} size={22} strokeWidth={1.75} />
             <Moon className={styles.moon} size={20} strokeWidth={1.75} />
           </button>
-          <Link to={searchTo} className={styles.iconButton} aria-label="검색">
+          <Link to={searchTo as string} className={styles.iconButton} aria-label="검색">
             <Search size={22} strokeWidth={1.75} />
           </Link>
           <Link to="/write" className={styles.write}>
