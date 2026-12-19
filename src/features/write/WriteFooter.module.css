@@ -1,0 +1,95 @@
+.footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  width: 100%;
+  height: 4rem;
+  padding: 0 1rem;
+  background: var(--editor-footer);
+  box-shadow: 0px 0px 8px rgba(0, 0, 0, 0.1);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  height: 2.5rem;
+  padding: 0.5rem 1rem;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--text1);
+  font-size: 1.125rem;
+}
+
+.back svg {
+  margin-right: 0.5rem;
+}
+
+.back:hover,
+.back:focus-visible {
+  background: var(--slight-layer);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+.notice {
+  color: var(--primary1);
+  font-size: 0.875rem;
+  font-weight: bold;
+}
+
+.ghost,
+.publish {
+  height: 2.5rem;
+  padding: 0 1.125rem;
+  border: none;
+  border-radius: 4px;
+  font-size: 1.125rem;
+  font-weight: bold;
+}
+
+.ghost {
+  background: transparent;
+  color: var(--text2);
+}
+
+.ghost:hover,
+.ghost:focus-visible {
+  background: var(--slight-layer);
+}
+
+.publish {
+  background: var(--primary1);
+  color: var(--button-text);
+}
+
+.publish:hover,
+.publish:focus-visible {
+  background: var(--primary2);
+}
+
+.ghost:disabled,
+.publish:disabled {
+  cursor: not-allowed;
+  background: var(--bg-element4);
+  color: var(--text3);
+}
+
+@media (max-width: 375px) {
+  .back span {
+    display: none;
+  }
+
+  .back svg {
+    margin-right: 0;
+  }
+}

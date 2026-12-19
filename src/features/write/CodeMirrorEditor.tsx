@@ -1,0 +1,284 @@
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import type { EditorView } from '@codemirror/view';
+import { applyMarkdownCommand, type MarkdownCommand, type TextEdit, type TextRange } from './editorCommands';
+import { imageFilesFromTransfer, uploadImageIfConfigured } from './imageUpload';
+import styles from './CodeMirrorEditor.module.css';
+
+export type CodeMirrorEditorHandle = {
+  applyCommand: (command: MarkdownCommand) => void;
+  insertImageFile: (file: File) => void;
+  focus: () => void;
+};
+
+type CodeMirrorEditorProps = {
+  value: string;
+  postId?: string | null;
+  onChange: (value: string) => void;
+  onTempSave: () => void;
+  ref?: Ref<CodeMirrorEditorHandle>;
+};
+
+export function CodeMirrorEditor({ value, postId, onChange, onTempSave, ref }: CodeMirrorEditorProps) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const viewRef = useRef<EditorView | null>(null);
+  const valueRef = useRef(value);
+  const postIdRef = useRef(postId ?? null);
+  const onChangeRef = useRef(onChange);
+  const onTempSaveRef = useRef(onTempSave);
+  const applyingExternal = useRef(false);
+  const insertFilesRef = useRef<(view: EditorView, files: File[], coords?: { x: number; y: number }) => void>(
+    () => {},
+  );
+  const [booted, setBooted] = useState(false);
+
+  valueRef.current = value;
+  postIdRef.current = postId ?? null;
+  onChangeRef.current = onChange;
+  onTempSaveRef.current = onTempSave;
+
+  insertFilesRef.current = (view, files, coords) => {
+    void insertImageFiles(view, files, coords, () => viewRef.current, postIdRef);
+  };
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      applyCommand(command) {
+        const view = viewRef.current;
+        if (!view) return;
+        dispatchEdit(view, applyMarkdownCommand(view.state.doc.toString(), selectionOf(view), command));
+      },
+      insertImageFile(file) {
+        const view = viewRef.current;
+        if (!view) return;
+        insertFilesRef.current(view, [file]);
+      },
+      focus() {
+        viewRef.current?.focus();
+      },
+    }),
+    [],
+  );
+
+  useEffect(() => {
+    const parent = hostRef.current;
+    if (!parent) return;
+    let cancelled = false;
+    let view: EditorView | null = null;
+
+    void (async () => {
+      const [
+        { EditorState },
+        { EditorView, keymap, placeholder },
+        { markdown, markdownLanguage },
+        { defaultKeymap, history, historyKeymap },
+        { HighlightStyle, syntaxHighlighting },
+        { tags },
+      ] = await Promise.all([
+        import('@codemirror/state'),
+        import('@codemirror/view'),
+        import('@codemirror/lang-markdown'),
+        import('@codemirror/commands'),
+        import('@codemirror/language'),
+        import('@lezer/highlight'),
+      ]);
+      if (cancelled || !hostRef.current) return;
+
+      const highlight = HighlightStyle.define([
+        {
+          tag: tags.monospace,
+          fontFamily: "'Fira Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+        },
+        { tag: tags.heading1, fontSize: '2.5rem', fontWeight: '800', lineHeight: '1.5' },
+        { tag: tags.heading2, fontSize: '2rem', fontWeight: '700', lineHeight: '1.5' },
+        { tag: tags.heading3, fontSize: '1.5rem', fontWeight: '700', lineHeight: '1.5' },
+        { tag: tags.heading4, fontSize: '1.3125rem', fontWeight: '700', lineHeight: '1.5' },
+        { tag: tags.strong, fontWeight: '700' },
+        { tag: tags.emphasis, fontStyle: 'italic' },
+        { tag: tags.strikethrough, textDecoration: 'line-through' },
+        { tag: tags.link, color: 'var(--primary1)' },
+      ]);
+
+      const doc = valueRef.current;
+      const state = EditorState.create({
+        doc,
+        selection: { anchor: doc.length },
+        extensions: [
+          history(),
+          markdown({ base: markdownLanguage }),
+          syntaxHighlighting(highlight),
+          placeholder('당신의 이야기를 적어보세요...'),
+          EditorView.lineWrapping,
+          EditorView.theme({
+            '&': { backgroundColor: 'transparent', color: 'var(--text1)' },
+            '&.cm-focused': { outline: 'none' },
+            '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--text1)' },
+          }),
+          keymap.of([
+            {
+              key: 'Mod-b',
+              preventDefault: true,
+              run: (current) => {
+                dispatchEdit(current, applyMarkdownCommand(current.state.doc.toString(), selectionOf(current), { type: 'bold' }));
+                return true;
+              },
+            },
+            {
+              key: 'Mod-i',
+              preventDefault: true,
+              run: (current) => {
+                dispatchEdit(
+                  current,
+                  applyMarkdownCommand(current.state.doc.toString(), selectionOf(current), { type: 'italic' }),
+                );
+                return true;
+              },
+            },
+            {
+              key: 'Mod-s',
+              preventDefault: true,
+              run: () => {
+                onTempSaveRef.current();
+                return true;
+              },
+            },
+            {
+              key: 'Tab',
+              preventDefault: true,
+              run: (current) => {
+                current.dispatch(current.state.replaceSelection('  '));
+                return true;
+              },
+            },
+            ...defaultKeymap,
+            ...historyKeymap,
+          ]),
+          EditorView.updateListener.of((update) => {
+            if (!update.docChanged || applyingExternal.current) return;
+            onChangeRef.current(update.state.doc.toString());
+          }),
+          EditorView.domEventHandlers({
+            paste(event, current) {
+              const files = imageFilesFromTransfer(event.clipboardData);
+              if (files.length === 0) return false;
+              event.preventDefault();
+              insertFilesRef.current(current, files);
+              return true;
+            },
+            drop(event, current) {
+              const files = imageFilesFromTransfer(event.dataTransfer);
+              if (files.length === 0) return false;
+              event.preventDefault();
+              insertFilesRef.current(current, files, { x: event.clientX, y: event.clientY });
+              return true;
+            },
+            dragover(event) {
+              const types = event.dataTransfer?.types;
+              if (!types || !Array.from(types).includes('Files')) return false;
+              event.preventDefault();
+              return true;
+            },
+          }),
+        ],
+      });
+
+      view = new EditorView({ state, parent: hostRef.current });
+      viewRef.current = view;
+      syncDoc(view, valueRef.current, applyingExternal);
+      setBooted(true);
+    })();
+
+    return () => {
+      cancelled = true;
+      view?.destroy();
+      viewRef.current = null;
+      setBooted(false);
+    };
+  }, []);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    syncDoc(view, value, applyingExternal);
+  }, [value]);
+
+  return (
+    <div className={styles.host} data-write-editor>
+      {!booted && value.length === 0 ? (
+        <p className={styles.fallback}>당신의 이야기를 적어보세요...</p>
+      ) : null}
+      <div ref={hostRef} className={styles.mount} />
+    </div>
+  );
+}
+
+function selectionOf(view: EditorView): TextRange {
+  const range = view.state.selection.main;
+  return { from: range.from, to: range.to };
+}
+
+function dispatchEdit(view: EditorView, edit: TextEdit) {
+  const current = view.state.doc.toString();
+  const from = clamp(edit.selection.from, 0, edit.text.length);
+  const to = clamp(edit.selection.to, 0, edit.text.length);
+  view.dispatch({
+    ...(current === edit.text ? {} : { changes: { from: 0, to: current.length, insert: edit.text } }),
+    selection: { anchor: from, head: to },
+    scrollIntoView: true,
+  });
+  view.focus();
+}
+
+function syncDoc(view: EditorView, value: string, applyingExternal: { current: boolean }) {
+  const current = view.state.doc.toString();
+  if (current === value) return;
+  applyingExternal.current = true;
+  view.dispatch({
+    changes: { from: 0, to: current.length, insert: value },
+    selection: { anchor: value.length },
+  });
+  applyingExternal.current = false;
+}
+
+async function insertImageFiles(
+  view: EditorView,
+  files: File[],
+  coords: { x: number; y: number } | undefined,
+  getView: () => EditorView | null,
+  postIdRef: { current: string | null },
+) {
+  let current = view;
+  if (coords) {
+    const pos = current.posAtCoords(coords);
+    if (pos != null) current.dispatch({ selection: { anchor: pos } });
+  }
+
+  for (const file of files) {
+    const active = getView() ?? current;
+    const blobUrl = URL.createObjectURL(file);
+    dispatchEdit(
+      active,
+      applyMarkdownCommand(active.state.doc.toString(), selectionOf(active), {
+        type: 'image',
+        url: blobUrl,
+        alt: 'image',
+      }),
+    );
+    current = getView() ?? active;
+    const uploaded = await uploadImageIfConfigured(file, postIdRef.current);
+    const latest = getView();
+    if (!uploaded || !latest) continue;
+    const needle = `![image](${blobUrl})`;
+    const doc = latest.state.doc.toString();
+    const index = doc.indexOf(needle);
+    if (index < 0) continue;
+    latest.dispatch({
+      changes: { from: index, to: index + needle.length, insert: `![image](${uploaded})` },
+    });
+    URL.revokeObjectURL(blobUrl);
+  }
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}

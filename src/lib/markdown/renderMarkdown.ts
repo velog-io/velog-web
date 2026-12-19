@@ -130,6 +130,7 @@ export function sanitizeMarkdownHtml(html: string): string {
       },
     },
     allowedIframeHostnames: ['www.youtube.com', 'codesandbox.io', 'codepen.io'],
+    allowedSchemes: ['http', 'https', 'ftp', 'mailto', 'blob'],
     disallowedTagsMode: 'discard',
   });
 }

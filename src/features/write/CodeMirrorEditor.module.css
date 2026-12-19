@@ -1,0 +1,68 @@
+.host {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.mount {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+.host :global(.cm-editor) {
+  height: 100%;
+  background: transparent;
+  color: var(--text1);
+}
+
+.host :global(.cm-editor.cm-focused) {
+  outline: none;
+}
+
+.host :global(.cm-scroller) {
+  overflow: auto;
+  font-family: inherit;
+  line-height: 1.5;
+}
+
+.host :global(.cm-content) {
+  padding: 0 3rem 3rem;
+  color: var(--text1);
+  font-size: 1.125rem;
+  caret-color: var(--text1);
+}
+
+.host :global(.cm-placeholder) {
+  color: var(--text3);
+  font-style: italic;
+}
+
+.host :global(.cm-line) span {
+  font-family: inherit;
+}
+
+.fallback {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  margin: 0;
+  padding: 0 3rem;
+  color: var(--text3);
+  font-size: 1.125rem;
+  font-style: italic;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+@media (max-width: 767px) {
+  .host :global(.cm-content),
+  .fallback {
+    padding-right: 1rem;
+    padding-left: 1rem;
+    font-size: 0.875rem;
+  }
+}

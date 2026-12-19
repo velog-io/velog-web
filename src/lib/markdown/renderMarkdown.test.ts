@@ -126,4 +126,11 @@ $$
     expect(html).toContain('safe link');
     expect(html).toContain('https://velog.io');
   });
+
+  test('keeps blob image urls for local editor previews', async () => {
+    const markdown = '![image](blob:http://localhost/8c1c1b3e-1c3a-4c2a-9c2a-1)';
+    const { html } = await renderMarkdown(markdown);
+
+    expect(html).toContain('blob:http://localhost/8c1c1b3e-1c3a-4c2a-9c2a-1');
+  });
 });

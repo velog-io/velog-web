@@ -1,18 +1,15 @@
-import { Header } from '@/components/common/Header';
-import styles from './write.module.css';
+import { WriteEditorScreen } from '@/features/write/WriteEditorScreen';
+import { loadWritePage } from '@/features/write/writeApi';
+import type { Route } from './+types/write';
 
-export function meta() {
-  return [{ title: '새 글 작성 | velog' }];
+export async function loader({ request }: Route.LoaderArgs) {
+  return loadWritePage(request);
 }
 
-export default function WriteRoute() {
-  return (
-    <div>
-      <Header />
-      <main className={styles.main}>
-        <h1>새 글 작성</h1>
-        <p>에디터는 다음 단계에서 이 화면에 연결됩니다.</p>
-      </main>
-    </div>
-  );
+export function meta() {
+  return [{ title: '새 글 작성 - velog' }];
+}
+
+export default function WriteRoute({ loaderData }: Route.ComponentProps) {
+  return <WriteEditorScreen initial={loaderData} />;
 }
