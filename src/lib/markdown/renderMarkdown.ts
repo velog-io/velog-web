@@ -1,0 +1,158 @@
+import { unified } from 'unified';
+import remarkParse from 'remark-parse';
+import remarkGfm from 'remark-gfm';
+import remarkBreaks from 'remark-breaks';
+import remarkMath from 'remark-math';
+import remarkRehype from 'remark-rehype';
+import rehypeRaw from 'rehype-raw';
+import rehypeSlug from 'rehype-slug';
+import rehypeKatex from 'rehype-katex';
+import rehypeStringify from 'rehype-stringify';
+import sanitizeHtml from 'sanitize-html';
+import embedPlugin from './embedPlugin';
+import prismPlugin from './prismPlugin';
+import katexWhitelist from './katexWhitelist';
+
+export type TocHeading = {
+  id: string;
+  text: string;
+  level: number;
+};
+
+function sanitizeEventScript(htmlString: string): string {
+  return htmlString.replace(/ on\w+="[^"]*"/gi, '').replace(/ on\w+='[^']*'/gi, '');
+}
+
+function stripTags(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .trim();
+}
+
+function extractHeadings(html: string): TocHeading[] {
+  const headings: TocHeading[] = [];
+  const headingRegex = /<h([1-3])([^>]*)>([\s\S]*?)<\/h\1>/gi;
+  let match: RegExpExecArray | null;
+
+  while ((match = headingRegex.exec(html)) !== null) {
+    const level = Number(match[1]);
+    const attrs = match[2] ?? '';
+    const idMatch = attrs.match(/\sid=["']([^"']+)["']/i);
+    const text = stripTags(match[3] ?? '');
+    if (!idMatch || !text) continue;
+    headings.push({
+      id: idMatch[1],
+      text,
+      level,
+    });
+  }
+
+  return headings;
+}
+
+export function sanitizeMarkdownHtml(html: string): string {
+  const presanitized = sanitizeEventScript(html);
+  return sanitizeHtml(presanitized, {
+    allowedTags: [
+      'h1',
+      'h2',
+      'h3',
+      'h4',
+      'h5',
+      'h6',
+      'blockquote',
+      'p',
+      'a',
+      'ul',
+      'ol',
+      'nl',
+      'li',
+      'b',
+      'i',
+      'strong',
+      'em',
+      'strike',
+      's',
+      'del',
+      'code',
+      'hr',
+      'br',
+      'div',
+      'table',
+      'thead',
+      'caption',
+      'tbody',
+      'tr',
+      'th',
+      'td',
+      'pre',
+      'iframe',
+      'span',
+      'img',
+      'input',
+      ...katexWhitelist.tags,
+    ],
+    allowedAttributes: {
+      a: ['href', 'name', 'target', 'rel'],
+      img: ['src', 'alt', 'width', 'height'],
+      iframe: [
+        'src',
+        'allow',
+        'allowfullscreen',
+        'scrolling',
+        'class',
+        'sandbox',
+        'frameborder',
+        'allowtransparency',
+        'title',
+      ],
+      '*': ['class', 'id', 'aria-hidden'],
+      span: ['style'],
+      input: ['type'],
+      ol: ['start'],
+      ...katexWhitelist.attributes,
+    },
+    allowedStyles: {
+      '*': {
+        color: [
+          /^#(0x)?[0-9a-f]+$/i,
+          /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/,
+        ],
+        'text-align': [/^left$/, /^right$/, /^center$/],
+      },
+      span: {
+        ...katexWhitelist.styles,
+      },
+    },
+    allowedIframeHostnames: ['www.youtube.com', 'codesandbox.io', 'codepen.io'],
+    disallowedTagsMode: 'discard',
+  });
+}
+
+export async function renderMarkdown(
+  markdown: string,
+): Promise<{ html: string; headings: TocHeading[] }> {
+  const file = await unified()
+    .use(remarkParse)
+    .use(remarkGfm)
+    .use(remarkBreaks)
+    .use(remarkMath)
+    .use(embedPlugin)
+    .use(prismPlugin)
+    .use(remarkRehype, { allowDangerousHtml: true })
+    .use(rehypeRaw)
+    .use(rehypeSlug)
+    .use(rehypeKatex)
+    .use(rehypeStringify, { allowDangerousHtml: true })
+    .process(markdown);
+
+  const html = sanitizeMarkdownHtml(String(file));
+  const headings = extractHeadings(html);
+
+  return { html, headings };
+}

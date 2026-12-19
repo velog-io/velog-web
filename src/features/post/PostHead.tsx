@@ -1,0 +1,88 @@
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { Lock } from 'lucide-react';
+import type { Post } from '@/lib/graphql/types';
+import type { TocHeading } from '@/lib/markdown';
+import { formatDate } from '@/lib/utils/formatDate';
+import { slugify } from '@/lib/utils/slugify';
+import { MobileLikeButton, PostLikeShareButtons, usePostLike } from './PostLikeShareButtons';
+import { PostSeriesInfo } from './PostSeriesInfo';
+import { PostToc } from './PostToc';
+import styles from './PostHead.module.css';
+
+type PostHeadProps = {
+  post: Post;
+  headings: TocHeading[];
+  renderedAt: string;
+  followed: boolean;
+  onToggleFollow: () => void;
+};
+
+export function PostHead({ post, headings, renderedAt, followed, onToggleFollow }: PostHeadProps) {
+  const like = usePostLike(post.id, post.likes, post.liked);
+  const [followHover, setFollowHover] = useState(false);
+  const showThumbnail = Boolean(post.thumbnail && !post.body.includes(post.thumbnail));
+  const displayName = post.user.profile.display_name || post.user.username;
+  const followLabel = !followed ? '팔로우' : followHover ? '언팔로우' : '팔로잉';
+
+  return (
+    <header className={styles.head}>
+      <div className={styles.inner}>
+        <h1>{post.title}</h1>
+        <div className={styles.sub}>
+          <div className={styles.info}>
+            <span className={styles.username}>
+              <Link to={`/@${post.user.username}/posts`}>{displayName}</Link>
+            </span>
+            <span className={styles.separator}>·</span>
+            <span>{formatDate(post.released_at, new Date(renderedAt))}</span>
+            {post.is_private && (
+              <>
+                <span className={styles.separator}>·</span>
+                <span className={styles.lock}>
+                  <Lock size={14} strokeWidth={2.25} />
+                  비공개
+                </span>
+              </>
+            )}
+          </div>
+          <div className={styles.subRight}>
+            <button
+              type="button"
+              className={followed ? styles.following : styles.follow}
+              onClick={onToggleFollow}
+              onMouseEnter={() => setFollowHover(true)}
+              onMouseLeave={() => setFollowHover(false)}
+            >
+              {followLabel}
+            </button>
+            <MobileLikeButton {...like} />
+          </div>
+        </div>
+        {post.tags.length > 0 && (
+          <div className={styles.tags}>
+            {post.tags.map((tag) => (
+              <Link key={tag} to={`/tags/${slugify(tag)}`} className={styles.tag}>
+                {tag}
+              </Link>
+            ))}
+          </div>
+        )}
+        <PostLikeShareButtons {...like} />
+        <PostToc headings={headings} />
+        {post.series && post.series.series_posts && post.series.series_posts.length > 0 && (
+          <PostSeriesInfo
+            name={post.series.name}
+            urlSlug={post.series.url_slug}
+            username={post.user.username}
+            postId={post.id}
+            posts={post.series.series_posts.map((item) => item.post)}
+          />
+        )}
+      </div>
+      {showThumbnail && post.thumbnail && (
+        <img className={styles.thumbnail} src={post.thumbnail} alt="" />
+      )}
+    </header>
+  );
+}

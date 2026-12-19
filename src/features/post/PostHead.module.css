@@ -1,0 +1,166 @@
+.inner {
+  position: static;
+}
+
+.head h1 {
+  margin: 0 0 2rem;
+  color: var(--text1);
+  font-size: 3rem;
+  font-weight: 800;
+  line-height: 1.5;
+  letter-spacing: -0.004em;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  transition: color 0.125s ease-in;
+}
+
+.sub {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text2);
+  font-size: 1rem;
+}
+
+.info {
+  min-width: 0;
+}
+
+.username {
+  color: var(--text1);
+  font-weight: 700;
+}
+
+.username a:hover {
+  color: var(--text2);
+  text-decoration: underline;
+}
+
+.separator {
+  margin: 0 0.5rem;
+}
+
+.lock {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  background: #343a40;
+  color: #ffffff;
+  font-size: 0.875rem;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.lock svg {
+  margin-right: 0.35rem;
+}
+
+.subRight {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.follow,
+.following {
+  width: 96px;
+  height: 32px;
+  padding: 0;
+  border-radius: 16px;
+  background: var(--bg-element1);
+  font-size: 1rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.follow {
+  border: 1px solid var(--primary1);
+  color: var(--primary1);
+}
+
+.following {
+  border: 1px solid var(--bg-element6);
+  color: var(--bg-element6);
+}
+
+.following:hover {
+  border-color: var(--destructive1);
+  color: var(--destructive1);
+}
+
+.tags {
+  margin-top: 0.875rem;
+  margin-bottom: -0.875rem;
+  min-height: 0.875rem;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  height: 2rem;
+  margin-right: 0.875rem;
+  margin-bottom: 0.875rem;
+  padding: 0 1rem;
+  border-radius: 1rem;
+  background: var(--bg-tag);
+  color: var(--primary1);
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.tag:hover {
+  opacity: 0.75;
+}
+
+.thumbnail {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: 100vh;
+  margin: 2rem auto 0;
+  object-fit: contain;
+}
+
+@media (max-width: 1024px) {
+  .head h1 {
+    font-size: 2.25rem;
+  }
+
+  .follow,
+  .following {
+    width: 80px;
+    height: 24px;
+    font-size: 0.875rem;
+  }
+}
+
+@media (max-width: 768px) {
+  .info {
+    font-size: 0.875rem;
+  }
+
+  .sub {
+    margin-bottom: 0.75rem;
+  }
+
+  .tags {
+    margin-top: 0.5rem;
+    margin-bottom: -0.5rem;
+  }
+
+  .tag {
+    height: 1.5rem;
+    margin-right: 0.5rem;
+    margin-bottom: 0.5rem;
+    padding: 0 0.75rem;
+    border-radius: 0.75rem;
+    font-size: 0.75rem;
+  }
+
+  .thumbnail {
+    margin-top: 1.5rem;
+  }
+}

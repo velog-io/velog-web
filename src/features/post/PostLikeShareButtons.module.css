@@ -1,0 +1,114 @@
+.rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -7rem;
+  width: 4rem;
+}
+
+.pill {
+  position: sticky;
+  top: 80px;
+  width: 4rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.5rem;
+  border: 1px solid var(--border4);
+  border-radius: 2rem;
+  background: var(--bg-element2);
+}
+
+.circle,
+.circleActive {
+  width: 3rem;
+  height: 3rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--border3);
+  border-radius: 1.5rem;
+  background: var(--bg-element1);
+  color: var(--text3);
+}
+
+.circle:hover {
+  border-color: var(--text1);
+  color: var(--text1);
+}
+
+.circleActive {
+  border-color: var(--primary2);
+  background: var(--primary2);
+  color: var(--button-text);
+}
+
+.circleActive:hover {
+  border-color: var(--primary1);
+  background: var(--primary1);
+  color: var(--button-text);
+}
+
+.shareIcon {
+  width: 20px;
+  height: 20px;
+}
+
+.count {
+  margin: 0.5rem 0 1rem;
+  color: var(--text2);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.feedback {
+  margin-top: 0.35rem;
+  color: var(--primary1);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.mobile,
+.mobileLiked {
+  display: none;
+  align-items: center;
+  height: 1.5rem;
+  margin-left: 0.5rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border2);
+  border-radius: 0.75rem;
+  background: var(--bg-element1);
+  color: var(--text3);
+}
+
+.mobile svg,
+.mobileLiked svg {
+  margin-right: 0.5rem;
+}
+
+.mobile span,
+.mobileLiked span {
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.mobileLiked {
+  border-color: var(--primary2);
+  background: var(--primary2);
+  color: var(--button-text);
+}
+
+@media (max-width: 1024px) {
+  .rail {
+    display: none;
+  }
+
+  .mobile,
+  .mobileLiked {
+    display: inline-flex;
+  }
+}

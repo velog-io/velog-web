@@ -1,0 +1,22 @@
+.viewer {
+  position: relative;
+  width: 768px;
+  margin: 5.5rem auto 6rem;
+}
+
+.body {
+  margin-top: 5rem;
+}
+
+@media (max-width: 1024px) {
+  .viewer {
+    width: 100%;
+    margin-top: 2rem;
+    padding-right: 1rem;
+    padding-left: 1rem;
+  }
+
+  .body {
+    margin-top: 3rem;
+  }
+}

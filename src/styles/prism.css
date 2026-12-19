@@ -1,0 +1,170 @@
+.atom-one pre {
+  background: var(--prism-bg);
+}
+
+.atom-one code[class*='language-'],
+.atom-one pre[class*='language-'] {
+  color: var(--prism-default-text);
+  background: none;
+  text-align: left;
+  white-space: pre;
+  word-spacing: normal;
+  word-break: normal;
+  word-wrap: normal;
+  -moz-tab-size: 4;
+  -o-tab-size: 4;
+  tab-size: 4;
+  -webkit-hyphens: none;
+  -moz-hyphens: none;
+  -ms-hyphens: none;
+  hyphens: none;
+}
+
+.atom-one pre[class*='language-']::-moz-selection,
+.atom-one pre[class*='language-'] ::-moz-selection,
+.atom-one code[class*='language-']::-moz-selection,
+.atom-one code[class*='language-'] ::-moz-selection {
+  text-shadow: none;
+  background: var(--prism-selection-bg);
+}
+
+.atom-one pre[class*='language-']::selection,
+.atom-one pre[class*='language-'] ::selection,
+.atom-one code[class*='language-']::selection,
+.atom-one code[class*='language-'] ::selection {
+  text-shadow: none;
+  background: var(--prism-selection-bg);
+}
+
+@media print {
+  .atom-one code[class*='language-'],
+  .atom-one pre[class*='language-'] {
+    text-shadow: none;
+  }
+}
+
+.atom-one pre[class*='language-'] {
+  padding: 1em;
+  margin: 0.5em 0;
+  overflow: auto;
+}
+
+.atom-one :not(pre) > code[class*='language-'],
+.atom-one pre[class*='language-'] {
+  background: var(--prism-code-block-bg);
+}
+
+.atom-one :not(pre) > code[class*='language-'] {
+  padding: 0.1em;
+  border-radius: 0.3em;
+  white-space: normal;
+}
+
+.atom-one .token.comment,
+.atom-one .token.prolog,
+.atom-one .token.doctype,
+.atom-one .token.cdata {
+  color: var(--prism-code-1);
+}
+
+.atom-one .token.punctuation {
+  color: var(--prism-code-2);
+}
+
+.atom-one .token.selector,
+.atom-one .token.tag {
+  color: var(--prism-code-3);
+}
+
+.atom-one .token.property,
+.atom-one .token.boolean,
+.atom-one .token.number,
+.atom-one .token.constant,
+.atom-one .token.symbol,
+.atom-one .token.attr-name,
+.atom-one .token.deleted {
+  color: var(--prism-code-4);
+}
+
+.atom-one .token.string,
+.atom-one .token.char,
+.atom-one .token.attr-value,
+.atom-one .token.builtin,
+.atom-one .token.inserted {
+  color: var(--prism-code-6);
+}
+
+.atom-one .token.operator,
+.atom-one .token.entity,
+.atom-one .token.url,
+.atom-one .language-css .token.string,
+.atom-one .style .token.string {
+  color: var(--prism-code-5);
+}
+
+.atom-one .token.atrule,
+.atom-one .token.keyword {
+  color: var(--prism-code-7);
+}
+
+.atom-one .token.function {
+  color: var(--prism-code-8);
+}
+
+.atom-one .token.regex,
+.atom-one .token.important,
+.atom-one .token.variable {
+  color: var(--prism-code-9);
+}
+
+.atom-one .token.important,
+.atom-one .token.bold {
+  font-weight: bold;
+}
+
+.atom-one .token.italic {
+  font-style: italic;
+}
+
+.atom-one .token.entity {
+  cursor: help;
+}
+
+.atom-one pre.line-numbers {
+  position: relative;
+  padding-left: 3.8em;
+  counter-reset: linenumber;
+}
+
+.atom-one pre.line-numbers > code {
+  position: relative;
+}
+
+.atom-one .line-numbers .line-numbers-rows {
+  position: absolute;
+  pointer-events: none;
+  top: 0;
+  font-size: 100%;
+  left: -3.8em;
+  width: 3em;
+  letter-spacing: -1px;
+  border-right: 0;
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+}
+
+.atom-one .line-numbers-rows > span {
+  pointer-events: none;
+  display: block;
+  counter-increment: linenumber;
+}
+
+.atom-one .line-numbers-rows > span:before {
+  content: counter(linenumber);
+  color: var(--prism-line-number);
+  display: block;
+  padding-right: 0.8em;
+  text-align: right;
+}

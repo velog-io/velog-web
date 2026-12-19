@@ -1,0 +1,181 @@
+.header {
+  height: 4rem;
+}
+
+.inner {
+  width: 1728px;
+  max-width: 1728px;
+  height: 100%;
+  margin-left: auto;
+  margin-right: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  color: var(--text1);
+  font-weight: 700;
+  font-size: 1.3125rem;
+  font-family: 'Fira Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.wordmark {
+  display: block;
+  height: 1.5rem;
+  width: auto;
+  color: var(--text1);
+}
+
+.markLink {
+  display: flex;
+  align-items: center;
+  color: inherit;
+}
+
+.mark {
+  display: block;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-right: 1rem;
+  color: var(--text1);
+}
+
+.velogTitle {
+  display: block;
+  max-width: calc(100vw - 18rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: inherit;
+}
+
+.right {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.iconButton {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin-right: 0.25rem;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text1);
+}
+
+.iconButton:hover {
+  background: var(--slight-layer);
+}
+
+.sun,
+.moon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+:global(html[data-theme='dark']) .sun {
+  display: none;
+}
+
+:global(html:not([data-theme='dark'])) .moon {
+  display: none;
+}
+
+.write {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2rem;
+  margin-right: 0.75rem;
+  margin-left: 0.5rem;
+  padding: 0 1rem;
+  border: 1px solid var(--bg-element5);
+  border-radius: 1rem;
+  background: var(--bg-element2);
+  color: var(--bg-element5);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  transition: 0.125s all ease-in;
+}
+
+.write:hover {
+  background: var(--bg-element5);
+  color: var(--button-text);
+}
+
+.login {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2rem;
+  padding: 0 1rem;
+  border: none;
+  border-radius: 1rem;
+  background: var(--bg-element5);
+  color: var(--button-text);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  transition: 0.125s all ease-in;
+}
+
+.login:hover {
+  background: var(--bg-element6);
+}
+
+@media (max-width: 1919px) {
+  .inner {
+    width: 1376px;
+    max-width: 1376px;
+  }
+}
+
+@media (max-width: 1440px) {
+  .inner {
+    width: 1024px;
+    max-width: 1024px;
+  }
+}
+
+@media (max-width: 1056px) {
+  .inner {
+    width: calc(100% - 2rem);
+    max-width: none;
+  }
+}
+
+@media (max-width: 1024px) {
+  .brand {
+    font-size: 1.125rem;
+  }
+
+  .wordmark {
+    height: 1.25rem;
+  }
+
+  .mark {
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-right: 0.75rem;
+  }
+
+  .write {
+    display: none;
+  }
+}

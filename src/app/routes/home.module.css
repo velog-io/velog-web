@@ -1,0 +1,99 @@
+.main {
+  width: 768px;
+  margin: 4.5rem auto 6rem;
+  color: var(--text1);
+}
+
+.kicker {
+  margin: 0 0 0.75rem;
+  color: var(--primary1);
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.main h1 {
+  margin: 0;
+  font-size: 2.5rem;
+  font-weight: 800;
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+  word-break: keep-all;
+}
+
+.lead {
+  margin: 1.25rem 0 0;
+  color: var(--text2);
+  font-size: 1.125rem;
+  line-height: 1.75;
+  word-break: keep-all;
+}
+
+.points {
+  margin: 1.5rem 0 0;
+  padding-left: 1.25rem;
+  color: var(--text2);
+  line-height: 1.7;
+}
+
+.points li + li {
+  margin-top: 0.5rem;
+}
+
+.points code {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--bg-inline-code);
+  font-size: 0.9em;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 2rem;
+}
+
+.primary,
+.secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.5rem;
+  padding: 0 1.125rem;
+  border-radius: 4px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.primary {
+  background: var(--primary1);
+  color: var(--button-text);
+}
+
+.primary:hover {
+  background: var(--primary2);
+}
+
+.secondary {
+  border: 1px solid var(--bg-element5);
+  background: var(--bg-element2);
+  color: var(--bg-element5);
+}
+
+.secondary:hover {
+  background: var(--bg-element5);
+  color: var(--button-text);
+}
+
+@media (max-width: 1024px) {
+  .main {
+    width: 100%;
+    margin-top: 2.5rem;
+    padding: 0 1rem 4rem;
+  }
+
+  .main h1 {
+    font-size: 2rem;
+  }
+}

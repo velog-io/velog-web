@@ -1,0 +1,260 @@
+.velog-typography {
+  font-size: 1.125rem;
+  color: var(--text1);
+  transition: color 0.125s ease-in;
+  line-height: 1.7;
+  letter-spacing: -0.004em;
+  word-break: keep-all;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.velog-typography ul,
+.velog-typography ol {
+  padding-left: 2rem;
+  margin: 1em 0;
+}
+
+.velog-typography ul {
+  list-style: disc;
+}
+
+.velog-typography ol {
+  list-style: decimal;
+}
+
+.velog-typography li + li {
+  margin-top: 0.25rem;
+}
+
+.velog-typography p {
+  margin: 1em 0;
+}
+
+.velog-typography ul b,
+.velog-typography ol b,
+.velog-typography p b {
+  font-weight: 400;
+}
+
+.velog-typography ul code,
+.velog-typography ol code,
+.velog-typography p code {
+  background: var(--bg-inline-code);
+  padding: 0.2em 0.4em;
+  font-size: 85%;
+  border-radius: 3px;
+}
+
+.velog-typography ul a code,
+.velog-typography ol a code,
+.velog-typography p a code {
+  color: var(--primary1);
+}
+
+.velog-typography a {
+  color: var(--primary1);
+  text-decoration: none;
+}
+
+.velog-typography a:hover {
+  color: var(--primary1);
+  text-decoration: underline;
+}
+
+.velog-typography code {
+  font-family: 'Fira Mono', source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
+    monospace;
+}
+
+.velog-typography hr {
+  border: none;
+  height: 1px;
+  width: 100%;
+  background: var(--border3);
+  margin-top: 2rem;
+  margin-bottom: 2rem;
+}
+
+.velog-typography p img {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  margin-top: 3rem;
+  margin-bottom: 3rem;
+}
+
+.velog-typography h1 {
+  font-size: 2.5rem;
+}
+
+.velog-typography h2 {
+  font-size: 2rem;
+}
+
+.velog-typography h3 {
+  font-size: 1.5rem;
+}
+
+.velog-typography h4 {
+  font-size: 1.125rem;
+}
+
+.velog-typography h1,
+.velog-typography h2,
+.velog-typography h3,
+.velog-typography h4 {
+  line-height: 1.5;
+  margin-bottom: 1rem;
+  font-weight: 700;
+}
+
+.velog-typography p + h1,
+.velog-typography p + h2,
+.velog-typography p + h3,
+.velog-typography p + h4 {
+  margin-top: 2.5rem;
+}
+
+.velog-typography blockquote {
+  margin-top: 2rem;
+  margin-bottom: 2rem;
+  border-left: 4px solid var(--primary2);
+  border-top-right-radius: 4px;
+  border-bottom-right-radius: 4px;
+  background: var(--bg-element2);
+  margin-left: 0;
+  margin-right: 0;
+  padding: 1rem;
+  padding-left: 2rem;
+  color: var(--text1);
+}
+
+.velog-typography blockquote ul,
+.velog-typography blockquote ol {
+  padding-left: 1rem;
+}
+
+.velog-typography blockquote > *:first-child {
+  margin-top: 0;
+}
+
+.velog-typography blockquote > *:last-child {
+  margin-bottom: 0;
+}
+
+.velog-typography pre {
+  font-family: 'Fira Mono', source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
+    monospace;
+  font-size: 0.875rem;
+  padding: 1rem;
+  border-radius: 4px;
+  line-height: 1.5;
+  overflow-x: auto;
+  letter-spacing: 0px;
+}
+
+.velog-typography img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin-top: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.velog-typography iframe:not([id^='google_ads']) {
+  width: 768px;
+  height: 430px;
+  max-width: 100%;
+  background: black;
+  display: block;
+  margin: auto;
+  border: none;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.velog-typography .twitter-wrapper {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  border-left: none;
+  background: none;
+  padding: 0;
+}
+
+.velog-typography table {
+  min-width: 40%;
+  max-width: 100%;
+  border: 1px solid var(--border2);
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.velog-typography thead > tr > th {
+  border-bottom: 4px solid var(--border2);
+}
+
+.velog-typography th,
+.velog-typography td {
+  word-break: break-word;
+  padding: 0.5rem;
+}
+
+.velog-typography td + td,
+.velog-typography th + th {
+  border-left: 1px solid var(--border2);
+}
+
+.velog-typography tr:nth-child(even) {
+  background: var(--bg-element2);
+}
+
+.velog-typography tr:nth-child(odd) {
+  background: var(--bg-page1);
+}
+
+.velog-typography .katex-mathml {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .velog-typography {
+    font-size: 1rem;
+  }
+
+  .velog-typography h1 {
+    font-size: 2.25rem;
+  }
+
+  .velog-typography h2 {
+    font-size: 1.75rem;
+  }
+
+  .velog-typography h3 {
+    font-size: 1.25rem;
+  }
+
+  .velog-typography h4 {
+    font-size: 1rem;
+  }
+
+  .velog-typography h1,
+  .velog-typography h2,
+  .velog-typography h3,
+  .velog-typography h4 {
+    margin-bottom: 0.75rem;
+  }
+
+  .velog-typography p + h1,
+  .velog-typography p + h2,
+  .velog-typography p + h3,
+  .velog-typography p + h4 {
+    margin-top: 2rem;
+  }
+
+  .velog-typography pre {
+    font-size: 0.75rem;
+    padding: 0.75rem;
+  }
+}
