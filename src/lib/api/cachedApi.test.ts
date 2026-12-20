@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { getApiCacheHost } from '@/lib/graphql/client';
 import {
   getCachedTrendingPosts,
+  getCachedCuratedPosts, getCachedRecentPosts, getCachedTagPosts, getSponsoredFeeds,
   getTrendingPage,
   getTrendingPostsWithCache,
   mapCachedTrendingPost,
@@ -199,4 +200,49 @@ test('deduplicates cached posts without losing the raw pagination offset', async
   expect(page.posts).toHaveLength(1);
   expect(page.count).toBe(2);
   expect(page.source).toBe('cache');
+});
+
+test('recent uses the last post as cursor and curated stops on empty', async () => {
+  const page = await getCachedRecentPosts({}, async (url, init) => {
+    expect(String(url)).toBe(`${getApiCacheHost()}/api/posts`);
+    expect(init?.signal).toBeInstanceOf(AbortSignal);
+    return Response.json([livePost, { ...livePost, id: 'last' }]);
+  });
+  expect(page.cursor).toBe('last');
+  expect(page.posts[0].url_slug).toBe(livePost.urlSlug);
+  expect(await getCachedCuratedPosts({ cursor: 'a+b' }, async url => {
+    expect(String(url)).toEndWith('/api/curated-posts?cursor=a%2Bb');
+    return Response.json([]);
+  })).toEqual({ posts: [], cursor: null });
+});
+
+test('cursor feeds retry twice and propagate the last error', async () => {
+  let attempts = 0;
+  await expect(getCachedCuratedPosts({}, async () =>
+    new Response(null, { status: 500 + ++attempts }))).rejects.toThrow('503');
+  expect(attempts).toBe(3);
+});
+
+test('tag posts preserve server pagination and distinguish empty from errors', async () => {
+  const data = { tagName: 'C++', tagNames: ['C++'], posts: [livePost], count: 44, nextCursor: 'token' };
+  const input = { tag: 'C++', limit: 1, cursor: 'x/y' };
+  expect(await getCachedTagPosts(input, async url => {
+    expect(String(url)).toEndWith('/api/tag-posts?tag=C%2B%2B&limit=1&cursor=x%2Fy');
+    return Response.json(data);
+  })).toEqual({ ...data, posts: [mapCachedTrendingPost(livePost)] });
+  await expect(getCachedTagPosts(input, async () => new Response(null, { status: 404 }))).rejects.toThrow();
+  await expect(getCachedTagPosts(input, async () => Response.json({}))).rejects.toThrow();
+  expect((await getCachedTagPosts(input, async () =>
+    Response.json({ ...data, posts: [], count: 0, nextCursor: null }))).count).toBe(0);
+});
+
+test('sponsorship is optional and only links to web URLs', async () => {
+  const feed = { id: '1', title: 'Ad', link: 'https://example.com', shortDescription: 'Body',
+    thumbnail: null, userThumbnail: null, displayName: 'Company', startsAt: '', endsAt: '', isDisabled: false };
+  expect(await getSponsoredFeeds(async url => {
+    expect(String(url)).toEndWith('/api/sponsored-feeds');
+    return Response.json([feed, { ...feed, link: 'javascript:void(0)' }]);
+  })).toEqual([feed]);
+  expect(await getSponsoredFeeds(async () => { throw new DOMException('Timeout'); })).toEqual([]);
+  expect(await getSponsoredFeeds(async () => new Response(null, { status: 503 }))).toEqual([]);
 });
