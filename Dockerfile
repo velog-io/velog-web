@@ -1,0 +1,29 @@
+FROM oven/bun:1.4.4 AS base
+WORKDIR /app
+COPY package.json bun.lock ./
+
+FROM base AS production-deps
+RUN bun install --frozen-lockfile --production
+
+FROM base AS build
+RUN bun install --frozen-lockfile
+COPY . .
+# Public values only. Vite embeds these in the client bundle.
+ARG VITE_API_V2_HOST=https://v2.velog.io
+ARG VITE_API_V3_HOST=https://v3.velog.io
+ARG VITE_API_CACHE_HOST=https://cache.velcdn.com
+ARG VITE_SITE_URL=https://velog.io
+ARG VITE_TURNSTILE_SITE_KEY
+RUN bun run build
+
+FROM base AS runtime
+ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0
+COPY --from=production-deps /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
+COPY public ./public
+COPY src ./src
+COPY server.ts ./
+USER bun
+EXPOSE 3000
+HEALTHCHECK --timeout=5s CMD ["bun", "-e", "process.exit((await fetch('http://127.0.0.1:3000/healthz')).status === 200 ? 0 : 1)"]
+CMD ["bun", "run", "server.ts"]

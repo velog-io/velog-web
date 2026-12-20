@@ -111,12 +111,6 @@ export async function handleRequest(
   ssrHandler: SsrHandler,
   options: HandleRequestOptions = {},
 ) {
-  const response = await dispatch(request, proxyMode, ssrHandler, options);
-  return compressResponse(request, response);
-}
-
-async function dispatch(request: Request, proxyMode: boolean, ssrHandler: SsrHandler, options: HandleRequestOptions) {
-  const env = options.env ?? process.env;
   const url = new URL(request.url);
   let decodedPath: string;
   try {
@@ -126,7 +120,21 @@ async function dispatch(request: Request, proxyMode: boolean, ssrHandler: SsrHan
     throw error;
   }
 
-  if (decodedPath === '/healthz') return Response.json({ ok: true });
+  if (decodedPath === '/healthz') {
+    return new Response(request.method === 'HEAD' ? null : JSON.stringify({ ok: true }), {
+      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+    });
+  }
+
+  const response = await dispatch(request, proxyMode, ssrHandler, options, url, decodedPath);
+  return compressResponse(request, response);
+}
+
+async function dispatch(
+  request: Request, proxyMode: boolean, ssrHandler: SsrHandler,
+  options: HandleRequestOptions, url: URL, decodedPath: string,
+) {
+  const env = options.env ?? process.env;
   if (decodedPath === '/ads.txt') {
     return new Response(request.method === 'HEAD' ? null : ADS_TXT_BODY, {
       status: 200,
@@ -185,11 +193,28 @@ if (import.meta.main) {
   const { default: ssrHandler }: { default: SsrHandler } = await import(SERVER_ENTRY);
   const { port, hostname, proxyMode } = serverConfig(process.env);
   const options = productionOptions(process.env);
-  serve({
+  const server = serve({
+    gracefulShutdown: false,
     port,
     hostname,
     fetch: (request) => handleRequest(request, proxyMode, ssrHandler, options),
   });
+  let closing = false;
+  async function shutdown() {
+    if (closing) return;
+    closing = true;
+    setTimeout(() => process.exit(1), 25_000);
+    try {
+      await server.close();
+      process.exit(0);
+    } catch (error) {
+      console.error('Server shutdown failed', error);
+      process.exit(1);
+    }
+  }
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+
   console.log(`[velog-web] TanStack Start SSR server listening on http://${hostname}:${port}`);
   if (proxyMode) console.log('[velog-web] local API proxy enabled');
 }
