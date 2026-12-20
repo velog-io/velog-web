@@ -3,6 +3,7 @@ import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { AppProviders } from '@/providers/AppProviders';
+import { STATS_ENABLED } from '@/features/stats/availability';
 import { DEMO_POST } from '@/lib/graphql/demoPost';
 import { PostHead } from './PostHead';
 import { PostViewer } from './PostViewer';
@@ -56,7 +57,7 @@ test('hiding the rail for the sidebar ad leaves the mobile like button', async (
 test('only the author gets post controls in place of follow', async () => {
   const own = await markup(<PostHead {...headProps} isAuthor />);
   expect(own).toContain(`href="/write?id=${DEMO_POST.id}"`);
-  expect(own).toContain(`href="/post-stats/${DEMO_POST.id}"`);
+  expect(own.includes(`href="/post-stats/${DEMO_POST.id}"`)).toBe(STATS_ENABLED);
   expect(own).toContain('>삭제</button>');
   expect(own).not.toContain('팔로우');
   const reader = await markup(<PostHead {...headProps} />);

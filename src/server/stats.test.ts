@@ -8,6 +8,7 @@ const post = { id: 'p1', url_slug: '한글', title: 'my post', user };
 function fixture(viewer: typeof user | null = user) {
   const calls: Scope[] = [];
   const deps = {
+    enabled: true,
     requestViewer: async () => viewer,
     findPost: async () => post,
     read: createStatsCache(async (scope: Scope) => {
@@ -21,8 +22,19 @@ function fixture(viewer: typeof user | null = user) {
   };
 }
 
+test('disabled stats skip session lookup and reporting', async () => {
+  const owner = fixture();
+  owner.deps.enabled = false;
+  owner.deps.requestViewer = async () => { throw new Error('Unexpected session lookup'); };
+  const response = await owner.get('view=summary');
+  expect(response.status).toBe(404);
+  expect(await response.json()).toEqual({ error: 'STATS_DISABLED' });
+  expect(response.headers.get('cache-control')).toBe('private, no-store');
+  expect(owner.calls).toHaveLength(0);
+});
+
 test('guest, spoofed selectors and another account cannot query a private report', async () => {
-  expect((await statsApi(new Request('https://velog.io/api/stats'))).status).toBe(401);
+  expect((await fixture(null).get()).status).toBe(401);
   const other = fixture({ ...user, id: 'u2', username: 'kim2' });
   for (const query of ['postId=p1', 'slug=한글']) {
     const result = await other.get(query);
