@@ -122,12 +122,14 @@ export function Header({ username, velogTitle, initialUser = null }: HeaderProps
         )}
 
         <div className={styles.right}>
-          <Link to="/notifications" className={styles.iconButton} aria-label="알림">
-            <Bell size={21} strokeWidth={1.75} />
-            {unreadCount > 0 && (
-              <span className={styles.badge}>{unreadCount > 99 ? '99+' : unreadCount}</span>
-            )}
-          </Link>
+          {currentUser ? (
+            <Link to="/notifications" className={styles.iconButton} aria-label="알림">
+              <Bell size={21} strokeWidth={1.75} />
+              {unreadCount > 0 && (
+                <span className={styles.badge}>{unreadCount > 99 ? '99+' : unreadCount}</span>
+              )}
+            </Link>
+          ) : null}
           <button type="button" className={styles.iconButton} onClick={toggleTheme} aria-label="테마 전환">
             <Sun className={styles.sun} size={22} strokeWidth={1.75} />
             <Moon className={styles.moon} size={20} strokeWidth={1.75} />
