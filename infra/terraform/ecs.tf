@@ -49,7 +49,7 @@ resource "aws_ecs_service" "app" {
   cluster                            = aws_ecs_cluster.app.id
   task_definition                    = aws_ecs_task_definition.app.arn
   launch_type                        = "FARGATE"
-  desired_count                      = var.desired_count
+  desired_count                      = coalesce(var.desired_count, var.min_capacity)
   deployment_minimum_healthy_percent = 100
   deployment_maximum_percent         = 200
   health_check_grace_period_seconds  = 60
@@ -87,19 +87,22 @@ resource "aws_appautoscaling_target" "app" {
 }
 
 resource "aws_appautoscaling_policy" "app" {
-  for_each = var.enable_autoscaling ? {
+  for_each = var.enable_autoscaling ? merge({
     CPU    = var.cpu_target
     Memory = var.memory_target
-  } : {}
+  }, var.enable_request_scaling ? { Requests = var.requests_per_target } : {}) : {}
   name               = "${var.name_prefix}-${lower(each.key)}"
   policy_type        = "TargetTrackingScaling"
   resource_id        = aws_appautoscaling_target.app[0].resource_id
   scalable_dimension = aws_appautoscaling_target.app[0].scalable_dimension
   service_namespace  = aws_appautoscaling_target.app[0].service_namespace
   target_tracking_scaling_policy_configuration {
-    target_value = each.value
+    target_value       = each.value
+    scale_out_cooldown = 60
+    scale_in_cooldown  = 300
     predefined_metric_specification {
-      predefined_metric_type = "ECSServiceAverage${each.key}Utilization"
+      predefined_metric_type = each.key == "Requests" ? "ALBRequestCountPerTarget" : "ECSServiceAverage${each.key}Utilization"
+      resource_label         = each.key == "Requests" ? "${aws_lb.app.arn_suffix}/${aws_lb_target_group.app.arn_suffix}" : null
     }
   }
 }

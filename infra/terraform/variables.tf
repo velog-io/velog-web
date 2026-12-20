@@ -72,8 +72,16 @@ variable "memory" {
 }
 
 variable "desired_count" {
-  type    = number
-  default = 2
+  description = "Initial service size. Defaults to min_capacity."
+  type        = number
+  default     = null
+  validation {
+    condition = var.desired_count == null ? true : (
+      floor(var.desired_count) == var.desired_count && var.desired_count >= 0 &&
+      (!var.enable_autoscaling || (var.desired_count >= var.min_capacity && var.desired_count <= var.max_capacity))
+    )
+    error_message = "Use a nonnegative integer within the scaling limits when autoscaling is enabled."
+  }
 }
 
 variable "log_retention_days" {
@@ -88,27 +96,50 @@ variable "container_insights" {
 
 variable "enable_autoscaling" {
   type    = bool
-  default = false
+  default = true
 }
 
 variable "min_capacity" {
   type    = number
   default = 2
+  validation {
+    condition     = var.min_capacity >= 1 && floor(var.min_capacity) == var.min_capacity
+    error_message = "min_capacity must be a positive integer."
+  }
 }
 
 variable "max_capacity" {
   type    = number
-  default = 8
+  default = 10
+  validation {
+    condition     = var.max_capacity >= var.min_capacity && floor(var.max_capacity) == var.max_capacity
+    error_message = "max_capacity must be an integer at least as large as min_capacity."
+  }
 }
 
 variable "cpu_target" {
   type    = number
-  default = 60
+  default = 65
 }
 
 variable "memory_target" {
   type    = number
   default = 75
+}
+
+variable "enable_request_scaling" {
+  type    = bool
+  default = true
+}
+
+variable "requests_per_target" {
+  description = "ALB requests per target per minute."
+  type        = number
+  default     = 1000
+  validation {
+    condition     = var.requests_per_target > 0
+    error_message = "requests_per_target must be positive."
+  }
 }
 
 variable "environment" {

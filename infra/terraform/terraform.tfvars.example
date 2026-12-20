@@ -11,11 +11,18 @@ create_dns_record = false
 # dualstack = true
 # alb_ingress_cidrs = ["0.0.0.0/0", "::/0"]
 
-image_tag          = "latest"
-desired_count      = 2
-enable_autoscaling = false
-environment        = {}
-secrets            = {}
+image_tag   = "latest"
+environment = {}
+secrets     = {}
+
+enable_autoscaling = true
+min_capacity       = 2
+max_capacity       = 10
+# desired_count = 2 # defaults to min_capacity at creation
+# cpu_target = 65
+# memory_target = 75
+# enable_request_scaling = true
+# requests_per_target = 1000
 
 enable_github_oidc = true
 github_repository  = "OWNER/REPO"
