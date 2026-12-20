@@ -41,6 +41,8 @@ describe('Header auth visibility', () => {
 
     expect(html).not.toContain('새 글 작성');
     expect(html).not.toContain('href="/write"');
+    expect(html).not.toContain('aria-label="알림"');
+    expect(html).not.toContain('href="/notifications"');
     expect(html).toContain('로그인');
     expect(html).toContain('aria-label="검색"');
     expect(html).toContain('aria-label="테마 전환"');
@@ -51,6 +53,8 @@ describe('Header auth visibility', () => {
 
     expect(html).toContain('새 글 작성');
     expect(html).toContain('href="/write"');
+    expect(html).toContain('aria-label="알림"');
+    expect(html).toContain('href="/notifications"');
     expect(html).not.toContain('로그인');
     expect(html).toContain('aria-label="검색"');
     expect(html).toContain('aria-label="테마 전환"');
