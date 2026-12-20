@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { createCrawlerLookup } from './src/server/crawlerLookup';
+import { discoveryResponse, markdownResponse, type GeoOptions } from './src/server/geoEndpoints';
 import { serve } from 'srvx';
 import {
   handleLocalProxy,
@@ -10,7 +11,7 @@ import {
 import { applyRateLimit, type RateLimitOptions } from './src/server/rateLimit';
 import type { EnvLike } from './src/server/redisClient';
 import { applySsrCache, type SsrCacheOptions } from './src/server/ssrCache';
-import { handleTurnstileGate, type FetchLike, type TurnstileGateOptions } from './src/server/turnstileGate';
+import { handleTurnstileGate, isPostDetailPath, type FetchLike, type TurnstileGateOptions } from './src/server/turnstileGate';
 
 const CLIENT_DIR = path.resolve(process.cwd(), 'dist/client');
 const PUBLIC_DIR = path.resolve(process.cwd(), 'public');
@@ -79,6 +80,7 @@ type SsrHandler = { fetch: (request: Request) => Promise<Response> };
 
 export type HandleRequestOptions = {
   env?: EnvLike;
+  geo?: GeoOptions;
   turnstile?: TurnstileGateOptions;
   rateLimit?: RateLimitOptions;
   ssrCache?: SsrCacheOptions;
@@ -135,6 +137,9 @@ async function dispatch(request: Request, proxyMode: boolean, ssrHandler: SsrHan
     });
   }
 
+  const discovery = discoveryResponse(request.method, decodedPath);
+  if (discovery) return discovery;
+
   const staticRes = tryServeStatic(request, decodedPath);
   if (staticRes) return staticRes;
 
@@ -150,9 +155,17 @@ async function dispatch(request: Request, proxyMode: boolean, ssrHandler: SsrHan
   const limit = await applyRateLimit(request, { ...options.rateLimit, env });
   if (limit.limited) return limit.response;
 
-  const response = await applySsrCache(request, () => ssrHandler.fetch(request), { ...options.ssrCache, env });
-  if (!limit.headers) return response;
-  return withExtraHeaders(response, limit.headers);
+  const markdown = await markdownResponse(request, url.pathname, options.geo);
+  const response = markdown ?? await applySsrCache(request, () => ssrHandler.fetch(request), { ...options.ssrCache, env });
+
+  // Add Vary after HTML cache processing, including on hits from older entries.
+  if (!markdown && isPostDetailPath(url.pathname) && /^text\/html\b/i.test(response.headers.get('content-type') ?? '')) {
+    const vary = response.headers.get('vary');
+    if (!vary?.split(',').some(name => ['accept', '*'].includes(name.trim().toLowerCase()))) {
+      return withExtraHeaders(response, { ...limit.headers, Vary: vary ? vary + ', Accept' : 'Accept' });
+    }
+  }
+  return limit.headers ? withExtraHeaders(response, limit.headers) : response;
 }
 
 export function productionOptions(env: EnvLike, fetchRanges?: FetchLike): HandleRequestOptions {

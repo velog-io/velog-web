@@ -1,3 +1,4 @@
+import { prefersMarkdown } from "./geoEndpoints";
 import { getSharedRedis, type EnvLike } from "./redisClient";
 
 export type { EnvLike };
@@ -53,7 +54,8 @@ export function ssrCacheKey(url: URL, env: EnvLike = {}): string {
 }
 
 export function isSsrBypassPath(pathname: string): boolean {
-  if (pathname === "/healthz" || pathname === "/ads.txt") return true;
+  if (pathname.endsWith(".md")) return true;
+  if (pathname === "/healthz" || pathname === "/ads.txt" || pathname === "/robots.txt" || pathname === "/llms.txt") return true;
   return BYPASS_ROOTS.some((root) => pathname === root || pathname.startsWith(`${root}/`));
 }
 
@@ -228,7 +230,7 @@ function requestEligible(request: Request, url: URL): boolean {
   if (!freshness(request.headers, 86400)) return false;
   if (request.headers.has("authorization") || request.headers.has("proxy-authorization")) return false;
   if (hasSessionCookie(request.headers.get("cookie"))) return false;
-  if (isSsrBypassPath(url.pathname)) return false;
+  if (isSsrBypassPath(url.pathname) || prefersMarkdown(request.headers.get("accept"))) return false;
   return true;
 }
 

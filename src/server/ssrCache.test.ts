@@ -49,7 +49,7 @@ describe('ssr cache key and eligibility', () => {
     expect(hasSessionCookie('access_token=abc')).toBe(true);
     expect(hasSessionCookie('a=1; refresh_token=')).toBe(true);
     expect(hasSessionCookie('not_access_token=1')).toBe(false);
-    for (const path of ['/write', '/write/1', '/saves', '/lists/liked', '/notifications', '/setting', '/post-stats/1', '/register', '/email-login', '/email-change', '/proxy/v3/graphql', '/api/trending-posts', '/assets/app.js', '/__challenge/verify', '/healthz', '/ads.txt']) {
+    for (const path of ['/write', '/write/1', '/saves', '/lists/liked', '/notifications', '/setting', '/post-stats/1', '/register', '/email-login', '/email-change', '/proxy/v3/graphql', '/api/trending-posts', '/assets/app.js', '/__challenge/verify', '/healthz', '/ads.txt', '/robots.txt', '/llms.txt', '/@a/b.md']) {
       expect(isSsrBypassPath(path)).toBe(true);
     }
     expect(isSsrBypassPath('/@user/hello')).toBe(false);
@@ -358,4 +358,17 @@ test.skipIf(!existsSync(serverEntry))('built TanStack /search HTML round-trips t
   expect(hit.headers.get('X-Velog-Cache')).toBe('HIT');
   expect(hit.headers.get('Content-Type')).toBe(miss.headers.get('Content-Type'));
   expect(await hit.text()).toBe(body);
+});
+
+test('Markdown requests bypass HTML cache reads and writes', async () => {
+  const cache = memoryStore();
+  for (const suffix of ['', '.md']) {
+    const request = new Request('https://velog.io/@user/post' + suffix, {
+      headers: { accept: suffix ? '*/*' : 'text/markdown' },
+    });
+    const res = await applySsrCache(request, async () => html('fallback'), { store: cache.store });
+    expect(res.headers.get('X-Velog-Cache')).toBe('BYPASS');
+    await res.text();
+  }
+  expect(cache.stats()).toEqual({ gets: 0, sets: 0 });
 });
