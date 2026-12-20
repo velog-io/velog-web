@@ -1,6 +1,6 @@
 import { createFileRoute, notFound } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
-import { getRequestHeader, getRequestUrl } from '@tanstack/react-start/server';
+import { getRequestHeader, getRequestUrl, setResponseHeader } from '@tanstack/react-start/server';
 import { Header } from '@/components/common/Header';
 import { PostViewer } from '@/features/post/PostViewer';
 import { buildPostHead } from '@/features/post/postMeta';
@@ -21,6 +21,10 @@ const fetchPostSSR = createServerFn({ method: 'GET' })
 
     if (!post) {
       return null;
+    }
+
+    if (post.is_private || post.is_temp) {
+      setResponseHeader('Cache-Control', 'private, no-store');
     }
 
     const { html, headings } = await renderMarkdown(post.body);

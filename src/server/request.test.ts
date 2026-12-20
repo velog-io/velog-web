@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { DEMO_POST } from '../lib/graphql/demoPost';
 import { handleRequest, serverConfig, productionOptions } from '../../server';
 import { createMemoryRateLimitStore } from './rateLimit';
 import type { SsrCacheStore } from './ssrCache';
@@ -259,4 +260,30 @@ test('proxy preflight honors the supplied environment and the server mode', asyn
   const allowed = await preflight(true, '1');
   expect(allowed.status).toBe(204);
   expect(allowed.headers.get('Access-Control-Allow-Origin')).toBe(origin);
+});
+
+test('Markdown neither populates nor reads the post HTML cache', async () => {
+  const cache = memoryCache();
+  const options = {
+    env: {}, ssrCache: { store: cache.store },
+    geo: { fetchPost: async () => ({ ...DEMO_POST, body: 'original Markdown' }) },
+  };
+  const ssr = { fetch: async () => new Response('<article>HTML</article>', {
+    headers: { 'Content-Type': 'text/html', Vary: 'Accept-Encoding' },
+  }) };
+  const get = (accept: string, cookie = '') => handleRequest(
+    direct('/@velopert/' + DEMO_POST.url_slug, { headers: { accept, cookie } }), false, ssr, options,
+  );
+  for (const state of ['MISS', 'HIT', 'BYPASS']) {
+    const before = cache.stats();
+    const md = await get('text/markdown');
+    expect(await md.text()).toEndWith('\n\noriginal Markdown');
+    expect(cache.stats()).toEqual(before);
+    const accept = state === 'HIT' ? 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' : 'text/html';
+    const html = await get(accept, state === 'BYPASS' ? 'refresh_token=session' : '');
+    expect(html.headers.get('X-Velog-Cache')).toBe(state);
+    expect(html.headers.get('Vary')).toBe('Accept-Encoding, Accept');
+    expect(await html.text()).toBe('<article>HTML</article>');
+  }
+  expect(cache.stats()).toEqual({ gets: 2, sets: 1 });
 });

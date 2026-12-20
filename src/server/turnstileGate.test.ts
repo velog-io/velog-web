@@ -9,6 +9,7 @@ import {
   handleTurnstileGate,
   isGraphqlPath,
   isPostDetailPath,
+  isSafeBypassPath,
   renderChallengePage,
   resetTurnstileGateForTests,
   sanitizeReturnTo,
@@ -489,4 +490,12 @@ test('direct verification and pass checking share the normalized transport IP', 
   }), { ip }), { env });
   expect(await check('192.0.2.4')).toBeNull();
   expect((await check('192.0.3.4'))?.status).toBe(403);
+});
+
+test('discovery files always bypass the gate', async () => {
+  for (const path of ['/robots.txt', '/llms.txt']) {
+    expect(isSafeBypassPath(path)).toBe(true);
+    const request = new Request('https://velog.io' + path, { headers: { 'cf-ipcountry': 'SG' } });
+    expect(await handleTurnstileGate(request, { env: baseEnv() })).toBeNull();
+  }
 });

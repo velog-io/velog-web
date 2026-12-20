@@ -147,7 +147,7 @@ export function isGraphqlPath(pathname: string): boolean {
 }
 
 export function isSafeBypassPath(pathname: string): boolean {
-  if (pathname === "/healthz" || pathname === "/ads.txt") return true;
+  if (pathname === "/healthz" || pathname === "/ads.txt" || pathname === "/robots.txt" || pathname === "/llms.txt") return true;
   if (pathname === "/assets" || pathname.startsWith("/assets/")) return true;
   if (pathname === "/favicons" || pathname.startsWith("/favicons/")) return true;
   if (pathname.startsWith("/favicon")) return true;
