@@ -6,6 +6,8 @@ import { getCachedCuratedPosts, getCachedRecentPosts, getTrendingPage, uniquePos
 import type { PartialPost } from '@/lib/graphql/types';
 import { getFeedPosts, type TrendingTimeframe } from '@/lib/graphql/v3';
 import { readFeed, saveFeed } from './feedHistory';
+import { excludeSponsored, type Sponsorship } from './sponsorship';
+import { SponsoredCard } from './SponsoredCard';
 import styles from './HomeFeedView.module.css';
 
 export type HomeTabMode = 'trending' | 'curated' | 'recent' | 'feed';
@@ -16,6 +18,7 @@ export type HomeFeedViewProps = {
   initialPosts: PartialPost[];
   source?: TrendingSource;
   count?: number;
+  sponsorship?: Sponsorship;
 };
 
 const TIMEFRAMES: Array<{ key: TrendingTimeframe; label: string }> = [
@@ -40,6 +43,7 @@ export function HomeFeedView({
   initialPosts,
   source,
   count = initialPosts.length,
+  sponsorship,
 }: HomeFeedViewProps) {
   const [posts, setPosts] = useState(() => uniquePosts(initialPosts));
   const [offset, setOffset] = useState(count);
@@ -83,7 +87,7 @@ export function HomeFeedView({
       let next: PartialPost[] = [];
       if (mode === 'trending') {
         const page = await getTrendingPage({ timeframe, offset, limit: PAGE_LIMIT }, undefined, source);
-        next = page.posts;
+        next = excludeSponsored(page.posts, sponsorship);
         received = page.count;
       } else if (cursorMode) {
         const fetchPage = mode === 'recent' ? getCachedRecentPosts : getCachedCuratedPosts;
@@ -210,7 +214,7 @@ export function HomeFeedView({
         </div>
       </div>
 
-      {posts.length === 0 ? (
+      {posts.length === 0 && !sponsorship ? (
         <div className={styles.empty}>
           {mode === 'feed'
             ? '팔로우한 작가의 포스트가 없거나 로그인이 필요합니다.'
@@ -221,6 +225,7 @@ export function HomeFeedView({
           <PostCardGrid
             posts={posts}
             forHome
+            sponsoredCard={sponsorship && <SponsoredCard key="sponsored" feed={sponsorship.feed} />}
             onPostClick={cursorMode ? () => saveFeed(mode, posts, window.scrollY) : undefined}
           />
           {hasMore && (

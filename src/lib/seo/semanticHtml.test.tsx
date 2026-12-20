@@ -125,6 +125,20 @@ describe('semantic HTML in server-rendered views', () => {
     }
   });
 
+  test('one same-tab sponsor follows three organic cards', async () => {
+    const feed = {
+      id: 'ad', link: 'https://example.com', title: 'Sponsor', shortDescription: 'Body',
+      thumbnail: '/ad.png', userThumbnail: null, displayName: '', startsAt: '', endsAt: '', isDisabled: false,
+    };
+    const posts = ['a', 'b', 'c', 'd'].map(id => ({ ...post, id, title: 'Title-' + id }));
+    const html = await renderView(
+      <HomeFeedView mode="trending" initialPosts={posts} sponsorship={{ feed, paths: [] }} />,
+    );
+    expect(html.match(/rel="sponsored"/g)).toHaveLength(1);
+    expect(html).toMatch(/Title-c.*href="https:\/\/example.com".*Sponsored.*Title-d/s);
+    expect(html).not.toContain('target="_blank"');
+  });
+
   test('tag list and detail have one heading each', async () => {
     expectPage(await renderView(<TagListView initialTags={[]} sort="trending" />), '벨로그 태그 목록');
     const detail = await renderView(
