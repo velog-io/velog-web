@@ -140,3 +140,20 @@ test('failed connects and terminal closes replace clients, stale close callbacks
   now += 5000;
   expect(await provider(other)!.get('key')).toBe('ok');
 });
+
+test('a timed out purge command only opens its own provider circuit', async () => {
+  const shared = createRedisProvider({ create: adapter });
+  const client = shared(env)!;
+  const purge = createRedisProvider({
+    timeoutMs: 10,
+    create: () => ({
+      ...adapter(),
+      async send() { await Bun.sleep(30); return ['0', []]; },
+    }),
+  });
+  await expect(purge(env)!.send('SCAN', ['0'])).rejects.toThrow('timed out');
+  expect(purge(env)).toBeNull();
+  expect(shared(env)).toBe(client);
+  expect(await client.get('key')).toBe('ok');
+  expect(await client.incrementWindow('rl:ip', 60)).toEqual([1, 60]);
+});

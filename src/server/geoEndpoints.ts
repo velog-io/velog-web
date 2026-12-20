@@ -26,6 +26,7 @@ Disallow: /register
 Disallow: /email-login
 Disallow: /email-change
 Disallow: /post-stats
+Disallow: /api/
 Disallow: /proxy/
 Disallow: /demo/
 Disallow: /success

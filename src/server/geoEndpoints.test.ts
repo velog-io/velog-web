@@ -35,7 +35,7 @@ test('discovery documents bypass enforced Turnstile and SSR for GET and HEAD', a
         }
         expect(text).toContain('Allow: /\n');
         for (const route of ['write', 'saves', 'setting', 'lists', 'notifications', 'register', 'email-login',
-          'email-change', 'post-stats', 'proxy/', 'demo/', 'success']) {
+          'email-change', 'post-stats', 'api/', 'proxy/', 'demo/', 'success']) {
           expect(text).toContain('Disallow: /' + route + '\n');
         }
         expect(text).toContain('Sitemap: https://velog.io/sitemaps/sitemap-index.xml');
