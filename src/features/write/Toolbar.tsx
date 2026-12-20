@@ -1,6 +1,15 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Bold, Code, Image, Italic, Link, Quote, Strikethrough, X } from 'lucide-react';
 import type { HeadingLevel, MarkdownCommand } from './editorCommands';
+import {
+  MdClose,
+  MdCode,
+  MdFormatBold,
+  MdFormatItalic,
+  MdFormatQuote,
+  MdFormatStrikethrough,
+  MdImage,
+  MdInsertLink,
+} from './ToolbarIcons';
 import styles from './Toolbar.module.css';
 
 type ToolbarProps = {
@@ -60,10 +69,10 @@ export function Toolbar({ onCommand, onImageFile }: ToolbarProps) {
       ))}
       <span className={styles.divider} aria-hidden="true" />
       <button type="button" className={styles.button} aria-label="굵게" onClick={() => onCommand({ type: 'bold' })}>
-        <Bold size={22} strokeWidth={2.25} />
+        <MdFormatBold />
       </button>
       <button type="button" className={styles.button} aria-label="기울임" onClick={() => onCommand({ type: 'italic' })}>
-        <Italic size={22} strokeWidth={2.25} />
+        <MdFormatItalic />
       </button>
       <button
         type="button"
@@ -71,7 +80,7 @@ export function Toolbar({ onCommand, onImageFile }: ToolbarProps) {
         aria-label="취소선"
         onClick={() => onCommand({ type: 'strike' })}
       >
-        <Strikethrough size={22} strokeWidth={2.25} />
+        <MdFormatStrikethrough />
       </button>
       <span className={styles.divider} aria-hidden="true" />
       <button
@@ -80,7 +89,7 @@ export function Toolbar({ onCommand, onImageFile }: ToolbarProps) {
         aria-label="인용구"
         onClick={() => onCommand({ type: 'blockquote' })}
       >
-        <Quote size={22} strokeWidth={2.25} />
+        <MdFormatQuote />
       </button>
       <button
         ref={linkButtonRef}
@@ -90,7 +99,7 @@ export function Toolbar({ onCommand, onImageFile }: ToolbarProps) {
         aria-expanded={linkOpen}
         onClick={openLink}
       >
-        <Link size={22} strokeWidth={2.25} />
+        <MdInsertLink />
       </button>
       <button
         type="button"
@@ -98,7 +107,7 @@ export function Toolbar({ onCommand, onImageFile }: ToolbarProps) {
         aria-label="이미지"
         onClick={() => fileRef.current?.click()}
       >
-        <Image size={22} strokeWidth={2.25} />
+        <MdImage />
       </button>
       <button
         type="button"
@@ -106,7 +115,7 @@ export function Toolbar({ onCommand, onImageFile }: ToolbarProps) {
         aria-label="코드 블록"
         onClick={() => onCommand({ type: 'codeblock' })}
       >
-        <Code size={22} strokeWidth={2.25} />
+        <MdCode />
       </button>
       <input
         ref={fileRef}
@@ -136,7 +145,7 @@ export function Toolbar({ onCommand, onImageFile }: ToolbarProps) {
           <div className={styles.popoverHeader}>
             <div>링크 등록</div>
             <button type="button" className={styles.close} aria-label="닫기" onClick={() => setLinkOpen(false)}>
-              <X size={18} />
+              <MdClose />
             </button>
           </div>
           <div className={styles.form}>
