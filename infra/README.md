@@ -88,12 +88,46 @@ Settings → Secrets and variables → Actions → Variables에 다음 값을 �
 | ECS_SERVICE | service_name |
 | ECS_CONTAINER_NAME | container_name |
 | ECS_TASK_DEFINITION_FAMILY | task_family |
+| APP_BASE_URL | 선택 사항. 배포 후 홈 캐시를 삭제할 앱의 HTTPS 기본 주소 |
 
 기본 브랜치는 main이다. 다른 브랜치를 쓰면 워크플로 트리거와 OIDC 신뢰 조건을 함께 맞춘다. 수동 실행에서 `dry_run`을 켜면 AWS 로그인, 푸시, 배포 없이 빌드만 확인한다. `image_tag`는 현재 커밋으로 빌드할 이미지의 태그이며 생략하면 커밋 SHA를 쓴다. 재사용하지 않는 태그를 권장한다.
 
 `VITE_*`는 **빌드 시점에 공개**된다. Dockerfile의 API 주소 기본값은 운영 환경과 같다. 필요하면 같은 이름의 저장소 변수로 지정하고 다시 빌드한다. 앱이 참조하는 값만 번들에 반영된다. SSR의 `API_*_HOST` 등 런타임 설정은 별도로 맞춘다. 비밀값을 빌드 인수로 전달하지 않는다.
 
 CI가 서비스의 현재 태스크 정의에서 이미지를 교체해 롤링 배포한다. Terraform은 생성 후 `task_definition`과 `desired_count` 변경을 무시한다. CPU, 메모리, 환경 변수 등을 바꾸면 새 정의의 이미지까지 확인하고 해당 리비전을 서비스에 별도로 반영해야 다음 CI 배포에도 유지된다. 자동 확장을 끄면 ECS에서 태스크 수를 관리한다.
+
+### SSR 캐시 삭제 (선택 사항)
+
+1. 환경별로 `openssl rand -hex 32`를 한 번 실행해 키를 만든다. Redis 사용자에게 `SCAN`과 `DEL` 권한을 부여한다.
+2. ECS 태스크에 `CACHE_PURGE_API_KEY`가 필요하다. 키를 Secrets Manager 또는 SSM SecureString에 저장하고 Terraform의 `var.secrets`에 `CACHE_PURGE_API_KEY`를 이름으로, 전체 ARN을 값으로 추가한다. `var.environment`에 같은 이름으로 키 원문을 직접 넣을 수도 있지만 Terraform 상태와 태스크 정의에 평문이 남는다. 두 방식 중 하나만 사용한다.
+3. 새 태스크 정의의 이미지를 확인하고 해당 리비전을 ECS 서비스에 반영한다. GitHub Actions의 저장소 Secret `CACHE_PURGE_API_KEY`에는 동일한 키 원문을, Variable `APP_BASE_URL`에는 배포 대상 앱의 HTTPS 기본 주소를 등록한다.
+4. 실제 배포에서 롤백 검사까지 통과하면 홈 캐시를 삭제한다. 두 설정 중 하나라도 비어 있으면 안내만 남기고 건너뛴다. `dry_run`에서는 이 단계를 실행하지 않는다.
+
+`terraform.tfvars`의 기존 `secrets` 맵에 다음 항목을 추가한다. 예시 ARN은 실제 ARN으로 바꾼다.
+
+```hcl
+secrets = {
+  CACHE_PURGE_API_KEY = "arn:aws:ssm:ap-northeast-2:123456789012:parameter/velog/cache-purge-key"
+}
+```
+
+수동 실행 전 셸에 `APP_BASE_URL`과 `CACHE_PURGE_API_KEY`를 설정하고 **아래 명령 중 하나만 선택**한다. 인증 헤더는 두 방식 중 어느 것이든 쓸 수 있다. **본문을 생략하면 전체 삭제**되며 요청 제한 카운터는 유지된다.
+
+```bash
+# 홈(/)과 홈의 쿼리 변형만 삭제
+curl -fsS -X POST "${APP_BASE_URL%/}/api/cache/purge" \
+  -H "Authorization: Bearer $CACHE_PURGE_API_KEY" \
+  -H 'Content-Type: application/json' --data '{"paths":["/"]}'
+
+# 현재 네임스페이스의 SSR 캐시 전체 삭제
+curl -fsS -X POST "${APP_BASE_URL%/}/api/cache/purge" \
+  -H "X-Cache-Purge-Key: $CACHE_PURGE_API_KEY" \
+  -H 'Content-Type: application/json' --data '{"all":true}'
+
+# 본문이 비어 있어도 전체 삭제
+curl -fsS -X POST "${APP_BASE_URL%/}/api/cache/purge" \
+  -H "Authorization: Bearer $CACHE_PURGE_API_KEY"
+```
 
 ## 자동 확장
 

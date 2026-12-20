@@ -101,3 +101,18 @@ jobs:
           active=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
             --query 'services[0].taskDefinition' --output text)
           [[ "$active" == "$EXPECTED" ]]
+      - name: Purge homepage SSR cache
+        if: ${{ !inputs.dry_run }}
+        env:
+          CACHE_PURGE_API_KEY: ${{ secrets.CACHE_PURGE_API_KEY }}
+          APP_BASE_URL: ${{ vars.APP_BASE_URL }}
+        run: |
+          if [[ -z "$APP_BASE_URL" || -z "$CACHE_PURGE_API_KEY" ]]; then
+            echo "::notice::Skipping homepage purge because APP_BASE_URL or CACHE_PURGE_API_KEY is unset"
+            exit 0
+          fi
+          curl -fsS --retry 3 --retry-delay 3 --max-time 15 -X POST \
+            -H "Authorization: Bearer $CACHE_PURGE_API_KEY" \
+            -H 'Content-Type: application/json' \
+            --data '{"paths":["/"]}' \
+            "${APP_BASE_URL%/}/api/cache/purge"
