@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { Post } from '@/lib/graphql/types';
 import type { TocHeading } from '@/lib/markdown';
+import { getBrowserViewer } from '@/lib/currentViewer';
+import { FuseSideAd } from './FuseSideAd';
+import { shouldShowAds } from './publift';
 import { LinkedPostList } from './LinkedPostList';
 import { MarkdownView } from './MarkdownView';
 import { PostAuthorProfile } from './PostAuthorProfile';
@@ -9,13 +12,27 @@ import { PostHead } from './PostHead';
 import styles from './PostViewer.module.css';
 
 export type PostViewerProps = {
+  enableAds?: boolean;
   post: Post;
   html: string;
   headings: TocHeading[];
   renderedAt: string;
 };
 
-export function PostViewer({ post, html, headings, renderedAt }: PostViewerProps) {
+export function PostViewer({ enableAds = false, post, html, headings, renderedAt }: PostViewerProps) {
+  const [guestPost, setGuestPost] = useState<string | null>(null);
+  const ads = enableAds && shouldShowAds(guestPost === post.id, post.released_at);
+
+  useEffect(() => {
+    setGuestPost(null);
+    if (!enableAds) return;
+    let active = true;
+    getBrowserViewer().then(user => {
+      if (active && user === null) setGuestPost(post.id);
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [enableAds, post.id]);
+
   const [followed, setFollowed] = useState(Boolean(post.user.is_followed));
 
   useEffect(() => {
@@ -24,6 +41,7 @@ export function PostViewer({ post, html, headings, renderedAt }: PostViewerProps
 
   return (
     <main>
+      {ads && <FuseSideAd key={post.id} />}
       <article className={styles.viewer}>
         <PostHead
           post={post}
@@ -33,7 +51,7 @@ export function PostViewer({ post, html, headings, renderedAt }: PostViewerProps
           onToggleFollow={() => setFollowed((value) => !value)}
         />
         <div className={styles.body}>
-          <MarkdownView html={html} nested />
+          <MarkdownView key={post.id} html={html} nested ads={ads} />
         </div>
         <PostAuthorProfile
           user={post.user}

@@ -1,0 +1,27 @@
+.sidebar,
+.fixed {
+  position: absolute;
+  top: 510px;
+  right: calc(50% + 432px);
+  width: 120px;
+  height: 600px;
+}
+
+.fixed {
+  position: fixed;
+  top: 80px;
+}
+
+@media (min-width: 1219px) {
+  .sidebar,
+  .fixed {
+    width: 160px;
+  }
+}
+
+@media (min-width: 1619px) {
+  .sidebar,
+  .fixed {
+    width: 300px;
+  }
+}

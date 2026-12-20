@@ -1,8 +1,11 @@
+import { useEffect, useMemo, useRef } from 'react';
+import { insertArticleAds } from './publift';
 import 'katex/dist/katex.min.css';
 
 type MarkdownViewProps = {
   html: string;
   nested?: boolean;
+  ads?: boolean;
 };
 
 // Shift sanitized headings only when the document starts its outline at h1.
@@ -15,11 +18,19 @@ function nestHeadings(html: string) {
   });
 }
 
-export function MarkdownView({ html, nested = false }: MarkdownViewProps) {
+export function MarkdownView({ html, nested = false, ads = false }: MarkdownViewProps) {
+  const root = useRef<HTMLDivElement>(null);
+  // Keep React from replacing injected slots on unrelated parent updates.
+  const markup = useMemo(() => ({ __html: nested ? nestHeadings(html) : html }), [html, nested]);
+  useEffect(() => {
+    if (ads && root.current) return insertArticleAds(root.current);
+  }, [ads, markup]);
+
   return (
     <div
+      ref={root}
       className="velog-typography atom-one"
-      dangerouslySetInnerHTML={{ __html: nested ? nestHeadings(html) : html }}
+      dangerouslySetInnerHTML={markup}
     />
   );
 }

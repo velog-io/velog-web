@@ -94,10 +94,12 @@ function RootComponent() {
         <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
         <script async src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`} />
         <script dangerouslySetInnerHTML={{ __html: gaBootstrap(gaId) }} />
+        <script async src="https://cdn.fuseplatform.net/publift/tags/2/4158/fuse.js" />
         <ArticleTags />
         <HeadContent />
       </head>
       <body>
+        <div id="fuse-sidebar" />
         <AnalyticsTracker />
         <AppProviders>
           <RenderTime value={renderedAt}>
