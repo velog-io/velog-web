@@ -1,3 +1,5 @@
+import { ArticleTags } from '@/lib/seo/ArticleTags';
+import { OG_DEFAULTS, SITE_DESCRIPTION } from '@/lib/seo/geo';
 import { RenderTime } from '@/components/common/DisplayDate';
 import {
   createRootRoute,
@@ -56,10 +58,8 @@ export const Route = createRootRoute({
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
       { title: 'velog' },
-      {
-        name: 'description',
-        content: '개발자들을 위한 블로그 서비스. 어디서 글 쓸지 고민하지 말고 벨로그에서 시작하세요.',
-      },
+      { name: 'description', content: SITE_DESCRIPTION },
+      ...OG_DEFAULTS,
     ],
     links: [
       { rel: 'shortcut icon', href: '/favicon.ico' },
@@ -86,6 +86,7 @@ function RootComponent() {
       <head>
         <script dangerouslySetInnerHTML={{ __html: proxyBootScript() }} />
         <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
+        <ArticleTags />
         <HeadContent />
       </head>
       <body>

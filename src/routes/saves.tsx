@@ -1,3 +1,4 @@
+import { noIndexHead } from '@/lib/seo/geo';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { getRequestHeader } from '@tanstack/react-start/server';
@@ -25,9 +26,7 @@ const fetchSavesSSR = createServerFn({ method: 'GET' }).handler(async () => {
 
 export const Route = createFileRoute('/saves')({
   loader: () => fetchSavesSSR(),
-  head: () => ({
-    meta: [{ title: '임시 글 목록 - velog' }],
-  }),
+  head: () => noIndexHead('임시 글 목록 - velog'),
   component: SavesRoute,
 });
 

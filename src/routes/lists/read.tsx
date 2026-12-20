@@ -1,3 +1,4 @@
+import { noIndexHead } from '@/lib/seo/geo';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { getRequestHeader } from '@tanstack/react-start/server';
@@ -17,9 +18,7 @@ const fetchReadSSR = createServerFn({ method: 'GET' }).handler(async () => {
 
 export const Route = createFileRoute('/lists/read')({
   loader: () => fetchReadSSR(),
-  head: () => ({
-    meta: [{ title: '최근 읽은 포스트 - velog' }],
-  }),
+  head: () => noIndexHead('최근 읽은 포스트 - velog'),
   component: ReadListRoute,
 });
 

@@ -1,3 +1,4 @@
+import { noIndexHead } from '@/lib/seo/geo';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { getRequestHeader } from '@tanstack/react-start/server';
@@ -17,9 +18,7 @@ const fetchAllNotificationsSSR = createServerFn({ method: 'GET' }).handler(async
 
 export const Route = createFileRoute('/notifications/')({
   loader: () => fetchAllNotificationsSSR(),
-  head: () => ({
-    meta: [{ title: '알림 - velog' }],
-  }),
+  head: () => noIndexHead('알림 - velog'),
   component: NotificationsRoute,
 });
 

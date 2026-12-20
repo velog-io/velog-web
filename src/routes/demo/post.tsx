@@ -1,9 +1,9 @@
+import { noIndexHead } from '@/lib/seo/geo';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { getRequestUrl } from '@tanstack/react-start/server';
 import { Header } from '@/components/common/Header';
 import { PostViewer } from '@/features/post/PostViewer';
-import { buildPostHead } from '@/features/post/postMeta';
 import { DEMO_POST } from '@/lib/graphql/demoPost';
 import { renderMarkdown } from '@/lib/markdown';
 
@@ -22,12 +22,7 @@ const fetchDemoPostSSR = createServerFn({ method: 'GET' }).handler(async () => {
 
 export const Route = createFileRoute('/demo/post')({
   loader: () => fetchDemoPostSSR(),
-  head: ({ loaderData }) => {
-    if (!loaderData) {
-      return { meta: [{ title: DEMO_POST.title }] };
-    }
-    return buildPostHead(loaderData.post, loaderData.siteUrl);
-  },
+  head: () => noIndexHead(DEMO_POST.title + ' - velog 데모'),
   component: DemoPostRoute,
 });
 

@@ -1,3 +1,4 @@
+import { seriesHead } from '@/lib/seo/pages';
 import { createFileRoute, notFound } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { getRequestHeader } from '@tanstack/react-start/server';
@@ -33,17 +34,8 @@ export const Route = createFileRoute('/$username/series/$urlSlug')({
     if (!result.series?.id) throw new Error('Invalid GraphQL series field');
     return result;
   },
-  head: ({ loaderData, params }) => {
-    const title = loaderData?.series
-      ? loaderData.series.name + ' - ' + loaderData.username + '.log'
-      : '시리즈 - ' + (params.username ?? 'velog');
-    return {
-      meta: [
-        { title },
-        { property: 'og:title', content: title },
-      ],
-    };
-  },
+  head: ({ loaderData, params }) =>
+    loaderData?.series ? seriesHead(loaderData.series, params.urlSlug) : {},
   component: SeriesDetailRoute,
 });
 

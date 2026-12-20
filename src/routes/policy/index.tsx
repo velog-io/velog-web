@@ -1,3 +1,4 @@
+import { policyHead } from '@/lib/seo/geo';
 import { createFileRoute, redirect } from '@tanstack/react-router';
 
 export const Route = createFileRoute('/policy/')({
@@ -15,5 +16,6 @@ export const Route = createFileRoute('/policy/')({
   beforeLoad: () => {
     throw redirect({ to: '/policy/$type', params: { type: 'terms' } });
   },
+  head: () => policyHead(),
   component: () => null,
 });

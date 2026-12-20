@@ -1,3 +1,4 @@
+import { profileHead } from '@/lib/seo/pages';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { getRequestHeader } from '@tanstack/react-start/server';
@@ -35,15 +36,8 @@ export const Route = createFileRoute('/$username/posts')({
   loaderDeps: ({ search }) => ({ tag: search.tag }),
   loader: ({ params, deps }) =>
     fetchUserPostsSSR({ data: { usernameParam: params.username ?? '', tag: deps.tag } }),
-  head: ({ loaderData }) => ({
-    meta: [
-      {
-        title:
-          (loaderData?.config?.title || (loaderData?.username ?? 'velog') + '.log') +
-          ' - velog',
-      },
-    ],
-  }),
+  head: ({ loaderData, params }) =>
+    profileHead('posts', loaderData ?? { username: params.username.replace(/^@/, '') }),
   component: UserPostsRoute,
 });
 

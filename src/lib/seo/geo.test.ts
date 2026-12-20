@@ -1,0 +1,115 @@
+import { expect, test } from 'bun:test';
+import { DEMO_POST } from '@/lib/graphql/demoPost';
+import {
+  buildCanonicalUrl, canonicalPath, deriveDescription, detectLanguage, estimateWordCount,
+  extractSameAs, jsonLdScript, noIndexHead, serializeJsonLd, siteHead,
+} from './geo';
+import { profileHead, seriesHead, tagHead, tagsHead } from './pages';
+
+test('JSON-LD escapes HTML delimiters and line separators without changing values', () => {
+  const input = { nested: ['</script><script>&\u2028\u2029'] };
+  const serialized = serializeJsonLd(input);
+  expect(serialized).toBe('{"nested":["\\u003c/script\\u003e\\u003cscript\\u003e\\u0026\\u2028\\u2029"]}');
+  expect(JSON.parse(serialized)).toEqual(input);
+  expect(jsonLdScript(input)).toEqual({ type: 'application/ld+json', children: serialized });
+});
+
+test('canonical paths ignore request origin, query, fragment and trailing slashes', () => {
+  expect(buildCanonicalUrl('/?sort=latest')).toBe('https://velog.io/');
+  const url = 'https://velog.io/@kim/' + encodeURIComponent('한글 글');
+  expect(buildCanonicalUrl('/@kim/한글 글///?utm=test#top', 'http://localhost:3000')).toBe(url);
+  expect(buildCanonicalUrl(url)).toBe(url);
+  expect(buildCanonicalUrl('http://127.0.0.1:3000/@kim/한글 글/#foo')).toBe(url);
+  expect(canonicalPath('tags', 'C#/?%23')).toBe('https://velog.io/tags/C%23%2F%3F%2523');
+});
+
+test('plain descriptions, length limits, language and word counts', () => {
+  expect(deriveDescription(' ', '# Hello\n**bold** [link](https://example.org)')).toBe('Hello bold link');
+  expect(deriveDescription(null, '', 'Default')).toBe('Default');
+  expect(deriveDescription('가'.repeat(180))).toBe('가'.repeat(159) + '…');
+  expect(estimateWordCount('# Hello **world** 안녕하세요!')).toBe(3);
+  expect(estimateWordCount('')).toBe(0);
+  expect(detectLanguage('React와 TypeScript')).toBe('ko');
+  expect(detectLanguage('English prose')).toBe('en');
+  expect(detectLanguage('123')).toBe('ko');
+});
+
+test('social links use HTTPS and exclude email, unsafe schemes and tracking parameters', () => {
+  expect(extractSameAs({
+    github: 'https://github.com/kim/', twitter: 'https://x.com/@kim?ref=1',
+    facebook: 'kim', url: 'http://example.org/me#bio', email: 'kim@example.org',
+  })).toEqual([
+    'https://github.com/kim', 'https://twitter.com/kim', 'https://facebook.com/kim',
+    'https://example.org/me',
+  ]);
+  expect(extractSameAs({ url: 'mailto:kim@example.org' })).toEqual([]);
+  expect(extractSameAs({ url: 'javascript:alert(1)' })).toEqual([]);
+  expect(extractSameAs(null)).toEqual([]);
+});
+
+function schemas(head: ReturnType<typeof siteHead>) {
+  return head.scripts.map(script => JSON.parse(script.children));
+}
+
+test('site discovery and search action', () => {
+  const home = siteHead();
+  expect(home.links[0].href).toBe('https://velog.io/');
+  expect(home.links[1].href).toBe('https://v2.velog.io/rss');
+  expect(schemas(home)).toMatchObject([
+    {
+      '@type': 'WebSite', '@id': 'https://velog.io/#website', inLanguage: 'ko',
+      potentialAction: { '@type': 'SearchAction', target: 'https://velog.io/search?q={search_term_string}' },
+    },
+    { '@type': 'Organization', '@id': 'https://velog.io/#organization', logo: 'https://images.velog.io/velog.png' },
+  ]);
+});
+
+const username = DEMO_POST.user.username;
+const privatePost = { ...DEMO_POST, title: 'Secret', is_private: true };
+
+test('profiles include author identity, zero follower counts, RSS and public posts only', () => {
+  const head = profileHead('posts', {
+    username, posts: [privatePost, DEMO_POST],
+    userInfo: { ...DEMO_POST.user, followers_count: 0, followings_count: 2, is_followed: false },
+  });
+  expect(head.links[1].href).toBe('https://v2.velog.io/rss/@velopert');
+  expect(schemas(head)).toMatchObject([
+    {
+      '@type': 'ProfilePage',
+      mainEntity: {
+        '@type': 'Person', alternateName: '@velopert',
+        interactionStatistic: [{ interactionType: { '@type': 'FollowAction' }, userInteractionCount: 0 }],
+      },
+      mentions: { '@type': 'ItemList', itemListElement: [{ position: 1, name: DEMO_POST.title }] },
+    },
+    { '@type': 'BreadcrumbList' },
+  ]);
+  expect(schemas(profileHead('about', { username, markdown: '# Bio' }))[0].description).toBe('Bio');
+  const series = { id: '1', name: 'Intro', url_slug: 'intro', thumbnail: null, description: null, updated_at: '', posts_count: 1 };
+  expect(schemas(profileHead('series', { username, seriesList: [series] }))[0].mentions.itemListElement[0].url)
+    .toBe('https://velog.io/@velopert/series/intro');
+});
+
+test('series and tag collections list only public items with canonical URLs and breadcrumbs', () => {
+  const series = seriesHead({
+    id: '1', name: 'Intro', user: DEMO_POST.user,
+    series_posts: [privatePost, DEMO_POST].map((post, index) => ({ id: String(index), index, post })),
+  }, 'intro');
+  const tag = tagHead('C#', null, [privatePost, DEMO_POST]);
+  const tags = tagsHead([{ id: '1', name: 'C#', thumbnail: null, description: null, posts_count: 1 }]);
+  for (const head of [series, tag, tags]) {
+    expect(schemas(head)).toMatchObject([
+      { '@type': 'CollectionPage', mainEntity: { '@type': 'ItemList', numberOfItems: 1 } },
+      { '@type': 'BreadcrumbList' },
+    ]);
+    expect(JSON.stringify(head)).not.toContain('Secret');
+  }
+  expect(schemas(tags)[0].mainEntity.itemListElement[0].url).toBe('https://velog.io/tags/C%23');
+  expect(schemas(tag)[0].url).toBe('https://velog.io/tags/C%23');
+});
+
+test('utility, search and auth heads retain titles and opt out of indexing', () => {
+  for (const title of ['설정', '검색', '회원가입']) {
+    expect(noIndexHead(title).meta).toEqual([{ title }, { name: 'robots', content: 'noindex, nofollow' }]);
+  }
+});

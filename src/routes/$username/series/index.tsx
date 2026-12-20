@@ -1,3 +1,4 @@
+import { profileHead } from '@/lib/seo/pages';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { getRequestHeader } from '@tanstack/react-start/server';
@@ -25,9 +26,8 @@ const fetchUserSeriesSSR = createServerFn({ method: 'GET' })
 export const Route = createFileRoute('/$username/series/')({
   loader: ({ params }) =>
     fetchUserSeriesSSR({ data: { usernameParam: params.username ?? '' } }),
-  head: ({ loaderData }) => ({
-    meta: [{ title: (loaderData?.username ?? 'velog') + ' 시리즈 - velog' }],
-  }),
+  head: ({ loaderData, params }) =>
+    profileHead('series', loaderData ?? { username: params.username.replace(/^@/, '') }),
   component: UserSeriesRoute,
 });
 

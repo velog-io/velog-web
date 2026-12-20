@@ -1,3 +1,4 @@
+import { siteHead } from '@/lib/seo/geo';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { Header } from '@/components/common/Header';
@@ -11,9 +12,7 @@ const fetchRecentSSR = createServerFn({ method: 'GET' }).handler(async () => {
 
 export const Route = createFileRoute('/recent')({
   loader: () => fetchRecentSSR(),
-  head: () => ({
-    meta: [{ title: '최신 포스트 - velog' }],
-  }),
+  head: () => siteHead('/recent', '최신 포스트 - velog', '벨로그에 새로 올라온 개발자들의 글을 만나보세요.'),
   component: RecentRoute,
 });
 

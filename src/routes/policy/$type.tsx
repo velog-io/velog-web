@@ -1,3 +1,4 @@
+import { policyHead } from '@/lib/seo/geo';
 import { createFileRoute, notFound } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { Header } from '@/components/common/Header';
@@ -25,16 +26,7 @@ export const Route = createFileRoute('/policy/$type')({
     }
     return result;
   },
-  head: ({ loaderData }) => ({
-    meta: [
-      {
-        title:
-          loaderData?.type === 'privacy'
-            ? '개인정보처리방침 - velog'
-            : '이용약관 - velog',
-      },
-    ],
-  }),
+  head: ({ loaderData }) => policyHead(loaderData?.type),
   component: PolicyTypeRoute,
 });
 

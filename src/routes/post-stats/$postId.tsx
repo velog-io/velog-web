@@ -1,3 +1,4 @@
+import { noIndexHead } from '@/lib/seo/geo';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { getRequestHeader } from '@tanstack/react-start/server';
@@ -19,9 +20,7 @@ const fetchStatsSSR = createServerFn({ method: 'GET' })
 
 export const Route = createFileRoute('/post-stats/$postId')({
   loader: ({ params }) => fetchStatsSSR({ data: { postId: params.postId } }),
-  head: () => ({
-    meta: [{ title: '포스트 통계 - velog' }],
-  }),
+  head: () => noIndexHead('포스트 통계 - velog'),
   component: PostStatsRoute,
 });
 
