@@ -1,3 +1,4 @@
+import 'katex/dist/katex.min.css';
 import { useEffect, useState } from 'react';
 import { renderMarkdown } from '@/lib/markdown';
 import styles from './MarkdownPreview.module.css';
