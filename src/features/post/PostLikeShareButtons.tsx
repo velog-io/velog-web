@@ -49,6 +49,10 @@ export function usePostLike(postId: string, initialLikes: number, initialLiked: 
 
 type LikeButtonProps = PostLikeState;
 
+type RailProps = LikeButtonProps & {
+  hideLikeShare?: boolean;
+};
+
 export function MobileLikeButton({ liked, likes, toggle }: LikeButtonProps) {
   return (
     <button
@@ -81,7 +85,7 @@ async function copyUrl() {
   }
 }
 
-export function PostLikeShareButtons({ liked, likes, toggle }: LikeButtonProps) {
+export function PostLikeShareButtons({ liked, likes, toggle, hideLikeShare = false }: RailProps) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<number | null>(null);
 
@@ -98,6 +102,8 @@ export function PostLikeShareButtons({ liked, likes, toggle }: LikeButtonProps) 
       timer.current = window.setTimeout(() => setCopied(false), 1600);
     });
   };
+
+  if (hideLikeShare) return null;
 
   return (
     <div className={styles.rail}>

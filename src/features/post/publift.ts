@@ -6,6 +6,10 @@ export function sidebarVisible(width: number, height: number) {
   return width >= 1140 && height >= 694;
 }
 
+export function sidebarAdShown(ads: boolean, sidebarFits: boolean) {
+  return ads && sidebarFits;
+}
+
 export function sidebarFixed(scrollY: number) {
   return scrollY >= 510 - 80;
 }

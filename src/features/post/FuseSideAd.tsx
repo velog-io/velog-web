@@ -1,18 +1,12 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { schedulePageInit, sidebarFixed, sidebarVisible } from './publift';
+import { schedulePageInit, sidebarFixed } from './publift';
+import { useSidebarViewportFits } from './useSidebarViewportFits';
 import styles from './FuseSideAd.module.css';
 
 export function FuseSideAd() {
-  const [visible, setVisible] = useState(false);
+  const visible = useSidebarViewportFits();
   const [fixed, setFixed] = useState(false);
-
-  useEffect(() => {
-    const resize = () => setVisible(sidebarVisible(window.innerWidth, window.innerHeight));
-    resize();
-    window.addEventListener('resize', resize);
-    return () => window.removeEventListener('resize', resize);
-  }, []);
 
   const target = visible ? document.getElementById('fuse-sidebar') : null;
   useEffect(() => {

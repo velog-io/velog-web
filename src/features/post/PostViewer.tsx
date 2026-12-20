@@ -3,7 +3,8 @@ import type { Post } from '@/lib/graphql/types';
 import type { TocHeading } from '@/lib/markdown';
 import { getBrowserViewer } from '@/lib/currentViewer';
 import { FuseSideAd } from './FuseSideAd';
-import { shouldShowAds } from './publift';
+import { shouldShowAds, sidebarAdShown } from './publift';
+import { useSidebarViewportFits } from './useSidebarViewportFits';
 import { LinkedPostList } from './LinkedPostList';
 import { MarkdownView } from './MarkdownView';
 import { PostAuthorProfile } from './PostAuthorProfile';
@@ -21,7 +22,9 @@ export type PostViewerProps = {
 
 export function PostViewer({ enableAds = false, post, html, headings, renderedAt }: PostViewerProps) {
   const [guestPost, setGuestPost] = useState<string | null>(null);
+  const fits = useSidebarViewportFits();
   const ads = enableAds && shouldShowAds(guestPost === post.id, post.released_at);
+  const hideLikeShare = sidebarAdShown(ads, fits);
 
   useEffect(() => {
     setGuestPost(null);
@@ -49,6 +52,7 @@ export function PostViewer({ enableAds = false, post, html, headings, renderedAt
           renderedAt={renderedAt}
           followed={followed}
           onToggleFollow={() => setFollowed((value) => !value)}
+          hideLikeShare={hideLikeShare}
         />
         <div className={styles.body}>
           <MarkdownView key={post.id} html={html} nested ads={ads} />

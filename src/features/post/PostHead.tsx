@@ -15,9 +15,17 @@ type PostHeadProps = {
   renderedAt: string;
   followed: boolean;
   onToggleFollow: () => void;
+  hideLikeShare?: boolean;
 };
 
-export function PostHead({ post, headings, renderedAt, followed, onToggleFollow }: PostHeadProps) {
+export function PostHead({
+  post,
+  headings,
+  renderedAt,
+  followed,
+  onToggleFollow,
+  hideLikeShare = false,
+}: PostHeadProps) {
   const like = usePostLike(post.id, post.likes, post.liked);
   const [followHover, setFollowHover] = useState(false);
   const showThumbnail = Boolean(post.thumbnail && !post.body.includes(post.thumbnail));
@@ -67,7 +75,7 @@ export function PostHead({ post, headings, renderedAt, followed, onToggleFollow 
             ))}
           </div>
         )}
-        <PostLikeShareButtons {...like} />
+        <PostLikeShareButtons {...like} hideLikeShare={hideLikeShare} />
         <PostToc headings={headings} />
         {post.series && post.series.series_posts && post.series.series_posts.length > 0 && (
           <PostSeriesInfo
