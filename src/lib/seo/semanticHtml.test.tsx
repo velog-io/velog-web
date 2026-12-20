@@ -115,6 +115,7 @@ describe('semantic HTML in server-rendered views', () => {
   test('each feed has a distinct heading and named navigation', async () => {
     for (const [mode, title] of [
       ['trending', '벨로그 트렌딩 포스트'],
+      ['curated', '벨로그 추천 포스트'],
       ['recent', '벨로그 최신 포스트'],
       ['feed', '벨로그 피드'],
     ] as const) {

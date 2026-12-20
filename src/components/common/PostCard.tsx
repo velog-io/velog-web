@@ -9,6 +9,7 @@ export type PostCardProps = {
   index?: number;
   forHome?: boolean;
   forPost?: boolean;
+  onPostClick?: () => void;
 };
 
 function LikeIcon() {
@@ -23,7 +24,7 @@ function cardClassName(forHome?: boolean, forPost?: boolean) {
   return [styles.card, forHome ? styles.home : '', forPost ? styles.post : ''].filter(Boolean).join(' ');
 }
 
-export function PostCard({ post, index = 0, forHome, forPost }: PostCardProps) {
+export function PostCard({ post, index = 0, forHome, forPost, onPostClick }: PostCardProps) {
   const username = post.user?.username ?? '';
   const displayName = post.user?.profile?.display_name || username;
   const postUrl = `/@${username}/${post.url_slug}`;
@@ -34,7 +35,7 @@ export function PostCard({ post, index = 0, forHome, forPost }: PostCardProps) {
   return (
     <article className={cardClassName(forHome, forPost)}>
       {post.thumbnail ? (
-        <Link to={postUrl as string} className={styles.thumbnail} aria-label={post.title}>
+        <Link to={postUrl as string} onClick={onPostClick} className={styles.thumbnail} aria-label={post.title}>
           <img
             src={post.thumbnail}
             alt=""
@@ -47,7 +48,7 @@ export function PostCard({ post, index = 0, forHome, forPost }: PostCardProps) {
         </Link>
       ) : null}
       <div className={styles.content}>
-        <Link to={postUrl as string} className={styles.titleLink}>
+        <Link to={postUrl as string} onClick={onPostClick} className={styles.titleLink}>
           <h2 className={styles.title}>{post.title}</h2>
           <div className={styles.descriptionWrap}>
             <p className={post.thumbnail ? `${styles.description} ${styles.clamp}` : styles.description}>

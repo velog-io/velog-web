@@ -202,7 +202,6 @@
 
   .leftNav {
     flex: 1;
-    overflow-x: auto;
   }
 
   .tab {
@@ -227,5 +226,43 @@
 
   .subLink {
     display: none;
+  }
+}
+
+@media (max-width: 500px) {
+  .topBar {
+    position: relative;
+    align-items: flex-end;
+  }
+
+  .leftNav {
+    flex-direction: column;
+    align-items: flex-start;
+    padding-bottom: 2.75rem;
+  }
+
+  .tabs {
+    width: 100%;
+  }
+
+  .tab {
+    width: 25%;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .timeframeWrap {
+    position: absolute;
+    bottom: 0;
+  }
+
+  .timeframeWrap .menu {
+    left: 0;
+    right: auto;
+  }
+
+  .rightActions {
+    position: absolute;
+    right: 0;
   }
 }

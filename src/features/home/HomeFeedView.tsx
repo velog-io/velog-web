@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { ChevronDown, Clock, MoreVertical, Rss, TrendingUp } from 'lucide-react';
+import { ChevronDown, Clock, MoreVertical, Rss, Sparkles, TrendingUp } from 'lucide-react';
 import { PostCardGrid } from '@/components/common/PostCardGrid';
-import { getTrendingPage, uniquePosts, type TrendingSource } from '@/lib/api/cachedApi';
+import { getCachedCuratedPosts, getCachedRecentPosts, getTrendingPage, uniquePosts, type TrendingSource } from '@/lib/api/cachedApi';
 import type { PartialPost } from '@/lib/graphql/types';
-import { getFeedPosts, getRecentPosts, type TrendingTimeframe } from '@/lib/graphql/v3';
+import { getFeedPosts, type TrendingTimeframe } from '@/lib/graphql/v3';
+import { readFeed, saveFeed } from './feedHistory';
 import styles from './HomeFeedView.module.css';
 
-export type HomeTabMode = 'trending' | 'recent' | 'feed';
+export type HomeTabMode = 'trending' | 'curated' | 'recent' | 'feed';
 
 export type HomeFeedViewProps = {
   mode: HomeTabMode;
@@ -26,6 +27,7 @@ const TIMEFRAMES: Array<{ key: TrendingTimeframe; label: string }> = [
 
 const FEED_TITLES: Record<HomeTabMode, string> = {
   trending: '벨로그 트렌딩 포스트',
+  curated: '벨로그 추천 포스트',
   recent: '벨로그 최신 포스트',
   feed: '벨로그 피드',
 };
@@ -43,16 +45,31 @@ export function HomeFeedView({
   const [offset, setOffset] = useState(count);
   const [failed, setFailed] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(count >= PAGE_LIMIT);
+  const cursorMode = mode === 'curated' || mode === 'recent';
+  const [cursor, setCursor] = useState(initialPosts.at(-1)?.id ?? null);
+  const [hasMore, setHasMore] = useState(cursorMode ? !!cursor : count >= PAGE_LIMIT);
   const [tfOpen, setTfOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
 
+  const pendingRestore = useRef<ReturnType<typeof readFeed>>(null);
   useEffect(() => {
-    setPosts(uniquePosts(initialPosts));
+    const saved = cursorMode ? (pendingRestore.current ??= readFeed(mode)) : null;
+    const rows = saved && saved.posts.length > initialPosts.length ? saved.posts : initialPosts;
+    setPosts(uniquePosts(rows));
+    setCursor(rows.at(-1)?.id ?? null);
     setFailed(false);
     setOffset(count);
-    setHasMore(count >= PAGE_LIMIT);
-  }, [initialPosts, mode, timeframe, count, source]);
+    setHasMore(cursorMode ? rows.length > 0 : count >= PAGE_LIMIT);
+    if (!saved) return;
+    // Let the longer grid commit and the router finish its own restoration first.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        pendingRestore.current = null;
+        window.scrollTo(0, saved.scroll);
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [initialPosts, mode, timeframe, count, source, cursorMode]);
 
   const currentTfLabel =
     TIMEFRAMES.find((item) => item.key === timeframe)?.label ?? '이번 주';
@@ -68,15 +85,18 @@ export function HomeFeedView({
         const page = await getTrendingPage({ timeframe, offset, limit: PAGE_LIMIT }, undefined, source);
         next = page.posts;
         received = page.count;
-      } else if (mode === 'recent') {
-        const cursor = posts[posts.length - 1]?.id;
-        next = await getRecentPosts({ cursor, limit: PAGE_LIMIT });
+      } else if (cursorMode) {
+        const fetchPage = mode === 'recent' ? getCachedRecentPosts : getCachedCuratedPosts;
+        const page = await fetchPage({ cursor });
+        next = page.posts;
+        setCursor(page.cursor);
+        setHasMore(!!page.cursor && page.cursor !== cursor);
       } else {
         next = await getFeedPosts({ offset, limit: PAGE_LIMIT });
       }
       setPosts((prev) => uniquePosts([...prev, ...next]));
       setOffset(offset + (received ?? next.length));
-      setHasMore((received ?? next.length) >= PAGE_LIMIT);
+      if (!cursorMode) setHasMore((received ?? next.length) >= PAGE_LIMIT);
     } catch {
       setFailed(true);
     } finally {
@@ -96,6 +116,13 @@ export function HomeFeedView({
             >
               <TrendingUp size={20} />
               트렌딩
+            </Link>
+            <Link
+              to="/curated"
+              className={[styles.tab, mode === 'curated' ? styles.tabActive : ''].filter(Boolean).join(' ')}
+            >
+              <Sparkles size={20} />
+              추천
             </Link>
             <Link
               to="/recent"
@@ -167,9 +194,6 @@ export function HomeFeedView({
               <Link to="/trending-writers" className={styles.menuItem} onClick={() => setMoreOpen(false)}>
                 트렌딩 작가
               </Link>
-              <Link to="/tags" className={styles.menuItem} onClick={() => setMoreOpen(false)}>
-                태그 목록
-              </Link>
               <Link to="/demo/post" className={styles.menuItem} onClick={() => setMoreOpen(false)}>
                 포스트뷰 데모
               </Link>
@@ -194,7 +218,11 @@ export function HomeFeedView({
         </div>
       ) : (
         <>
-          <PostCardGrid posts={posts} forHome />
+          <PostCardGrid
+            posts={posts}
+            forHome
+            onPostClick={cursorMode ? () => saveFeed(mode, posts, window.scrollY) : undefined}
+          />
           {hasMore && (
             <div className={styles.moreWrap}>
               <button
