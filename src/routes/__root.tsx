@@ -15,7 +15,7 @@ import typographyCss from '@/styles/typography.css?url';
 import prismCss from '@/styles/prism.css?url';
 import styles from './root.module.css';
 
-const themeBootScript = `(function(){try{var stored=localStorage.getItem('theme');if(stored&&stored.charAt(0)==='"'){try{stored=JSON.parse(stored);}catch(e){stored=stored.replace(/"/g,'');}}var theme=stored==='dark'||stored==='light'?stored:(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.dataset.theme=theme;}catch(e){}})();`;
+const themeBootScript = `(function(){try{var stored=localStorage.getItem('theme');var prefer=localStorage.getItem('system-prefer');if(stored)stored=stored.trim();if(stored&&stored.charAt(0)==='"'){try{var parsed=JSON.parse(stored);stored=typeof parsed==='string'?parsed:stored.replace(/"/g,'');}catch(e){stored=stored.replace(/"/g,'');}}var follow=!stored||stored==='system'||!!prefer||(stored!=='light'&&stored!=='dark');var theme=follow?(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):stored;document.documentElement.dataset.theme=theme;}catch(e){}})();`;
 
 function proxyBootScript(): string {
   return `window.__VELOG_LOCAL_PROXY__=${proxyBootstrapValue()}`;

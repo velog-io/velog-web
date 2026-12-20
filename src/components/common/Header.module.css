@@ -78,22 +78,6 @@
   background: var(--slight-layer);
 }
 
-.sun,
-.moon {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-}
-
-:global(html[data-theme='dark']) .sun {
-  display: none;
-}
-
-:global(html:not([data-theme='dark'])) .moon {
-  display: none;
-}
-
 .write {
   display: inline-flex;
   align-items: center;

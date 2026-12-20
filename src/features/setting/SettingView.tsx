@@ -13,6 +13,7 @@ import {
   updateVelogTitle,
   type V3CurrentUser,
 } from '@/lib/graphql/v3';
+import { SettingThemeRow } from './SettingThemeRow';
 import styles from './SettingView.module.css';
 
 export type SettingViewProps = {
@@ -337,6 +338,13 @@ export function SettingView({ initialUser, initialVelogTitle }: SettingViewProps
               />
             </label>
           </div>
+        </div>
+      </div>
+
+      <div className={styles.row}>
+        <div className={styles.rowLabel}>테마</div>
+        <div className={styles.rowBody}>
+          <SettingThemeRow />
         </div>
       </div>
 

@@ -1,0 +1,58 @@
+.selector {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 132px;
+  height: 72px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  user-select: none;
+  border: 1px solid var(--border4);
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.active {
+  border: 1px solid var(--primary2);
+}
+
+.light {
+  background-color: white;
+}
+
+.dark {
+  background-color: black;
+}
+
+.system {
+  align-items: stretch;
+  background-color: transparent;
+}
+
+.half {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 50%;
+  height: 100%;
+}
+
+@media screen and (max-width: 450px) {
+  .selector {
+    gap: 10px;
+  }
+
+  .option {
+    width: calc((100% - 20px) / 3);
+  }
+}

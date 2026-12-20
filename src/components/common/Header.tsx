@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useRouter } from '@tanstack/react-router';
-import { Bell, ChevronDown, Moon, Search, Sun } from 'lucide-react';
+import { Bell, ChevronDown, Search } from 'lucide-react';
 import userThumbnail from '@/assets/user-thumbnail.png';
 import { logoutApi } from '@/lib/api/auth';
 import { getNotNoticeNotificationCount, getV3CurrentUser, logoutV3, type V3CurrentUser } from '@/lib/graphql/v3';
-import { useTheme } from '@/providers/AppProviders';
 import { AuthModal } from './AuthModal';
 import styles from './Header.module.css';
 
@@ -50,7 +49,6 @@ export async function logoutSession() {
 export function Header({ username, velogTitle, initialUser = null }: HeaderProps) {
   const navigate = useNavigate();
   const router = useRouter();
-  const { toggleTheme } = useTheme();
   const [authVisible, setAuthVisible] = useState(false);
   const [currentUser, setCurrentUser] = useState<V3CurrentUser | null>(initialUser);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -130,10 +128,6 @@ export function Header({ username, velogTitle, initialUser = null }: HeaderProps
               )}
             </Link>
           ) : null}
-          <button type="button" className={styles.iconButton} onClick={toggleTheme} aria-label="테마 전환">
-            <Sun className={styles.sun} size={22} strokeWidth={1.75} />
-            <Moon className={styles.moon} size={20} strokeWidth={1.75} />
-          </button>
           <Link to={searchTo as string} className={styles.iconButton} aria-label="검색">
             <Search size={22} strokeWidth={1.75} />
           </Link>
