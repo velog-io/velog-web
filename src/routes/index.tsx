@@ -3,10 +3,10 @@ import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { Header } from '@/components/common/Header';
 import { HomeFeedView } from '@/features/home/HomeFeedView';
-import { getTrendingPage } from '@/lib/api/cachedApi';
+import { getInitialTrendingPage } from '@/features/home/sponsorship';
 
 const fetchHomeTrendingSSR = createServerFn({ method: 'GET' }).handler(async () => {
-  return getTrendingPage({ timeframe: 'week', limit: 20, offset: 0 });
+  return getInitialTrendingPage('week');
 });
 
 export const Route = createFileRoute('/')({
@@ -16,11 +16,11 @@ export const Route = createFileRoute('/')({
 });
 
 function HomeRoute() {
-  const { posts, source, count } = Route.useLoaderData();
+  const { posts, source, count, sponsorship } = Route.useLoaderData();
   return (
     <div>
       <Header />
-      <HomeFeedView mode="trending" timeframe="week" initialPosts={posts} source={source} count={count} />
+      <HomeFeedView mode="trending" timeframe="week" initialPosts={posts} source={source} count={count} sponsorship={sponsorship} />
     </div>
   );
 }
