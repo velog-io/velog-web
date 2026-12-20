@@ -1,0 +1,23 @@
+aws_region          = "ap-northeast-2"
+name_prefix         = "velog-web"
+vpc_id              = "vpc-REPLACE"
+public_subnet_ids   = ["subnet-public-a", "subnet-public-c"]
+private_subnet_ids  = ["subnet-private-a", "subnet-private-c"]
+acm_certificate_arn = "arn:aws:acm:ap-northeast-2:111122223333:certificate/REPLACE"
+
+create_dns_record = false
+# route53_zone_id = "ZREPLACE"
+# domain_name = "staging.velog.io"
+# dualstack = true
+# alb_ingress_cidrs = ["0.0.0.0/0", "::/0"]
+
+image_tag          = "latest"
+desired_count      = 2
+enable_autoscaling = false
+environment        = {}
+secrets            = {}
+
+enable_github_oidc = true
+github_repository  = "OWNER/REPO"
+github_branch      = "main"
+# github_oidc_provider_arn = "arn:aws:iam::111122223333:oidc-provider/token.actions.githubusercontent.com"
