@@ -25,8 +25,8 @@ secrets     = {}
 # redis_ec2_instance_type = "t4g.micro"
 
 cpu_architecture = "ARM64"
-cpu              = 512
-memory           = 1024
+cpu              = 1024
+memory           = 2048
 # container_insights = false
 # log_retention_days = 14
 
@@ -34,9 +34,9 @@ enable_autoscaling = true
 min_capacity       = 2
 max_capacity       = 10
 # desired_count = 2 # defaults to min_capacity at creation
-# cpu_target = 65
-# memory_target = 75
-# enable_request_scaling = true
+# cpu_target = 60
+# memory_target = null # alarm only, no memory scaling
+# enable_request_scaling = false
 # requests_per_target = 1000
 
 enable_github_oidc = false

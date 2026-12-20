@@ -158,13 +158,17 @@ curl -fsS -X POST "${APP_BASE_URL%/}/api/cache/purge" \
 
 ## 자동 확장
 
+카나리에서 증설 시점과 회복 시간을 검증하려면 [스트레스 테스트 설계](canary-stress-test.md)를 참고한다.
+
 기본적으로 태스크 2~10개를 유지한다. 두 AZ에 분산할 수 있도록 태스크 서브넷도 서로 다른 AZ에서 선택한다. 최초 태스크 수는 `desired_count`를 생략하면 `min_capacity`와 같다.
 
-평균 CPU 65%, 평균 메모리 75%, ALB 대상당 분당 요청 1,000건을 목표로 한다. 한 정책이라도 증설이 필요하면 늘리고, 모든 정책이 축소에 동의하면 줄인다. 대기 시간은 증설 60초, 축소 300초다. 부하 테스트로 `requests_per_target`을 조정하거나 `enable_request_scaling = false`로 요청 수 정책만 끌 수 있다.
+기본 확장 정책은 ECS 서비스 평균 CPU 60%를 목표로 한다. 대기 시간은 증설 60초, 축소 300초다. 같은 부하에서 태스크 수를 늘렸을 때 메모리가 비례해 줄어드는지 확인한 뒤에만 `memory_target`을 지정한다. 요청 수 기반 정책은 부하 테스트로 대상당 분당 처리량을 확인한 뒤 `requests_per_target`을 지정하고 `enable_request_scaling = true`로 켠다. 여러 정책 중 하나라도 증설이 필요하면 늘리고, 모든 정책이 축소에 동의하면 줄인다.
+
+[CloudWatch 경보](terraform/alarms.tf)는 최근 3개의 1분 구간 중 2개 이상에서 다음 기준에 도달하면 ALARM으로 바뀐다. ECS 서비스 메모리 최댓값 80%, 웹 대상 응답 시간 p95 1.5초, ALB 자체 및 웹 대상의 5xx 각각 분당 5건이다. 누락된 구간은 정상으로 처리한다. 경보에는 자동 증설 동작이나 외부 알림 수신처를 연결하지 않는다.
 
 ## 비용과 가용성
 
-- 기본 태스크는 0.5 vCPU, 메모리 1 GiB다. [Graviton ARM64의 Fargate 요금](https://aws.amazon.com/about-aws/whats-new/2021/11/aws-fargate-amazon-ecs-aws-graviton2-processors/)은 같은 사양의 x86보다 약 20% 낮다. 기존 amd64 서비스는 **먼저 ARM64 이미지를 새 태그로 빌드해 게시**한 뒤 `image_tag`와 `cpu_architecture`를 바꾸고 새 리비전을 서비스에 반영한다. 다음 CI 배포 전에 `DOCKER_PLATFORM`도 맞춘다.
+- 기본 태스크는 1 vCPU, 메모리 2 GiB다. [Graviton ARM64의 Fargate 요금](https://aws.amazon.com/about-aws/whats-new/2021/11/aws-fargate-amazon-ecs-aws-graviton2-processors/)은 같은 사양의 x86보다 약 20% 낮다. 기존 amd64 서비스는 **먼저 ARM64 이미지를 새 태그로 빌드해 게시**한 뒤 `image_tag`와 `cpu_architecture`를 바꾸고 새 리비전을 서비스에 반영한다. 다음 CI 배포 전에 `DOCKER_PLATFORM`도 맞춘다.
 - 모든 태스크는 온디맨드 Fargate로 실행한다. 현재 Fargate Spot은 구성하지 않는다. 향후 중단을 허용할 수 있는 워크로드에 한해 비용 절감 방안으로 검토할 수 있다.
 - Container Insights는 기본 비활성화하며 로그는 14일 보관한다. ECR은 태그가 있는 최신 이미지 10개를 유지하고 태그가 없는 이미지는 푸시 후 1일이 지나면 만료시킨다.
 - 프라이빗 서브넷에서는 NAT Gateway의 시간당·처리량 요금과 ECR API/DKR 및 CloudWatch Logs 인터페이스 엔드포인트의 AZ별 시간당·처리량 요금을 비교한다. S3 게이트웨이 엔드포인트로 이미지 레이어의 NAT 경유 비용을 줄일 수 있다. 외부 API에는 별도 인터넷 출구가 필요하다.
