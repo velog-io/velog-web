@@ -16,9 +16,12 @@
     "@codemirror/commands": "^6.11.0",
     "@codemirror/lang-markdown": "^6.3.2",
     "@codemirror/language": "^6.11.0",
+    "@codemirror/language-data": "^6.5.2",
     "@codemirror/state": "^6.5.2",
     "@codemirror/view": "^6.36.5",
     "@tanstack/react-query": "^5.71.0",
+    "@tanstack/react-router": "^1.171.0",
+    "@tanstack/react-start": "^1.170.1",
     "date-fns": "^4.1.0",
     "katex": "^0.16.21",
     "lucide-react": "^0.487.0",
@@ -35,11 +38,9 @@
     "remark-parse": "^11.0.0",
     "remark-rehype": "^11.1.2",
     "sanitize-html": "^2.15.0",
+    "srvx": "^1.0.11",
     "unified": "^11.0.5",
-    "unist-util-visit": "^5.0.0",
-    "@tanstack/react-router": "^1.171.0",
-    "@tanstack/react-start": "^1.170.1",
-    "srvx": "^1.0.11"
+    "unist-util-visit": "^5.0.0"
   },
   "devDependencies": {
     "@types/bun": "^1.5.0",

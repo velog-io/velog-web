@@ -43,6 +43,16 @@
   --prism-code-8: #005cc5;
   --prism-code-9: #a626a4;
   --prism-line-number: #585c63;
+  --cm-code-comment: var(--prism-code-1);
+  --cm-code-punctuation: var(--prism-code-2);
+  --cm-code-tag: var(--prism-code-3);
+  --cm-code-literal: var(--prism-code-4);
+  --cm-code-operator: var(--prism-code-5);
+  --cm-code-string: var(--prism-code-6);
+  --cm-code-keyword: var(--prism-code-7);
+  --cm-code-function: var(--prism-code-8);
+  --cm-code-regexp: var(--prism-code-9);
+  --cm-code-variable: var(--prism-default-text);
 }
 
 [data-theme='dark'] {
@@ -89,4 +99,14 @@
   --prism-code-8: #61afef;
   --prism-code-9: #c678dd;
   --prism-line-number: #5c6370;
+  --cm-code-comment: var(--prism-code-1);
+  --cm-code-punctuation: var(--prism-code-2);
+  --cm-code-tag: var(--prism-code-3);
+  --cm-code-literal: var(--prism-code-4);
+  --cm-code-operator: var(--prism-code-5);
+  --cm-code-string: var(--prism-code-6);
+  --cm-code-keyword: var(--prism-code-7);
+  --cm-code-function: var(--prism-code-8);
+  --cm-code-regexp: var(--prism-code-9);
+  --cm-code-variable: var(--prism-default-text);
 }

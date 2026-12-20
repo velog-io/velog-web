@@ -88,6 +88,7 @@ export function CodeMirrorEditor({ value, postId, onChange, onTempSave, onUpload
         { EditorState },
         { EditorView, keymap, placeholder },
         { markdown, markdownLanguage },
+        { matchCodeLanguage },
         { defaultKeymap, history, historyKeymap },
         { HighlightStyle, syntaxHighlighting },
         { tags },
@@ -95,6 +96,7 @@ export function CodeMirrorEditor({ value, postId, onChange, onTempSave, onUpload
         import('@codemirror/state'),
         import('@codemirror/view'),
         import('@codemirror/lang-markdown'),
+        import('./codeLanguages'),
         import('@codemirror/commands'),
         import('@codemirror/language'),
         import('@lezer/highlight'),
@@ -114,6 +116,27 @@ export function CodeMirrorEditor({ value, postId, onChange, onTempSave, onUpload
         { tag: tags.emphasis, fontStyle: 'italic' },
         { tag: tags.strikethrough, textDecoration: 'line-through' },
         { tag: tags.link, color: 'var(--primary1)' },
+        // Prism colors from tokens.css. CSS variables follow [data-theme='dark']
+        // without rebuilding the editor. Markdown marks stay body color.
+        { tag: tags.keyword, color: 'var(--cm-code-keyword)' },
+        { tag: [tags.string, tags.special(tags.string)], color: 'var(--cm-code-string)' },
+        { tag: tags.comment, color: 'var(--cm-code-comment)' },
+        { tag: [tags.number, tags.bool, tags.null], color: 'var(--cm-code-literal)' },
+        { tag: [tags.typeName, tags.className], color: 'var(--cm-code-function)' },
+        {
+          tag: [tags.function(tags.variableName), tags.function(tags.propertyName)],
+          color: 'var(--cm-code-function)',
+        },
+        { tag: tags.variableName, color: 'var(--cm-code-variable)' },
+        { tag: tags.special(tags.variableName), color: 'var(--cm-code-regexp)' },
+        { tag: [tags.propertyName, tags.attributeName], color: 'var(--cm-code-literal)' },
+        { tag: tags.tagName, color: 'var(--cm-code-tag)' },
+        { tag: [tags.operator, tags.function(tags.punctuation)], color: 'var(--cm-code-operator)' },
+        { tag: [tags.punctuation, tags.bracket], color: 'var(--cm-code-punctuation)' },
+        { tag: tags.regexp, color: 'var(--cm-code-regexp)' },
+        { tag: tags.meta, color: 'var(--cm-code-comment)' },
+        { tag: tags.processingInstruction, color: 'var(--text1)' },
+        { tag: tags.atom, color: 'var(--text1)' },
       ]);
 
       const doc = valueRef.current;
@@ -122,7 +145,7 @@ export function CodeMirrorEditor({ value, postId, onChange, onTempSave, onUpload
         selection: { anchor: doc.length },
         extensions: [
           history(),
-          markdown({ base: markdownLanguage }),
+          markdown({ base: markdownLanguage, codeLanguages: matchCodeLanguage }),
           syntaxHighlighting(highlight),
           placeholder('당신의 이야기를 적어보세요...'),
           EditorView.lineWrapping,
