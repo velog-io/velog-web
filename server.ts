@@ -23,7 +23,7 @@ import {
 const CLIENT_DIR = path.resolve(process.cwd(), 'dist/client');
 const PUBLIC_DIR = path.resolve(process.cwd(), 'public');
 const SERVER_ENTRY = path.resolve(process.cwd(), 'dist/server/server.js');
-const ADS_TXT_BODY = 'google.com, pub-5574866530496701, DIRECT, f08c47fec0942fa0';
+const ADS_TXT_BODY = readFileSync(path.join(PUBLIC_DIR, 'ads.txt'));
 
 const MIME_TYPES: Record<string, string> = {
   '.js': 'application/javascript; charset=utf-8',
@@ -149,6 +149,17 @@ async function routeRequest(
     });
   }
 
+  if (decodedPath === '/ads.txt') {
+    const body = request.method === 'HEAD' ? null : ADS_TXT_BODY;
+    return new Response(body, {
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Content-Length': String(body?.byteLength ?? 0),
+        'Access-Control-Allow-Origin': '*',
+      },
+    });
+  }
+
   const response = await dispatch(request, proxyMode, ssrHandler, options, url, decodedPath);
   return compressResponse(request, response);
 }
@@ -178,17 +189,6 @@ async function dispatch(
   options: HandleRequestOptions, url: URL, decodedPath: string,
 ) {
   const env = options.env ?? process.env;
-  if (decodedPath === '/ads.txt') {
-    return new Response(request.method === 'HEAD' ? null : ADS_TXT_BODY, {
-      status: 200,
-      headers: {
-        'Content-Type': 'text/plain; charset=utf-8',
-        'Cache-Control': 'public, max-age=3600',
-        'Content-Length': String(Buffer.byteLength(ADS_TXT_BODY)),
-      },
-    });
-  }
-
   const discovery = discoveryResponse(request.method, decodedPath);
   if (discovery) return discovery;
 
