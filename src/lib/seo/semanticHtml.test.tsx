@@ -102,6 +102,14 @@ describe('semantic HTML in server-rendered views', () => {
   });
 
   for (const Card of [PostCard, FlatPostCard]) {
+    test(`${Card.name} uses the CDN for thumbnails and avatars`, async () => {
+      const author = { ...user, profile: { ...user.profile, thumbnail: 'https://images.velog.io/avatar.png' } };
+      const card = { ...post, user: author, thumbnail: 'https://images.velog.io/cover.png' };
+      const html = await renderView(<Card post={card} />);
+      expect(html).toContain('src="https://velog.velcdn.com/cover.png"');
+      expect(html).toContain('src="https://velog.velcdn.com/avatar.png"');
+    });
+
     test(`${Card.name} exposes a titled article with author and publication time`, async () => {
       const html = await renderView(<Card post={post} />);
       expect(html).toContain('<article');

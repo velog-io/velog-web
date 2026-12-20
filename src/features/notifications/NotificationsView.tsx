@@ -1,3 +1,4 @@
+import { optimizeImage } from '@/lib/optimizeImage';
 import { useEffect, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import userThumbnail from '@/assets/user-thumbnail.png';
@@ -149,7 +150,7 @@ export function NotificationsView({ filter, initialItems }: NotificationsViewPro
                 onClick={() => handleReadOne(item.id)}
               >
                 <img
-                  src={desc.actorThumbnail || userThumbnail}
+                  src={optimizeImage(desc.actorThumbnail) || userThumbnail}
                   alt=""
                   className={styles.avatar}
                 />

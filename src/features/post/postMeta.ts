@@ -1,3 +1,4 @@
+import { optimizeImage } from '@/lib/optimizeImage';
 import type { Post } from '@/lib/graphql/types';
 import {
   canonicalPath, DEFAULT_IMAGE, deriveDescription, detectLanguage, estimateWordCount,
@@ -11,7 +12,7 @@ export function buildPostHead(post: Post, _siteUrl?: string) {
   const url = canonicalPath(profile.name, post.url_slug);
   const unpublished = post.is_private || post.is_temp;
   const description = unpublished ? title : deriveDescription(post.short_description, post.body, title);
-  const image = unpublished ? DEFAULT_IMAGE : post.thumbnail?.trim().replaceAll(' ', '%20') || DEFAULT_IMAGE;
+  const image = unpublished ? DEFAULT_IMAGE : optimizeImage(post.thumbnail?.trim().replaceAll(' ', '%20')) || DEFAULT_IMAGE;
   const head = pageHead({ title, description, image, url, type: 'article', username: user.username }, []);
   if (unpublished) {
     return {

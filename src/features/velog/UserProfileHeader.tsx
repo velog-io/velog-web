@@ -1,3 +1,4 @@
+import { optimizeImage } from '@/lib/optimizeImage';
 import { useId } from 'react';
 import { useFollow } from '@/components/common/FollowButton';
 import { Link } from '@tanstack/react-router';
@@ -39,7 +40,7 @@ export function UserProfileHeader({
     <>
       <header className={styles.profileHead}>
         <img
-          src={userInfo?.profile.thumbnail || userThumbnail}
+          src={optimizeImage(userInfo?.profile.thumbnail) || userThumbnail}
           alt={userInfo?.profile.display_name || username}
           className={styles.avatar}
           width={128}

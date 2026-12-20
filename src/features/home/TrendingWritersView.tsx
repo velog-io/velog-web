@@ -1,3 +1,4 @@
+import { optimizeImage } from '@/lib/optimizeImage';
 import { FollowButton } from '@/components/common/FollowButton';
 import { Link } from '@tanstack/react-router';
 import userThumbnail from '@/assets/user-thumbnail.png';
@@ -27,7 +28,7 @@ export function TrendingWritersView({ initialWriters }: TrendingWritersViewProps
                     className={styles.userLink}
                   >
                     <img
-                      src={writer.user.profile.thumbnail || userThumbnail}
+                      src={optimizeImage(writer.user.profile.thumbnail) || userThumbnail}
                       alt={writer.user.profile.display_name}
                       className={styles.avatar}
                     />

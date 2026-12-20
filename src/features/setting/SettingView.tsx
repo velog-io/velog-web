@@ -1,3 +1,4 @@
+import { optimizeImage } from '@/lib/optimizeImage';
 import { useQueryClient } from '@tanstack/react-query';
 import { viewerKey } from '@/lib/currentViewer';
 import { useState, type FormEvent, type ReactNode } from 'react';
@@ -225,7 +226,7 @@ export function SettingView({ initialUser, initialVelogTitle }: SettingViewProps
       <section className={styles.profileSection}>
         <div className={styles.avatarCol}>
           <img
-            src={user.profile.thumbnail || userThumbnail}
+            src={optimizeImage(user.profile.thumbnail) || userThumbnail}
             alt={user.profile.display_name}
             className={styles.avatar}
           />

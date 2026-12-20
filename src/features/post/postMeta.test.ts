@@ -65,7 +65,7 @@ test('article falls back to first tag and publication date without a series or e
 
 test('shared previews use the public canonical and escape spaces in legacy thumbnails', () => {
   const head = buildPostHead({ ...post, thumbnail: 'https://images.velog.io/Group 9.png' }, 'https://canary.velog.io');
-  const image = 'https://images.velog.io/Group%209.png';
+  const image = 'https://velog.velcdn.com/Group%209.png';
   expect(head.meta).toContainEqual({ property: 'og:image', content: image });
   expect(head.meta).toContainEqual({ name: 'twitter:image', content: image });
   expect(head.links).toContainEqual({ rel: 'canonical', href: url });

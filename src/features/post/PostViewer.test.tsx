@@ -88,3 +88,12 @@ test('SSR uses one viewer for both follow buttons, author controls and the ad ra
   expect(guest).not.toContain('/write?id=');
   expect(guest).not.toContain('aria-label="링크 복사"');
 });
+
+test('PostHead rewrites the cover only after checking the original body for duplicates', async () => {
+  const thumbnail = 'https://images.velog.io/cover.png';
+  const post = { ...DEMO_POST, thumbnail };
+  const html = await markup(<PostHead {...headProps} post={post} />);
+  expect(html).toContain('src="https://velog.velcdn.com/cover.png"');
+  const embedded = await markup(<PostHead {...headProps} post={{ ...post, body: `![](${thumbnail})` }} />);
+  expect(embedded).not.toContain('cover.png');
+});

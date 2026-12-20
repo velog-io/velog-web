@@ -1,3 +1,4 @@
+import { optimizeImage } from '@/lib/optimizeImage';
 import { useEffect, useRef, useState } from 'react';
 import { skipToken, useQuery } from '@tanstack/react-query';
 import { Globe, Image as ImageIcon, LoaderCircle, Lock, Plus, Settings } from 'lucide-react';
@@ -134,7 +135,7 @@ export function PublishModal({
             ) : null}
             <div className={styles.frame} aria-busy={uploadingThumbnail}>
               {thumbnail ? (
-                <img src={thumbnail} alt="" />
+                <img src={optimizeImage(thumbnail)} alt="" />
               ) : (
                 <div className={styles.missing}>
                   <ImageIcon size={36} aria-hidden="true" />

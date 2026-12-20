@@ -1,3 +1,4 @@
+import { optimizeImage } from '@/lib/optimizeImage';
 import { useEffect, useRef } from 'react';
 import type { SponsoredFeed } from '@/lib/api/cachedApi';
 import styles from '@/components/common/PostCard.module.css';
@@ -19,7 +20,7 @@ export function SponsoredCard({ feed }: { feed: SponsoredFeed }) {
     >
       {feed.thumbnail && (
         <div className={styles.thumbnail}>
-          <img src={feed.thumbnail} alt="" width={320} height={167} loading="lazy" />
+          <img src={optimizeImage(feed.thumbnail)} alt="" width={320} height={167} loading="lazy" />
         </div>
       )}
       <div className={styles.content}>

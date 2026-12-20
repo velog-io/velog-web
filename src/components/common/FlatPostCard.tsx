@@ -1,3 +1,4 @@
+import { optimizeImage } from '@/lib/optimizeImage';
 import { Link } from '@tanstack/react-router';
 import userThumbnail from '@/assets/user-thumbnail.png';
 import type { PartialPost } from '@/lib/graphql/types';
@@ -35,7 +36,7 @@ export function FlatPostCard({ post, index = 0, hideUser = false }: FlatPostCard
           <Link rel="author" to={userUrl as string}>
             <img
               className={styles.avatar}
-              src={post.user?.profile?.thumbnail || userThumbnail}
+              src={optimizeImage(post.user?.profile?.thumbnail) || userThumbnail}
               alt={displayName}
               width={48}
               height={48}
@@ -51,7 +52,7 @@ export function FlatPostCard({ post, index = 0, hideUser = false }: FlatPostCard
       {post.thumbnail ? (
         <Link to={postUrl as string} className={styles.thumbnail} aria-label={post.title}>
           <img
-            src={post.thumbnail}
+            src={optimizeImage(post.thumbnail)}
             alt=""
             width={768}
             height={402}
