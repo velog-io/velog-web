@@ -1,0 +1,12 @@
+.grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin: -1rem;
+}
+
+@media (max-width: 767px) {
+  .grid {
+    margin: 0;
+  }
+}

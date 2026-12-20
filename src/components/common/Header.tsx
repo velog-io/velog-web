@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Moon, Search, Sun } from 'lucide-react';
 import { useTheme } from '@/providers/AppProviders';
+import { AuthModal } from './AuthModal';
 import styles from './Header.module.css';
 
 type HeaderProps = {
@@ -33,6 +35,7 @@ function VelogMark() {
 
 export function Header({ username, velogTitle }: HeaderProps) {
   const { toggleTheme } = useTheme();
+  const [authVisible, setAuthVisible] = useState(false);
   const personalTitle = username ? velogTitle || `${username}.log` : null;
   const searchTo = username ? `/search?username=${encodeURIComponent(username)}` : '/search';
 
@@ -64,11 +67,12 @@ export function Header({ username, velogTitle }: HeaderProps) {
           <Link to="/write" className={styles.write}>
             새 글 작성
           </Link>
-          <button type="button" className={styles.login}>
+          <button type="button" className={styles.login} onClick={() => setAuthVisible(true)}>
             로그인
           </button>
         </div>
       </div>
+      <AuthModal visible={authVisible} onClose={() => setAuthVisible(false)} />
     </header>
   );
 }

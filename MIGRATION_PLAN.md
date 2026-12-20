@@ -85,7 +85,7 @@ Vercel에 종속되지 않고 자체 서버(Docker/EC2/K8s + Bun/Node)에서 풀
    - SSR 마크다운 렌더링 파이프라인 + 임베드 + TOC + XSS 새니타이징 + 단위 테스트(35/35)
    - **포스트뷰(`/@:username/:urlSlug`)** SSR 풀 구현 + `/demo/post` 단독 미리보기
    - **에디터(`/write`)** CodeMirror 6 풀 구현 (툴바, 태그, 실시간 미리보기, 임시저장, 출간 모달)
-2. **Milestone 2 (미포팅 잔여 페이지)**:
+2. **Milestone 2 (완료 — 미포팅 잔여 페이지 전체)**:
    - `/saves`, `/tags`, `/tags/$tag`, `/lists/liked`, `/lists/read`, `/@:username/series/:urlSlug`, `/post-stats/$postId`
    - 인증(`/register`, `/email-login`, `/email-change`, 소셜 로그인 모달) & `/policy/$type`
 3. **Milestone 3 (`velog-io/velog` 기존 포팅 페이지 통합)**:

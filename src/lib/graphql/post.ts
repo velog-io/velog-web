@@ -1,5 +1,5 @@
 import { graphqlFetch } from './client';
-import type { Post } from './types';
+import type { PartialPost, Post, PostStats, ReadingListType } from './types';
 
 export const READ_POST = `
   query ReadPost($username: String, $url_slug: String) {
@@ -292,6 +292,156 @@ export const CREATE_SERIES = `
     }
   }
 `;
+
+export const GET_POST_LIST = `
+  query Posts(
+    $cursor: ID
+    $username: String
+    $temp_only: Boolean
+    $tag: String
+    $limit: Int
+  ) {
+    posts(
+      cursor: $cursor
+      username: $username
+      temp_only: $temp_only
+      tag: $tag
+      limit: $limit
+    ) {
+      id
+      title
+      short_description
+      thumbnail
+      user {
+        id
+        username
+        profile {
+          id
+          thumbnail
+          display_name
+        }
+      }
+      url_slug
+      released_at
+      updated_at
+      comments_count
+      tags
+      is_private
+      likes
+    }
+  }
+`;
+
+export const GET_READING_LIST = `
+  query ReadingList($type: ReadingListOption, $cursor: ID, $limit: Int) {
+    readingList(type: $type, cursor: $cursor, limit: $limit) {
+      id
+      title
+      short_description
+      thumbnail
+      user {
+        id
+        username
+        profile {
+          id
+          thumbnail
+          display_name
+        }
+      }
+      url_slug
+      released_at
+      updated_at
+      comments_count
+      tags
+      is_private
+      likes
+    }
+  }
+`;
+
+export const GET_STATS = `
+  query GetStats($post_id: ID!) {
+    getStats(post_id: $post_id) {
+      total
+      count_by_day {
+        count
+        day
+      }
+    }
+  }
+`;
+
+export type PostListInput = {
+  username?: string;
+  temp_only?: boolean;
+  tag?: string;
+  cursor?: string | null;
+  limit?: number;
+  cookieHeader?: string;
+};
+
+export async function getPostList(
+  input: PostListInput = {},
+  cookieHeader?: string,
+): Promise<PartialPost[]> {
+  const data = await graphqlFetch<{ posts: PartialPost[] | null }>({
+    endpoint: 'v2',
+    query: GET_POST_LIST,
+    variables: {
+      username: input.username,
+      temp_only: input.temp_only,
+      tag: input.tag,
+      cursor: input.cursor,
+      limit: input.limit,
+    },
+    cookieHeader: cookieHeader ?? input.cookieHeader,
+  });
+  return data.posts ?? [];
+}
+
+export type ReadingListInput = {
+  type: ReadingListType;
+  cursor?: string | null;
+  limit?: number;
+  cookieHeader?: string;
+};
+
+export async function getReadingList(
+  input: ReadingListInput,
+  cookieHeader?: string,
+): Promise<PartialPost[]> {
+  const data = await graphqlFetch<{ readingList: PartialPost[] | null }>({
+    endpoint: 'v2',
+    query: GET_READING_LIST,
+    variables: {
+      type: input.type,
+      cursor: input.cursor,
+      limit: input.limit,
+    },
+    cookieHeader: cookieHeader ?? input.cookieHeader,
+  });
+  return data.readingList ?? [];
+}
+
+export async function getPostStats(postId: string, cookieHeader?: string): Promise<PostStats> {
+  const data = await graphqlFetch<{ getStats: PostStats }>({
+    endpoint: 'v2',
+    query: GET_STATS,
+    variables: { post_id: postId },
+    cookieHeader,
+  });
+  return data.getStats;
+}
+
+export async function removePost(id: string, cookieHeader?: string): Promise<boolean> {
+  const data = await graphqlFetch<{ removePost: boolean }>({
+    endpoint: 'v2',
+    query: REMOVE_POST,
+    variables: { id },
+    cookieHeader,
+  });
+  return data.removePost;
+}
 
 export async function getPostBySlug(
   username: string,

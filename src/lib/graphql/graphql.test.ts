@@ -1,0 +1,102 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { getPostList, getPostStats, getReadingList, GET_POST_LIST, GET_STATS } from './post';
+import { getSeriesDetail, getTagInfo, getTags, GET_SERIES, GET_TAG } from './index';
+import { getCurrentUser, logoutUser, GET_CURRENT_USER, LOGOUT } from './user';
+
+const originalFetch = globalThis.fetch;
+
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
+
+function mockGraphql(data: unknown) {
+  const calls: Array<{ url: string; body: { query: string; variables?: Record<string, unknown> }; cookie?: string }> =
+    [];
+  globalThis.fetch = (async (url: string, init: RequestInit = {}) => {
+    const headers = init.headers as Record<string, string>;
+    calls.push({
+      url,
+      body: JSON.parse(String(init.body)),
+      cookie: headers.Cookie,
+    });
+    return new Response(JSON.stringify({ data }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }) as typeof fetch;
+  return calls;
+}
+
+describe('graphql helpers', () => {
+  test('queries keep velog field names', () => {
+    expect(GET_POST_LIST).toContain('posts(');
+    expect(GET_POST_LIST).toContain('temp_only: $temp_only');
+    expect(GET_POST_LIST).toContain('short_description');
+    expect(GET_STATS).toContain('count_by_day');
+    expect(GET_TAG).toContain('posts_count');
+    expect(GET_SERIES).toContain('series_posts');
+    expect(GET_SERIES).toContain('profile_links');
+    expect(GET_CURRENT_USER).toContain('is_trusted');
+    expect(LOGOUT).toContain('logout');
+  });
+
+  test('getPostList, getReadingList and getPostStats pass variables', async () => {
+    const calls = mockGraphql({
+      posts: [{ id: 'p1' }],
+      readingList: [{ id: 'p2' }],
+      getStats: { total: 3, count_by_day: [{ count: 1, day: '2026-01-01' }] },
+    });
+
+    const posts = await getPostList(
+      { username: 'velog', temp_only: true, tag: 'react', cursor: 'c1', limit: 20 },
+      'a=1',
+    );
+    expect(posts.map((post) => post.id)).toEqual(['p1']);
+    expect(calls[0]?.url).toBe('https://v2.velog.io/graphql');
+    expect(calls[0]?.cookie).toBe('a=1');
+    expect(calls[0]?.body.variables).toEqual({
+      username: 'velog',
+      temp_only: true,
+      tag: 'react',
+      cursor: 'c1',
+      limit: 20,
+    });
+
+    const reading = await getReadingList({ type: 'LIKED', limit: 10 });
+    expect(reading.map((post) => post.id)).toEqual(['p2']);
+    expect(calls[1]?.body.variables).toEqual({ type: 'LIKED', limit: 10 });
+
+    await expect(getPostStats('post-1')).resolves.toEqual({
+      total: 3,
+      count_by_day: [{ count: 1, day: '2026-01-01' }],
+    });
+    expect(calls[2]?.body.variables).toEqual({ post_id: 'post-1' });
+  });
+
+  test('tag, series and user helpers read the v2 payload', async () => {
+    const calls = mockGraphql({
+      tags: [{ id: 't1', name: 'react' }],
+      tag: null,
+      series: { id: 's1', name: '연재' },
+      auth: { id: 'u1', username: 'velog' },
+      logout: true,
+    });
+
+    const tags = await getTags({ sort: 'trending', limit: 12 });
+    expect(tags.map((tag) => tag.name)).toEqual(['react']);
+    expect(calls[0]?.body.variables).toEqual({ sort: 'trending', limit: 12 });
+
+    await expect(getTagInfo('리액트')).resolves.toBeNull();
+    expect(calls[1]?.body.variables).toEqual({ name: '리액트' });
+
+    const series = await getSeriesDetail({ username: 'velog', url_slug: 'series' });
+    expect(series?.id).toBe('s1');
+    expect(series?.name).toBe('연재');
+
+    const user = await getCurrentUser('token=1');
+    expect(user?.username).toBe('velog');
+    expect(calls[3]?.cookie).toBe('token=1');
+
+    await expect(logoutUser()).resolves.toBe(true);
+  });
+});

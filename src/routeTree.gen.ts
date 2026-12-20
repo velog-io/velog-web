@@ -11,10 +11,23 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdsDottxtRouteImport } from './routes/ads[.]txt'
+import { Route as EmailLoginRouteImport } from './routes/email-login'
+import { Route as RegisterRouteImport } from './routes/register'
+import { Route as SavesRouteImport } from './routes/saves'
+import { Route as SuccessRouteImport } from './routes/success'
 import { Route as WriteRouteImport } from './routes/write'
 import { Route as UsernameIndexRouteImport } from './routes/$username/index'
 import { Route as UsernameUrlSlugRouteImport } from './routes/$username/$urlSlug'
 import { Route as DemoPostRouteImport } from './routes/demo/post'
+import { Route as ListsIndexRouteImport } from './routes/lists/index'
+import { Route as ListsLikedRouteImport } from './routes/lists/liked'
+import { Route as ListsReadRouteImport } from './routes/lists/read'
+import { Route as PolicyIndexRouteImport } from './routes/policy/index'
+import { Route as PolicyTypeRouteImport } from './routes/policy/$type'
+import { Route as PostStatsPostIdRouteImport } from './routes/post-stats/$postId'
+import { Route as TagsIndexRouteImport } from './routes/tags/index'
+import { Route as TagsTagRouteImport } from './routes/tags/$tag'
+import { Route as UsernameSeriesUrlSlugRouteImport } from './routes/$username/series/$urlSlug'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -24,6 +37,26 @@ const IndexRoute = IndexRouteImport.update({
 const AdsDottxtRoute = AdsDottxtRouteImport.update({
   id: '/ads.txt',
   path: '/ads.txt',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EmailLoginRoute = EmailLoginRouteImport.update({
+  id: '/email-login',
+  path: '/email-login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RegisterRoute = RegisterRouteImport.update({
+  id: '/register',
+  path: '/register',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SavesRoute = SavesRouteImport.update({
+  id: '/saves',
+  path: '/saves',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SuccessRoute = SuccessRouteImport.update({
+  id: '/success',
+  path: '/success',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WriteRoute = WriteRouteImport.update({
@@ -46,66 +79,202 @@ const DemoPostRoute = DemoPostRouteImport.update({
   path: '/demo/post',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ListsIndexRoute = ListsIndexRouteImport.update({
+  id: '/lists/',
+  path: '/lists/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ListsLikedRoute = ListsLikedRouteImport.update({
+  id: '/lists/liked',
+  path: '/lists/liked',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ListsReadRoute = ListsReadRouteImport.update({
+  id: '/lists/read',
+  path: '/lists/read',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PolicyIndexRoute = PolicyIndexRouteImport.update({
+  id: '/policy/',
+  path: '/policy/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PolicyTypeRoute = PolicyTypeRouteImport.update({
+  id: '/policy/$type',
+  path: '/policy/$type',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PostStatsPostIdRoute = PostStatsPostIdRouteImport.update({
+  id: '/post-stats/$postId',
+  path: '/post-stats/$postId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TagsIndexRoute = TagsIndexRouteImport.update({
+  id: '/tags/',
+  path: '/tags/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TagsTagRoute = TagsTagRouteImport.update({
+  id: '/tags/$tag',
+  path: '/tags/$tag',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UsernameSeriesUrlSlugRoute = UsernameSeriesUrlSlugRouteImport.update({
+  id: '/$username/series/$urlSlug',
+  path: '/$username/series/$urlSlug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/ads.txt': typeof AdsDottxtRoute
+  '/email-login': typeof EmailLoginRoute
+  '/register': typeof RegisterRoute
+  '/saves': typeof SavesRoute
+  '/success': typeof SuccessRoute
   '/write': typeof WriteRoute
   '/$username/$urlSlug': typeof UsernameUrlSlugRoute
   '/demo/post': typeof DemoPostRoute
+  '/lists/liked': typeof ListsLikedRoute
+  '/lists/read': typeof ListsReadRoute
+  '/policy/$type': typeof PolicyTypeRoute
+  '/post-stats/$postId': typeof PostStatsPostIdRoute
+  '/tags/$tag': typeof TagsTagRoute
   '/$username/': typeof UsernameIndexRoute
+  '/lists/': typeof ListsIndexRoute
+  '/policy/': typeof PolicyIndexRoute
+  '/tags/': typeof TagsIndexRoute
+  '/$username/series/$urlSlug': typeof UsernameSeriesUrlSlugRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/ads.txt': typeof AdsDottxtRoute
+  '/email-login': typeof EmailLoginRoute
+  '/register': typeof RegisterRoute
+  '/saves': typeof SavesRoute
+  '/success': typeof SuccessRoute
   '/write': typeof WriteRoute
   '/$username/$urlSlug': typeof UsernameUrlSlugRoute
   '/demo/post': typeof DemoPostRoute
+  '/lists/liked': typeof ListsLikedRoute
+  '/lists/read': typeof ListsReadRoute
+  '/policy/$type': typeof PolicyTypeRoute
+  '/post-stats/$postId': typeof PostStatsPostIdRoute
+  '/tags/$tag': typeof TagsTagRoute
   '/$username': typeof UsernameIndexRoute
+  '/lists': typeof ListsIndexRoute
+  '/policy': typeof PolicyIndexRoute
+  '/tags': typeof TagsIndexRoute
+  '/$username/series/$urlSlug': typeof UsernameSeriesUrlSlugRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/ads.txt': typeof AdsDottxtRoute
+  '/email-login': typeof EmailLoginRoute
+  '/register': typeof RegisterRoute
+  '/saves': typeof SavesRoute
+  '/success': typeof SuccessRoute
   '/write': typeof WriteRoute
   '/$username/$urlSlug': typeof UsernameUrlSlugRoute
   '/demo/post': typeof DemoPostRoute
+  '/lists/liked': typeof ListsLikedRoute
+  '/lists/read': typeof ListsReadRoute
+  '/policy/$type': typeof PolicyTypeRoute
+  '/post-stats/$postId': typeof PostStatsPostIdRoute
+  '/tags/$tag': typeof TagsTagRoute
   '/$username/': typeof UsernameIndexRoute
+  '/lists/': typeof ListsIndexRoute
+  '/policy/': typeof PolicyIndexRoute
+  '/tags/': typeof TagsIndexRoute
+  '/$username/series/$urlSlug': typeof UsernameSeriesUrlSlugRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/ads.txt'
+    | '/email-login'
+    | '/register'
+    | '/saves'
+    | '/success'
     | '/write'
     | '/$username/$urlSlug'
     | '/demo/post'
+    | '/lists/liked'
+    | '/lists/read'
+    | '/policy/$type'
+    | '/post-stats/$postId'
+    | '/tags/$tag'
     | '/$username/'
+    | '/lists/'
+    | '/policy/'
+    | '/tags/'
+    | '/$username/series/$urlSlug'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/ads.txt'
+    | '/email-login'
+    | '/register'
+    | '/saves'
+    | '/success'
     | '/write'
     | '/$username/$urlSlug'
     | '/demo/post'
+    | '/lists/liked'
+    | '/lists/read'
+    | '/policy/$type'
+    | '/post-stats/$postId'
+    | '/tags/$tag'
     | '/$username'
+    | '/lists'
+    | '/policy'
+    | '/tags'
+    | '/$username/series/$urlSlug'
   id:
     | '__root__'
     | '/'
     | '/ads.txt'
+    | '/email-login'
+    | '/register'
+    | '/saves'
+    | '/success'
     | '/write'
     | '/$username/$urlSlug'
     | '/demo/post'
+    | '/lists/liked'
+    | '/lists/read'
+    | '/policy/$type'
+    | '/post-stats/$postId'
+    | '/tags/$tag'
     | '/$username/'
+    | '/lists/'
+    | '/policy/'
+    | '/tags/'
+    | '/$username/series/$urlSlug'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdsDottxtRoute: typeof AdsDottxtRoute
+  EmailLoginRoute: typeof EmailLoginRoute
+  RegisterRoute: typeof RegisterRoute
+  SavesRoute: typeof SavesRoute
+  SuccessRoute: typeof SuccessRoute
   WriteRoute: typeof WriteRoute
   UsernameUrlSlugRoute: typeof UsernameUrlSlugRoute
   DemoPostRoute: typeof DemoPostRoute
+  ListsLikedRoute: typeof ListsLikedRoute
+  ListsReadRoute: typeof ListsReadRoute
+  PolicyTypeRoute: typeof PolicyTypeRoute
+  PostStatsPostIdRoute: typeof PostStatsPostIdRoute
+  TagsTagRoute: typeof TagsTagRoute
   UsernameIndexRoute: typeof UsernameIndexRoute
+  ListsIndexRoute: typeof ListsIndexRoute
+  PolicyIndexRoute: typeof PolicyIndexRoute
+  TagsIndexRoute: typeof TagsIndexRoute
+  UsernameSeriesUrlSlugRoute: typeof UsernameSeriesUrlSlugRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -122,6 +291,34 @@ declare module '@tanstack/react-router' {
       path: '/ads.txt'
       fullPath: '/ads.txt'
       preLoaderRoute: typeof AdsDottxtRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/email-login': {
+      id: '/email-login'
+      path: '/email-login'
+      fullPath: '/email-login'
+      preLoaderRoute: typeof EmailLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/register': {
+      id: '/register'
+      path: '/register'
+      fullPath: '/register'
+      preLoaderRoute: typeof RegisterRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/saves': {
+      id: '/saves'
+      path: '/saves'
+      fullPath: '/saves'
+      preLoaderRoute: typeof SavesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/success': {
+      id: '/success'
+      path: '/success'
+      fullPath: '/success'
+      preLoaderRoute: typeof SuccessRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/write': {
@@ -152,16 +349,92 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DemoPostRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/lists/': {
+      id: '/lists/'
+      path: '/lists'
+      fullPath: '/lists/'
+      preLoaderRoute: typeof ListsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/lists/liked': {
+      id: '/lists/liked'
+      path: '/lists/liked'
+      fullPath: '/lists/liked'
+      preLoaderRoute: typeof ListsLikedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/lists/read': {
+      id: '/lists/read'
+      path: '/lists/read'
+      fullPath: '/lists/read'
+      preLoaderRoute: typeof ListsReadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/policy/': {
+      id: '/policy/'
+      path: '/policy'
+      fullPath: '/policy/'
+      preLoaderRoute: typeof PolicyIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/policy/$type': {
+      id: '/policy/$type'
+      path: '/policy/$type'
+      fullPath: '/policy/$type'
+      preLoaderRoute: typeof PolicyTypeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/post-stats/$postId': {
+      id: '/post-stats/$postId'
+      path: '/post-stats/$postId'
+      fullPath: '/post-stats/$postId'
+      preLoaderRoute: typeof PostStatsPostIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tags/': {
+      id: '/tags/'
+      path: '/tags'
+      fullPath: '/tags/'
+      preLoaderRoute: typeof TagsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tags/$tag': {
+      id: '/tags/$tag'
+      path: '/tags/$tag'
+      fullPath: '/tags/$tag'
+      preLoaderRoute: typeof TagsTagRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$username/series/$urlSlug': {
+      id: '/$username/series/$urlSlug'
+      path: '/$username/series/$urlSlug'
+      fullPath: '/$username/series/$urlSlug'
+      preLoaderRoute: typeof UsernameSeriesUrlSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdsDottxtRoute: AdsDottxtRoute,
+  EmailLoginRoute: EmailLoginRoute,
+  RegisterRoute: RegisterRoute,
+  SavesRoute: SavesRoute,
+  SuccessRoute: SuccessRoute,
   WriteRoute: WriteRoute,
   UsernameUrlSlugRoute: UsernameUrlSlugRoute,
   DemoPostRoute: DemoPostRoute,
+  ListsLikedRoute: ListsLikedRoute,
+  ListsReadRoute: ListsReadRoute,
+  PolicyTypeRoute: PolicyTypeRoute,
+  PostStatsPostIdRoute: PostStatsPostIdRoute,
+  TagsTagRoute: TagsTagRoute,
   UsernameIndexRoute: UsernameIndexRoute,
+  ListsIndexRoute: ListsIndexRoute,
+  PolicyIndexRoute: PolicyIndexRoute,
+  TagsIndexRoute: TagsIndexRoute,
+  UsernameSeriesUrlSlugRoute: UsernameSeriesUrlSlugRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

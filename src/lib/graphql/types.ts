@@ -115,3 +115,67 @@ export type PartialPost = {
   comments_count: number;
   likes: number;
 };
+
+export type Tag = {
+  id: string;
+  name: string;
+  description: string | null;
+  thumbnail: string | null;
+  posts_count: number;
+};
+
+export type TagSort = 'trending' | 'alphabetical';
+
+export type ReadingListType = 'LIKED' | 'READ';
+
+export type DailyStat = {
+  count: number;
+  day: string;
+};
+
+export type PostStats = {
+  total: number;
+  count_by_day: DailyStat[];
+};
+
+export type SeriesPostPreview = {
+  id: string;
+  index: number;
+  post: {
+    id: string;
+    title: string;
+    thumbnail: string | null;
+    short_description: string;
+    url_slug: string;
+    released_at: string;
+  };
+};
+
+export type SeriesDetail = {
+  id: string;
+  name: string;
+  user: {
+    id: string;
+    username: string;
+    profile: {
+      id: string;
+      display_name: string;
+      short_bio: string;
+      thumbnail: string | null;
+      profile_links: ProfileLinks;
+    };
+  };
+  series_posts: SeriesPostPreview[];
+};
+
+export type CurrentUser = {
+  id: string;
+  username: string;
+  email: string | null;
+  is_trusted: boolean;
+  profile: {
+    id: string;
+    thumbnail: string | null;
+    display_name: string;
+  };
+};

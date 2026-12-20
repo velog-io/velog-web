@@ -1,0 +1,44 @@
+.main {
+  width: 768px;
+  margin: 0 auto;
+  padding: 3rem 0 6rem;
+}
+
+.tabs {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--border4);
+  margin-bottom: 2.5rem;
+}
+
+.tab {
+  padding: 0.75rem 1.5rem;
+  font-size: 1.125rem;
+  font-weight: 500;
+  color: var(--text3);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+
+.tab:hover {
+  color: var(--text1);
+}
+
+.tabActive {
+  color: var(--primary1);
+  font-weight: 700;
+  border-bottom-color: var(--primary1);
+}
+
+@media (max-width: 768px) {
+  .main {
+    width: 100%;
+    padding: 2rem 1rem 4rem;
+  }
+
+  .tab {
+    padding: 0.625rem 1rem;
+    font-size: 1rem;
+  }
+}

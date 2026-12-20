@@ -26,20 +26,24 @@ function readViteEnv(name: string): string | undefined {
   return value;
 }
 
-function getHost(endpoint: GraphqlEndpoint): string {
-  if (endpoint === 'v3') {
-    return (
-      readProcessEnv('API_V3_HOST') ||
-      readViteEnv('VITE_API_V3_HOST') ||
-      DEFAULT_HOSTS.v3
-    );
-  }
-
+export function getApiV2Host(): string {
   return (
     readProcessEnv('API_V2_HOST') ||
     readViteEnv('VITE_API_V2_HOST') ||
     DEFAULT_HOSTS.v2
-  );
+  ).replace(/\/$/, '');
+}
+
+function getApiV3Host(): string {
+  return (
+    readProcessEnv('API_V3_HOST') ||
+    readViteEnv('VITE_API_V3_HOST') ||
+    DEFAULT_HOSTS.v3
+  ).replace(/\/$/, '');
+}
+
+function getHost(endpoint: GraphqlEndpoint): string {
+  return endpoint === 'v3' ? getApiV3Host() : getApiV2Host();
 }
 
 export class GraphqlError extends Error {
