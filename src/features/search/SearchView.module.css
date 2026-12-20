@@ -1,0 +1,91 @@
+.main {
+  width: 768px;
+  margin: 0 auto;
+  padding: 3rem 0 6rem;
+}
+
+.inputBox {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  height: 4rem;
+  padding: 0 1.5rem;
+  border: 1px solid var(--border2);
+  background: var(--bg-element1);
+  border-radius: 2px;
+  margin-bottom: 1.5rem;
+}
+
+.inputBox:focus-within {
+  border-color: var(--border1);
+}
+
+.input {
+  flex: 1;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 1.5rem;
+  color: var(--text1);
+  min-width: 0;
+}
+
+.input::placeholder {
+  color: var(--text3);
+}
+
+.count {
+  margin: 0 0 3rem;
+  font-size: 1.125rem;
+  color: var(--text2);
+}
+
+.count b {
+  color: var(--text1);
+}
+
+.empty {
+  padding: 4rem 0;
+  text-align: center;
+  font-size: 1.125rem;
+  color: var(--text3);
+}
+
+.moreWrap {
+  display: flex;
+  justify-content: center;
+  margin-top: 2.5rem;
+}
+
+.moreButton {
+  height: 2.5rem;
+  padding: 0 1.5rem;
+  border-radius: 4px;
+  border: 1px solid var(--border3);
+  background: var(--bg-element1);
+  color: var(--text1);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.moreButton:hover {
+  border-color: var(--primary1);
+  color: var(--primary1);
+}
+
+@media (max-width: 768px) {
+  .main {
+    width: 100%;
+    padding: 1.5rem 1rem 4rem;
+  }
+
+  .inputBox {
+    height: 3rem;
+    padding: 0 1rem;
+  }
+
+  .input {
+    font-size: 1.125rem;
+  }
+}

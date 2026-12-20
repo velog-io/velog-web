@@ -11,22 +11,37 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdsDottxtRouteImport } from './routes/ads[.]txt'
+import { Route as EmailChangeRouteImport } from './routes/email-change'
 import { Route as EmailLoginRouteImport } from './routes/email-login'
+import { Route as FeedRouteImport } from './routes/feed'
+import { Route as RecentRouteImport } from './routes/recent'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as SavesRouteImport } from './routes/saves'
+import { Route as SearchRouteImport } from './routes/search'
+import { Route as SettingRouteImport } from './routes/setting'
 import { Route as SuccessRouteImport } from './routes/success'
+import { Route as TrendingWritersRouteImport } from './routes/trending-writers'
 import { Route as WriteRouteImport } from './routes/write'
 import { Route as UsernameIndexRouteImport } from './routes/$username/index'
 import { Route as UsernameUrlSlugRouteImport } from './routes/$username/$urlSlug'
+import { Route as UsernameAboutRouteImport } from './routes/$username/about'
+import { Route as UsernameFollowersRouteImport } from './routes/$username/followers'
+import { Route as UsernameFollowingsRouteImport } from './routes/$username/followings'
+import { Route as UsernamePostsRouteImport } from './routes/$username/posts'
 import { Route as DemoPostRouteImport } from './routes/demo/post'
 import { Route as ListsIndexRouteImport } from './routes/lists/index'
 import { Route as ListsLikedRouteImport } from './routes/lists/liked'
 import { Route as ListsReadRouteImport } from './routes/lists/read'
+import { Route as NotificationsIndexRouteImport } from './routes/notifications/index'
+import { Route as NotificationsNotReadRouteImport } from './routes/notifications/not-read'
 import { Route as PolicyIndexRouteImport } from './routes/policy/index'
 import { Route as PolicyTypeRouteImport } from './routes/policy/$type'
 import { Route as PostStatsPostIdRouteImport } from './routes/post-stats/$postId'
 import { Route as TagsIndexRouteImport } from './routes/tags/index'
 import { Route as TagsTagRouteImport } from './routes/tags/$tag'
+import { Route as TrendingIndexRouteImport } from './routes/trending/index'
+import { Route as TrendingTimeframeRouteImport } from './routes/trending/$timeframe'
+import { Route as UsernameSeriesIndexRouteImport } from './routes/$username/series/index'
 import { Route as UsernameSeriesUrlSlugRouteImport } from './routes/$username/series/$urlSlug'
 
 const IndexRoute = IndexRouteImport.update({
@@ -39,9 +54,24 @@ const AdsDottxtRoute = AdsDottxtRouteImport.update({
   path: '/ads.txt',
   getParentRoute: () => rootRouteImport,
 } as any)
+const EmailChangeRoute = EmailChangeRouteImport.update({
+  id: '/email-change',
+  path: '/email-change',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const EmailLoginRoute = EmailLoginRouteImport.update({
   id: '/email-login',
   path: '/email-login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FeedRoute = FeedRouteImport.update({
+  id: '/feed',
+  path: '/feed',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RecentRoute = RecentRouteImport.update({
+  id: '/recent',
+  path: '/recent',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RegisterRoute = RegisterRouteImport.update({
@@ -54,9 +84,24 @@ const SavesRoute = SavesRouteImport.update({
   path: '/saves',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SearchRoute = SearchRouteImport.update({
+  id: '/search',
+  path: '/search',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingRoute = SettingRouteImport.update({
+  id: '/setting',
+  path: '/setting',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SuccessRoute = SuccessRouteImport.update({
   id: '/success',
   path: '/success',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TrendingWritersRoute = TrendingWritersRouteImport.update({
+  id: '/trending-writers',
+  path: '/trending-writers',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WriteRoute = WriteRouteImport.update({
@@ -72,6 +117,26 @@ const UsernameIndexRoute = UsernameIndexRouteImport.update({
 const UsernameUrlSlugRoute = UsernameUrlSlugRouteImport.update({
   id: '/$username/$urlSlug',
   path: '/$username/$urlSlug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UsernameAboutRoute = UsernameAboutRouteImport.update({
+  id: '/$username/about',
+  path: '/$username/about',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UsernameFollowersRoute = UsernameFollowersRouteImport.update({
+  id: '/$username/followers',
+  path: '/$username/followers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UsernameFollowingsRoute = UsernameFollowingsRouteImport.update({
+  id: '/$username/followings',
+  path: '/$username/followings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UsernamePostsRoute = UsernamePostsRouteImport.update({
+  id: '/$username/posts',
+  path: '/$username/posts',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DemoPostRoute = DemoPostRouteImport.update({
@@ -92,6 +157,16 @@ const ListsLikedRoute = ListsLikedRouteImport.update({
 const ListsReadRoute = ListsReadRouteImport.update({
   id: '/lists/read',
   path: '/lists/read',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NotificationsIndexRoute = NotificationsIndexRouteImport.update({
+  id: '/notifications/',
+  path: '/notifications/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NotificationsNotReadRoute = NotificationsNotReadRouteImport.update({
+  id: '/notifications/not-read',
+  path: '/notifications/not-read',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PolicyIndexRoute = PolicyIndexRouteImport.update({
@@ -119,6 +194,21 @@ const TagsTagRoute = TagsTagRouteImport.update({
   path: '/tags/$tag',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TrendingIndexRoute = TrendingIndexRouteImport.update({
+  id: '/trending/',
+  path: '/trending/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TrendingTimeframeRoute = TrendingTimeframeRouteImport.update({
+  id: '/trending/$timeframe',
+  path: '/trending/$timeframe',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UsernameSeriesIndexRoute = UsernameSeriesIndexRouteImport.update({
+  id: '/$username/series/',
+  path: '/$username/series/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UsernameSeriesUrlSlugRoute = UsernameSeriesUrlSlugRouteImport.update({
   id: '/$username/series/$urlSlug',
   path: '/$username/series/$urlSlug',
@@ -128,153 +218,258 @@ const UsernameSeriesUrlSlugRoute = UsernameSeriesUrlSlugRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/ads.txt': typeof AdsDottxtRoute
+  '/email-change': typeof EmailChangeRoute
   '/email-login': typeof EmailLoginRoute
+  '/feed': typeof FeedRoute
+  '/recent': typeof RecentRoute
   '/register': typeof RegisterRoute
   '/saves': typeof SavesRoute
+  '/search': typeof SearchRoute
+  '/setting': typeof SettingRoute
   '/success': typeof SuccessRoute
+  '/trending-writers': typeof TrendingWritersRoute
   '/write': typeof WriteRoute
   '/$username/$urlSlug': typeof UsernameUrlSlugRoute
+  '/$username/about': typeof UsernameAboutRoute
+  '/$username/followers': typeof UsernameFollowersRoute
+  '/$username/followings': typeof UsernameFollowingsRoute
+  '/$username/posts': typeof UsernamePostsRoute
   '/demo/post': typeof DemoPostRoute
   '/lists/liked': typeof ListsLikedRoute
   '/lists/read': typeof ListsReadRoute
+  '/notifications/not-read': typeof NotificationsNotReadRoute
   '/policy/$type': typeof PolicyTypeRoute
   '/post-stats/$postId': typeof PostStatsPostIdRoute
   '/tags/$tag': typeof TagsTagRoute
+  '/trending/$timeframe': typeof TrendingTimeframeRoute
   '/$username/': typeof UsernameIndexRoute
   '/lists/': typeof ListsIndexRoute
+  '/notifications/': typeof NotificationsIndexRoute
   '/policy/': typeof PolicyIndexRoute
   '/tags/': typeof TagsIndexRoute
+  '/trending/': typeof TrendingIndexRoute
   '/$username/series/$urlSlug': typeof UsernameSeriesUrlSlugRoute
+  '/$username/series/': typeof UsernameSeriesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/ads.txt': typeof AdsDottxtRoute
+  '/email-change': typeof EmailChangeRoute
   '/email-login': typeof EmailLoginRoute
+  '/feed': typeof FeedRoute
+  '/recent': typeof RecentRoute
   '/register': typeof RegisterRoute
   '/saves': typeof SavesRoute
+  '/search': typeof SearchRoute
+  '/setting': typeof SettingRoute
   '/success': typeof SuccessRoute
+  '/trending-writers': typeof TrendingWritersRoute
   '/write': typeof WriteRoute
   '/$username/$urlSlug': typeof UsernameUrlSlugRoute
+  '/$username/about': typeof UsernameAboutRoute
+  '/$username/followers': typeof UsernameFollowersRoute
+  '/$username/followings': typeof UsernameFollowingsRoute
+  '/$username/posts': typeof UsernamePostsRoute
   '/demo/post': typeof DemoPostRoute
   '/lists/liked': typeof ListsLikedRoute
   '/lists/read': typeof ListsReadRoute
+  '/notifications/not-read': typeof NotificationsNotReadRoute
   '/policy/$type': typeof PolicyTypeRoute
   '/post-stats/$postId': typeof PostStatsPostIdRoute
   '/tags/$tag': typeof TagsTagRoute
+  '/trending/$timeframe': typeof TrendingTimeframeRoute
   '/$username': typeof UsernameIndexRoute
   '/lists': typeof ListsIndexRoute
+  '/notifications': typeof NotificationsIndexRoute
   '/policy': typeof PolicyIndexRoute
   '/tags': typeof TagsIndexRoute
+  '/trending': typeof TrendingIndexRoute
   '/$username/series/$urlSlug': typeof UsernameSeriesUrlSlugRoute
+  '/$username/series': typeof UsernameSeriesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/ads.txt': typeof AdsDottxtRoute
+  '/email-change': typeof EmailChangeRoute
   '/email-login': typeof EmailLoginRoute
+  '/feed': typeof FeedRoute
+  '/recent': typeof RecentRoute
   '/register': typeof RegisterRoute
   '/saves': typeof SavesRoute
+  '/search': typeof SearchRoute
+  '/setting': typeof SettingRoute
   '/success': typeof SuccessRoute
+  '/trending-writers': typeof TrendingWritersRoute
   '/write': typeof WriteRoute
   '/$username/$urlSlug': typeof UsernameUrlSlugRoute
+  '/$username/about': typeof UsernameAboutRoute
+  '/$username/followers': typeof UsernameFollowersRoute
+  '/$username/followings': typeof UsernameFollowingsRoute
+  '/$username/posts': typeof UsernamePostsRoute
   '/demo/post': typeof DemoPostRoute
   '/lists/liked': typeof ListsLikedRoute
   '/lists/read': typeof ListsReadRoute
+  '/notifications/not-read': typeof NotificationsNotReadRoute
   '/policy/$type': typeof PolicyTypeRoute
   '/post-stats/$postId': typeof PostStatsPostIdRoute
   '/tags/$tag': typeof TagsTagRoute
+  '/trending/$timeframe': typeof TrendingTimeframeRoute
   '/$username/': typeof UsernameIndexRoute
   '/lists/': typeof ListsIndexRoute
+  '/notifications/': typeof NotificationsIndexRoute
   '/policy/': typeof PolicyIndexRoute
   '/tags/': typeof TagsIndexRoute
+  '/trending/': typeof TrendingIndexRoute
   '/$username/series/$urlSlug': typeof UsernameSeriesUrlSlugRoute
+  '/$username/series/': typeof UsernameSeriesIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/ads.txt'
+    | '/email-change'
     | '/email-login'
+    | '/feed'
+    | '/recent'
     | '/register'
     | '/saves'
+    | '/search'
+    | '/setting'
     | '/success'
+    | '/trending-writers'
     | '/write'
     | '/$username/$urlSlug'
+    | '/$username/about'
+    | '/$username/followers'
+    | '/$username/followings'
+    | '/$username/posts'
     | '/demo/post'
     | '/lists/liked'
     | '/lists/read'
+    | '/notifications/not-read'
     | '/policy/$type'
     | '/post-stats/$postId'
     | '/tags/$tag'
+    | '/trending/$timeframe'
     | '/$username/'
     | '/lists/'
+    | '/notifications/'
     | '/policy/'
     | '/tags/'
+    | '/trending/'
     | '/$username/series/$urlSlug'
+    | '/$username/series/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/ads.txt'
+    | '/email-change'
     | '/email-login'
+    | '/feed'
+    | '/recent'
     | '/register'
     | '/saves'
+    | '/search'
+    | '/setting'
     | '/success'
+    | '/trending-writers'
     | '/write'
     | '/$username/$urlSlug'
+    | '/$username/about'
+    | '/$username/followers'
+    | '/$username/followings'
+    | '/$username/posts'
     | '/demo/post'
     | '/lists/liked'
     | '/lists/read'
+    | '/notifications/not-read'
     | '/policy/$type'
     | '/post-stats/$postId'
     | '/tags/$tag'
+    | '/trending/$timeframe'
     | '/$username'
     | '/lists'
+    | '/notifications'
     | '/policy'
     | '/tags'
+    | '/trending'
     | '/$username/series/$urlSlug'
+    | '/$username/series'
   id:
     | '__root__'
     | '/'
     | '/ads.txt'
+    | '/email-change'
     | '/email-login'
+    | '/feed'
+    | '/recent'
     | '/register'
     | '/saves'
+    | '/search'
+    | '/setting'
     | '/success'
+    | '/trending-writers'
     | '/write'
     | '/$username/$urlSlug'
+    | '/$username/about'
+    | '/$username/followers'
+    | '/$username/followings'
+    | '/$username/posts'
     | '/demo/post'
     | '/lists/liked'
     | '/lists/read'
+    | '/notifications/not-read'
     | '/policy/$type'
     | '/post-stats/$postId'
     | '/tags/$tag'
+    | '/trending/$timeframe'
     | '/$username/'
     | '/lists/'
+    | '/notifications/'
     | '/policy/'
     | '/tags/'
+    | '/trending/'
     | '/$username/series/$urlSlug'
+    | '/$username/series/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdsDottxtRoute: typeof AdsDottxtRoute
+  EmailChangeRoute: typeof EmailChangeRoute
   EmailLoginRoute: typeof EmailLoginRoute
+  FeedRoute: typeof FeedRoute
+  RecentRoute: typeof RecentRoute
   RegisterRoute: typeof RegisterRoute
   SavesRoute: typeof SavesRoute
+  SearchRoute: typeof SearchRoute
+  SettingRoute: typeof SettingRoute
   SuccessRoute: typeof SuccessRoute
+  TrendingWritersRoute: typeof TrendingWritersRoute
   WriteRoute: typeof WriteRoute
   UsernameUrlSlugRoute: typeof UsernameUrlSlugRoute
+  UsernameAboutRoute: typeof UsernameAboutRoute
+  UsernameFollowersRoute: typeof UsernameFollowersRoute
+  UsernameFollowingsRoute: typeof UsernameFollowingsRoute
+  UsernamePostsRoute: typeof UsernamePostsRoute
   DemoPostRoute: typeof DemoPostRoute
   ListsLikedRoute: typeof ListsLikedRoute
   ListsReadRoute: typeof ListsReadRoute
+  NotificationsNotReadRoute: typeof NotificationsNotReadRoute
   PolicyTypeRoute: typeof PolicyTypeRoute
   PostStatsPostIdRoute: typeof PostStatsPostIdRoute
   TagsTagRoute: typeof TagsTagRoute
+  TrendingTimeframeRoute: typeof TrendingTimeframeRoute
   UsernameIndexRoute: typeof UsernameIndexRoute
   ListsIndexRoute: typeof ListsIndexRoute
+  NotificationsIndexRoute: typeof NotificationsIndexRoute
   PolicyIndexRoute: typeof PolicyIndexRoute
   TagsIndexRoute: typeof TagsIndexRoute
+  TrendingIndexRoute: typeof TrendingIndexRoute
   UsernameSeriesUrlSlugRoute: typeof UsernameSeriesUrlSlugRoute
+  UsernameSeriesIndexRoute: typeof UsernameSeriesIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -293,11 +488,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdsDottxtRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/email-change': {
+      id: '/email-change'
+      path: '/email-change'
+      fullPath: '/email-change'
+      preLoaderRoute: typeof EmailChangeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/email-login': {
       id: '/email-login'
       path: '/email-login'
       fullPath: '/email-login'
       preLoaderRoute: typeof EmailLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/feed': {
+      id: '/feed'
+      path: '/feed'
+      fullPath: '/feed'
+      preLoaderRoute: typeof FeedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/recent': {
+      id: '/recent'
+      path: '/recent'
+      fullPath: '/recent'
+      preLoaderRoute: typeof RecentRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/register': {
@@ -314,11 +530,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SavesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/search': {
+      id: '/search'
+      path: '/search'
+      fullPath: '/search'
+      preLoaderRoute: typeof SearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/setting': {
+      id: '/setting'
+      path: '/setting'
+      fullPath: '/setting'
+      preLoaderRoute: typeof SettingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/success': {
       id: '/success'
       path: '/success'
       fullPath: '/success'
       preLoaderRoute: typeof SuccessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/trending-writers': {
+      id: '/trending-writers'
+      path: '/trending-writers'
+      fullPath: '/trending-writers'
+      preLoaderRoute: typeof TrendingWritersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/write': {
@@ -340,6 +577,34 @@ declare module '@tanstack/react-router' {
       path: '/$username/$urlSlug'
       fullPath: '/$username/$urlSlug'
       preLoaderRoute: typeof UsernameUrlSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$username/about': {
+      id: '/$username/about'
+      path: '/$username/about'
+      fullPath: '/$username/about'
+      preLoaderRoute: typeof UsernameAboutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$username/followers': {
+      id: '/$username/followers'
+      path: '/$username/followers'
+      fullPath: '/$username/followers'
+      preLoaderRoute: typeof UsernameFollowersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$username/followings': {
+      id: '/$username/followings'
+      path: '/$username/followings'
+      fullPath: '/$username/followings'
+      preLoaderRoute: typeof UsernameFollowingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$username/posts': {
+      id: '/$username/posts'
+      path: '/$username/posts'
+      fullPath: '/$username/posts'
+      preLoaderRoute: typeof UsernamePostsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/demo/post': {
@@ -368,6 +633,20 @@ declare module '@tanstack/react-router' {
       path: '/lists/read'
       fullPath: '/lists/read'
       preLoaderRoute: typeof ListsReadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/notifications/': {
+      id: '/notifications/'
+      path: '/notifications'
+      fullPath: '/notifications/'
+      preLoaderRoute: typeof NotificationsIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/notifications/not-read': {
+      id: '/notifications/not-read'
+      path: '/notifications/not-read'
+      fullPath: '/notifications/not-read'
+      preLoaderRoute: typeof NotificationsNotReadRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/policy/': {
@@ -405,6 +684,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TagsTagRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/trending/': {
+      id: '/trending/'
+      path: '/trending'
+      fullPath: '/trending/'
+      preLoaderRoute: typeof TrendingIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/trending/$timeframe': {
+      id: '/trending/$timeframe'
+      path: '/trending/$timeframe'
+      fullPath: '/trending/$timeframe'
+      preLoaderRoute: typeof TrendingTimeframeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$username/series/': {
+      id: '/$username/series/'
+      path: '/$username/series'
+      fullPath: '/$username/series/'
+      preLoaderRoute: typeof UsernameSeriesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/$username/series/$urlSlug': {
       id: '/$username/series/$urlSlug'
       path: '/$username/series/$urlSlug'
@@ -418,23 +718,38 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdsDottxtRoute: AdsDottxtRoute,
+  EmailChangeRoute: EmailChangeRoute,
   EmailLoginRoute: EmailLoginRoute,
+  FeedRoute: FeedRoute,
+  RecentRoute: RecentRoute,
   RegisterRoute: RegisterRoute,
   SavesRoute: SavesRoute,
+  SearchRoute: SearchRoute,
+  SettingRoute: SettingRoute,
   SuccessRoute: SuccessRoute,
+  TrendingWritersRoute: TrendingWritersRoute,
   WriteRoute: WriteRoute,
   UsernameUrlSlugRoute: UsernameUrlSlugRoute,
+  UsernameAboutRoute: UsernameAboutRoute,
+  UsernameFollowersRoute: UsernameFollowersRoute,
+  UsernameFollowingsRoute: UsernameFollowingsRoute,
+  UsernamePostsRoute: UsernamePostsRoute,
   DemoPostRoute: DemoPostRoute,
   ListsLikedRoute: ListsLikedRoute,
   ListsReadRoute: ListsReadRoute,
+  NotificationsNotReadRoute: NotificationsNotReadRoute,
   PolicyTypeRoute: PolicyTypeRoute,
   PostStatsPostIdRoute: PostStatsPostIdRoute,
   TagsTagRoute: TagsTagRoute,
+  TrendingTimeframeRoute: TrendingTimeframeRoute,
   UsernameIndexRoute: UsernameIndexRoute,
   ListsIndexRoute: ListsIndexRoute,
+  NotificationsIndexRoute: NotificationsIndexRoute,
   PolicyIndexRoute: PolicyIndexRoute,
   TagsIndexRoute: TagsIndexRoute,
+  TrendingIndexRoute: TrendingIndexRoute,
   UsernameSeriesUrlSlugRoute: UsernameSeriesUrlSlugRoute,
+  UsernameSeriesIndexRoute: UsernameSeriesIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

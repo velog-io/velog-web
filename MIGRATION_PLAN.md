@@ -88,7 +88,7 @@ Vercel에 종속되지 않고 자체 서버(Docker/EC2/K8s + Bun/Node)에서 풀
 2. **Milestone 2 (완료 — 미포팅 잔여 페이지 전체)**:
    - `/saves`, `/tags`, `/tags/$tag`, `/lists/liked`, `/lists/read`, `/@:username/series/:urlSlug`, `/post-stats/$postId`
    - 인증(`/register`, `/email-login`, `/email-change`, 소셜 로그인 모달) & `/policy/$type`
-3. **Milestone 3 (`velog-io/velog` 기존 포팅 페이지 통합)**:
+3. **Milestone 3 (완료 — `velog-io/velog` 기존 포팅 페이지 전체 통합, 단일 앱 완성)**:
    - `velog/apps/web`의 홈(`/trending`, `/recent`, `/feed`), `/search`, `/@:username/*`, `/notifications`, `/setting`, `/trending-writers` CSS Modules 컴포넌트 통합.
 4. **Milestone 4 (운영 전환 준비)**:
    - `server.ts`에 Redis SSR HTML 캐시 + Rate Limit + Turnstile 봇 게이트 미들웨어 통합, 시각적 회귀 테스트, 카나리 트래픽 전환.

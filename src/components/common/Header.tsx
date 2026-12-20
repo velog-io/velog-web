@@ -1,6 +1,9 @@
-import { useState } from 'react';
-import { Link } from '@tanstack/react-router';
-import { Moon, Search, Sun } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from '@tanstack/react-router';
+import { Bell, ChevronDown, Moon, Search, Sun } from 'lucide-react';
+import userThumbnail from '@/assets/user-thumbnail.png';
+import { logoutApi } from '@/lib/api/auth';
+import { getNotNoticeNotificationCount, getV3CurrentUser, logoutV3, type V3CurrentUser } from '@/lib/graphql/v3';
 import { useTheme } from '@/providers/AppProviders';
 import { AuthModal } from './AuthModal';
 import styles from './Header.module.css';
@@ -34,10 +37,55 @@ function VelogMark() {
 }
 
 export function Header({ username, velogTitle }: HeaderProps) {
+  const navigate = useNavigate();
   const { toggleTheme } = useTheme();
   const [authVisible, setAuthVisible] = useState(false);
-  const personalTitle = username ? velogTitle || `${username}.log` : null;
-  const searchTo = username ? `/search?username=${encodeURIComponent(username)}` : '/search';
+  const [currentUser, setCurrentUser] = useState<V3CurrentUser | null>(null);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const personalTitle = username ? velogTitle || username + '.log' : null;
+  const searchTo = username ? '/search?username=' + encodeURIComponent(username) : '/search';
+
+  useEffect(() => {
+    let active = true;
+    getV3CurrentUser()
+      .then((user) => {
+        if (!active) return;
+        setCurrentUser(user);
+        if (user) {
+          getNotNoticeNotificationCount()
+            .then((count) => {
+              if (active) setUnreadCount(count);
+            })
+            .catch(() => {});
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [menuOpen]);
+
+  const handleLogout = async () => {
+    setMenuOpen(false);
+    await Promise.allSettled([logoutApi(), logoutV3()]);
+    setCurrentUser(null);
+    setUnreadCount(0);
+    void navigate({ to: '/' });
+  };
 
   return (
     <header className={styles.header}>
@@ -47,7 +95,7 @@ export function Header({ username, velogTitle }: HeaderProps) {
             <Link to="/" className={styles.markLink} aria-label="velog 홈">
               <VelogMark />
             </Link>
-            <Link to={`/@${username}/posts` as string} className={styles.velogTitle}>
+            <Link to={('/@' + username + '/posts') as string} className={styles.velogTitle}>
               {personalTitle}
             </Link>
           </div>
@@ -56,7 +104,14 @@ export function Header({ username, velogTitle }: HeaderProps) {
             <VelogWordmark />
           </Link>
         )}
+
         <div className={styles.right}>
+          <Link to="/notifications" className={styles.iconButton} aria-label="알림">
+            <Bell size={21} strokeWidth={1.75} />
+            {unreadCount > 0 && (
+              <span className={styles.badge}>{unreadCount > 99 ? '99+' : unreadCount}</span>
+            )}
+          </Link>
           <button type="button" className={styles.iconButton} onClick={toggleTheme} aria-label="테마 전환">
             <Sun className={styles.sun} size={22} strokeWidth={1.75} />
             <Moon className={styles.moon} size={20} strokeWidth={1.75} />
@@ -67,9 +122,55 @@ export function Header({ username, velogTitle }: HeaderProps) {
           <Link to="/write" className={styles.write}>
             새 글 작성
           </Link>
-          <button type="button" className={styles.login} onClick={() => setAuthVisible(true)}>
-            로그인
-          </button>
+
+          {currentUser ? (
+            <div className={styles.userMenuWrap} ref={menuRef}>
+              <button
+                type="button"
+                className={styles.userTrigger}
+                aria-label="내 메뉴 열기"
+                onClick={() => setMenuOpen((v) => !v)}
+              >
+                <img
+                  src={currentUser.profile.thumbnail || userThumbnail}
+                  alt={currentUser.username}
+                  className={styles.userAvatar}
+                />
+                <ChevronDown size={16} />
+              </button>
+              {menuOpen && (
+                <div className={styles.dropdown} role="menu">
+                  <Link
+                    to={('/@' + currentUser.username + '/posts') as string}
+                    className={styles.dropdownItem}
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    내 벨로그
+                  </Link>
+                  <Link to="/saves" className={styles.dropdownItem} onClick={() => setMenuOpen(false)}>
+                    임시 글
+                  </Link>
+                  <Link to="/lists/liked" className={styles.dropdownItem} onClick={() => setMenuOpen(false)}>
+                    읽기 목록
+                  </Link>
+                  <Link to="/setting" className={styles.dropdownItem} onClick={() => setMenuOpen(false)}>
+                    설정
+                  </Link>
+                  <button
+                    type="button"
+                    className={styles.dropdownItem}
+                    onClick={() => void handleLogout()}
+                  >
+                    로그아웃
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <button type="button" className={styles.login} onClick={() => setAuthVisible(true)}>
+              로그인
+            </button>
+          )}
         </div>
       </div>
       <AuthModal visible={authVisible} onClose={() => setAuthVisible(false)} />

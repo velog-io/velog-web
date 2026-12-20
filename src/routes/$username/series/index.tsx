@@ -1,0 +1,68 @@
+import { createFileRoute, Link } from '@tanstack/react-router';
+import { createServerFn } from '@tanstack/react-start';
+import { getRequestHeader } from '@tanstack/react-start/server';
+import { Header } from '@/components/common/Header';
+import { UserProfileHeader } from '@/features/velog/UserProfileHeader';
+import styles from '@/features/velog/VelogProfile.module.css';
+import { getUserFollowInfo, getUserSeriesListV3, getVelogConfig } from '@/lib/graphql/v3';
+import { formatDate } from '@/lib/utils/formatDate';
+
+const fetchUserSeriesSSR = createServerFn({ method: 'GET' })
+  .validator((data: { usernameParam: string }) => data)
+  .handler(async ({ data }) => {
+    const username = data.usernameParam.startsWith('@')
+      ? data.usernameParam.slice(1)
+      : data.usernameParam;
+    const cookie = getRequestHeader('cookie') ?? undefined;
+    const [userInfo, config, seriesList] = await Promise.all([
+      getUserFollowInfo(username, cookie).catch(() => null),
+      getVelogConfig(username, cookie).catch(() => null),
+      getUserSeriesListV3(username, cookie).catch(() => []),
+    ]);
+    return { username, userInfo, config, seriesList };
+  });
+
+export const Route = createFileRoute('/$username/series/')({
+  loader: ({ params }) =>
+    fetchUserSeriesSSR({ data: { usernameParam: params.username ?? '' } }),
+  head: ({ loaderData }) => ({
+    meta: [{ title: (loaderData?.username ?? 'velog') + ' 시리즈 - velog' }],
+  }),
+  component: UserSeriesRoute,
+});
+
+function UserSeriesRoute() {
+  const { username, userInfo, config, seriesList } = Route.useLoaderData();
+  return (
+    <div>
+      <Header username={username} velogTitle={config?.title} />
+      <main className={styles.container}>
+        <UserProfileHeader username={username} userInfo={userInfo} activeTab="series" />
+        {seriesList.length === 0 ? (
+          <div className={styles.empty}>시리즈가 없습니다.</div>
+        ) : (
+          <div className={styles.seriesGrid}>
+            {seriesList.map((series) => (
+              <Link
+                key={series.id}
+                to="/$username/series/$urlSlug"
+                params={{ username: '@' + username, urlSlug: series.url_slug }}
+                className={styles.seriesCard}
+              >
+                {series.thumbnail ? (
+                  <img src={series.thumbnail} alt={series.name} className={styles.seriesThumb} />
+                ) : (
+                  <div className={styles.seriesThumb} />
+                )}
+                <h2 className={styles.seriesTitle}>{series.name}</h2>
+                <div className={styles.seriesMeta}>
+                  {series.posts_count}개의 포스트 · 마지막 업데이트 {formatDate(series.updated_at)}
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}

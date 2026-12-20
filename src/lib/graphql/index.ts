@@ -6,3 +6,4 @@ export * from './tags';
 export * from './series';
 export * from './user';
 export { DEMO_POST, DEMO_POST_BODY } from './demoPost';
+export * from './v3';
