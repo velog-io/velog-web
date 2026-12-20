@@ -7,14 +7,15 @@ export type PostCardGridProps = {
   loading?: boolean;
   forHome?: boolean;
   forPost?: boolean;
+  onPostClick?: () => void;
 };
 
-export function PostCardGrid({ posts, loading = false, forHome, forPost }: PostCardGridProps) {
+export function PostCardGrid({ posts, loading = false, forHome, forPost, onPostClick }: PostCardGridProps) {
   return (
     <div className={styles.grid}>
       {posts.map((post, index) =>
         post ? (
-          <PostCard key={post.id} post={post} index={index} forHome={forHome} forPost={forPost} />
+          <PostCard key={post.id} post={post} onPostClick={onPostClick} index={index} forHome={forHome} forPost={forPost} />
         ) : (
           <PostCardSkeleton key={`empty-${index}`} forHome={forHome} forPost={forPost} />
         ),
