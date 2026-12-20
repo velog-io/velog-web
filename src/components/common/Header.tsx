@@ -1,3 +1,5 @@
+import { getBrowserViewer } from '@/lib/currentViewer';
+import { gtag, measurementId } from '@/lib/gtag';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useRouter } from '@tanstack/react-router';
 import { Bell, ChevronDown, Search } from 'lucide-react';
@@ -60,7 +62,7 @@ export function Header({ username, velogTitle, initialUser = null }: HeaderProps
 
   useEffect(() => {
     let active = true;
-    getV3CurrentUser()
+    getBrowserViewer()
       .then((user) => {
         if (!active) return;
         setCurrentUser(user);
@@ -95,6 +97,7 @@ export function Header({ username, velogTitle, initialUser = null }: HeaderProps
       window.alert('로그아웃을 확인하지 못했습니다. 다시 시도해주세요.');
       return;
     }
+    gtag('config', measurementId(), { user_id: null, send_page_view: false });
     setCurrentUser(null);
     setUnreadCount(0);
     await navigate({ to: '/' });
