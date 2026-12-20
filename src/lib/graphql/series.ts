@@ -21,6 +21,7 @@ const SERIES_FIELDS = `
     post {
       id
       title
+      is_private
       thumbnail
       short_description
       url_slug

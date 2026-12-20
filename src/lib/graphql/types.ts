@@ -144,6 +144,7 @@ export type SeriesPostPreview = {
   post: {
     id: string;
     title: string;
+    is_private?: boolean;
     thumbnail: string | null;
     short_description: string;
     url_slug: string;

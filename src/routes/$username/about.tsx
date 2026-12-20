@@ -1,3 +1,4 @@
+import { profileHead } from '@/lib/seo/pages';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { getRequestHeader } from '@tanstack/react-start/server';
@@ -35,9 +36,8 @@ const fetchUserAboutSSR = createServerFn({ method: 'GET' })
 export const Route = createFileRoute('/$username/about')({
   loader: ({ params }) =>
     fetchUserAboutSSR({ data: { usernameParam: params.username ?? '' } }),
-  head: ({ loaderData }) => ({
-    meta: [{ title: (loaderData?.username ?? 'velog') + ' 소개 - velog' }],
-  }),
+  head: ({ loaderData, params }) =>
+    profileHead('about', loaderData ?? { username: params.username.replace(/^@/, '') }),
   component: UserAboutRoute,
 });
 

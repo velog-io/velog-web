@@ -1,25 +1,57 @@
 import type { Post } from '@/lib/graphql/types';
+import {
+  canonicalPath, DEFAULT_IMAGE, deriveDescription, detectLanguage, estimateWordCount,
+  jsonLdScript, NO_INDEX, organization, pageHead, schema,
+} from '@/lib/seo/geo';
+import { breadcrumbs, interaction, person, profileItem } from '@/lib/seo/pages';
 
-export function buildPostHead(post: Post, siteUrl = 'https://velog.io') {
-  const description = post.short_description || post.title;
-  const image = post.thumbnail || 'https://images.velog.io/velog.png';
-  const origin = siteUrl.replace(/\/$/, '');
-  const url = `${origin}/@${post.user.username}/${post.url_slug}`;
+export function buildPostHead(post: Post, _siteUrl?: string) {
+  const { title, user, series, tags } = post;
+  const profile = profileItem(user.username);
+  const url = canonicalPath(profile.name, post.url_slug);
+  const description = deriveDescription(post.short_description, post.is_private ? null : post.body, title);
+  const image = post.thumbnail || DEFAULT_IMAGE;
+  const head = pageHead({ title, description, image, url, type: 'article', username: user.username }, []);
+  if (post.is_private) {
+    return {
+      ...head,
+      meta: [...head.meta, NO_INDEX],
+      links: head.links.filter(link => link.rel === 'canonical'),
+    };
+  }
 
+  const author = person(user.username, user);
+  const modified = post.updated_at || post.released_at;
+  const seriesItem = series ? {
+    name: series.name, url: canonicalPath(profile.name, 'series', series.url_slug),
+  } : undefined;
+  const article = {
+    '@context': schema, '@type': 'BlogPosting', '@id': url + '#article',
+    mainEntityOfPage: { '@type': 'WebPage', '@id': url },
+    headline: title, description, image,
+    datePublished: post.released_at, dateModified: modified,
+    inLanguage: detectLanguage(title + ' ' + post.body), wordCount: estimateWordCount(post.body),
+    keywords: tags, articleSection: series?.name || tags[0],
+    isPartOf: seriesItem && { '@type': 'CreativeWorkSeries', ...seriesItem },
+    author, publisher: organization,
+    interactionStatistic: [
+      interaction('LikeAction', post.likes),
+      interaction('CommentAction', post.comments_count),
+    ],
+  };
   return {
     meta: [
-      { title: post.title },
-      { name: 'description', content: description },
-      { property: 'og:title', content: post.title },
-      { property: 'og:description', content: description },
-      { property: 'og:image', content: image },
-      { property: 'og:url', content: url },
-      { property: 'og:type', content: 'article' },
-      { name: 'twitter:card', content: 'summary_large_image' },
-      { name: 'twitter:title', content: post.title },
-      { name: 'twitter:description', content: description },
-      { name: 'twitter:image', content: image },
+      ...head.meta,
+      { name: 'author', content: author.name },
+      { property: 'article:published_time', content: post.released_at },
+      { property: 'article:modified_time', content: modified },
+      { property: 'article:author', content: author.url },
+      ...tags.map(content => ({ property: 'article:tag', content })),
     ],
-    links: [{ rel: 'canonical', href: url }],
+    links: [...head.links, { rel: 'alternate', type: 'text/markdown', href: url + '.md', title }],
+    scripts: [
+      jsonLdScript(article),
+      jsonLdScript(breadcrumbs(profile, ...(seriesItem ? [seriesItem] : []), { name: title, url })),
+    ],
   };
 }

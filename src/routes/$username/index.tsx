@@ -1,3 +1,4 @@
+import { profileHead } from '@/lib/seo/pages';
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router';
 
 export const Route = createFileRoute('/$username/')({
@@ -23,5 +24,7 @@ export const Route = createFileRoute('/$username/')({
     }
     throw notFound();
   },
+  head: ({ params }) =>
+    profileHead('posts', { username: params.username.replace(/^@/, '') }),
   component: () => null,
 });

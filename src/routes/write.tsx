@@ -1,3 +1,4 @@
+import { noIndexHead } from '@/lib/seo/geo';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { getRequest } from '@tanstack/react-start/server';
@@ -23,9 +24,7 @@ export const Route = createFileRoute('/write')({
   }),
   loaderDeps: ({ search }) => ({ id: search.id }),
   loader: ({ deps }) => fetchWriteSSR({ data: { id: deps.id } }),
-  head: () => ({
-    meta: [{ title: '새 글 작성 - velog' }],
-  }),
+  head: () => noIndexHead('새 글 작성 - velog'),
   component: WriteRoute,
 });
 

@@ -1,3 +1,4 @@
+import { NO_INDEX, noIndexHead } from '@/lib/seo/geo';
 import { createFileRoute, redirect } from '@tanstack/react-router';
 
 export const Route = createFileRoute('/lists/')({
@@ -8,6 +9,7 @@ export const Route = createFileRoute('/lists/')({
           status: 302,
           headers: {
             Location: '/lists/liked',
+            'X-Robots-Tag': NO_INDEX.content,
           },
         }),
     },
@@ -15,5 +17,6 @@ export const Route = createFileRoute('/lists/')({
   beforeLoad: () => {
     throw redirect({ to: '/lists/liked' });
   },
+  head: () => noIndexHead('읽기 목록 - velog'),
   component: () => null,
 });

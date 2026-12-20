@@ -1,3 +1,4 @@
+import { siteHead } from '@/lib/seo/geo';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { Header } from '@/components/common/Header';
@@ -10,17 +11,7 @@ const fetchHomeTrendingSSR = createServerFn({ method: 'GET' }).handler(async () 
 
 export const Route = createFileRoute('/')({
   loader: () => fetchHomeTrendingSSR(),
-  head: () => ({
-    meta: [
-      { title: 'velog' },
-      {
-        name: 'description',
-        content: '개발자들을 위한 블로그 서비스. 어디서 글 쓸지 고민하지 말고 벨로그에서 시작하세요.',
-      },
-      { property: 'og:title', content: 'velog' },
-      { property: 'og:image', content: 'https://images.velog.io/velog.png' },
-    ],
-  }),
+  head: () => siteHead(),
   component: HomeRoute,
 });
 

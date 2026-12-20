@@ -1,3 +1,4 @@
+import { noIndexHead } from '@/lib/seo/geo';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { getRequestHeader } from '@tanstack/react-start/server';
@@ -75,9 +76,7 @@ export const Route = createFileRoute('/register')({
   }),
   loaderDeps: ({ search }) => ({ code: search.code, social: search.social }),
   loader: ({ deps }) => loadRegisterSSR({ data: deps }),
-  head: () => ({
-    meta: [{ title: '회원가입 - velog' }],
-  }),
+  head: () => noIndexHead('회원가입 - velog'),
   component: RegisterRoute,
 });
 

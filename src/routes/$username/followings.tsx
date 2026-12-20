@@ -1,3 +1,4 @@
+import { noIndexHead } from '@/lib/seo/geo';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { getRequestHeader } from '@tanstack/react-start/server';
@@ -25,9 +26,7 @@ const fetchFollowingsSSR = createServerFn({ method: 'GET' })
 export const Route = createFileRoute('/$username/followings')({
   loader: ({ params }) =>
     fetchFollowingsSSR({ data: { usernameParam: params.username ?? '' } }),
-  head: ({ loaderData }) => ({
-    meta: [{ title: (loaderData?.username ?? 'velog') + ' 팔로잉 - velog' }],
-  }),
+  head: ({ loaderData }) => noIndexHead((loaderData?.username ?? 'velog') + ' 팔로잉 - velog'),
   component: FollowingsRoute,
 });
 

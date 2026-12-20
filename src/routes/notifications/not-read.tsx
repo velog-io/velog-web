@@ -1,3 +1,4 @@
+import { noIndexHead } from '@/lib/seo/geo';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { getRequestHeader } from '@tanstack/react-start/server';
@@ -17,9 +18,7 @@ const fetchUnreadNotificationsSSR = createServerFn({ method: 'GET' }).handler(as
 
 export const Route = createFileRoute('/notifications/not-read')({
   loader: () => fetchUnreadNotificationsSSR(),
-  head: () => ({
-    meta: [{ title: '읽지 않은 알림 - velog' }],
-  }),
+  head: () => noIndexHead('읽지 않은 알림 - velog'),
   component: NotificationsUnreadRoute,
 });
 

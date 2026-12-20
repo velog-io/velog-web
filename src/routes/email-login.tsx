@@ -1,3 +1,4 @@
+import { noIndexHead } from '@/lib/seo/geo';
 import { useEffect, useState } from 'react';
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { Header } from '@/components/common/Header';
@@ -8,9 +9,7 @@ export const Route = createFileRoute('/email-login')({
   validateSearch: (search: Record<string, unknown>): { code?: string } => ({
     code: typeof search.code === 'string' ? search.code : undefined,
   }),
-  head: () => ({
-    meta: [{ title: '이메일 로그인 - velog' }],
-  }),
+  head: () => noIndexHead('이메일 로그인 - velog'),
   component: EmailLoginRoute,
 });
 

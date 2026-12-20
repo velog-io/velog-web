@@ -1,3 +1,4 @@
+import { noIndexHead } from '@/lib/seo/geo';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { Header } from '@/components/common/Header';
@@ -26,13 +27,8 @@ export const Route = createFileRoute('/search')({
   }),
   loaderDeps: ({ search }) => ({ q: search.q, username: search.username }),
   loader: ({ deps }) => fetchSearchSSR({ data: deps }),
-  head: ({ loaderData }) => ({
-    meta: [
-      {
-        title: loaderData?.q ? '"' + loaderData.q + '" 검색 결과 - velog' : '검색 - velog',
-      },
-    ],
-  }),
+  head: ({ loaderData }) =>
+    noIndexHead(loaderData?.q ? '"' + loaderData.q + '" 검색 결과 - velog' : '검색 - velog'),
   component: SearchRoute,
 });
 

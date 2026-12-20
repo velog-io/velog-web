@@ -24,7 +24,10 @@ test('profile navigation redirects and router-decoded tags keep literal escapes'
   }
   const head = Tag.options.head!;
   expect(head({ params: { tag: '100% %23' } } as Parameters<typeof head>[0]))
-    .toMatchObject({ meta: [ { title: '#100% %23 - velog' }, {}, {}, {} ] });
+    .toMatchObject({
+      meta: expect.arrayContaining([{ title: '#100% %23 - velog' }]),
+      links: expect.arrayContaining([{ rel: 'canonical', href: 'https://velog.io/tags/100%25%20%2523' }]),
+    });
 });
 
 test('both post tag links preserve punctuation', async () => {

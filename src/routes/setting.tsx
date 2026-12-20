@@ -1,3 +1,4 @@
+import { noIndexHead } from '@/lib/seo/geo';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { getRequestHeader } from '@tanstack/react-start/server';
@@ -19,9 +20,7 @@ const fetchSettingSSR = createServerFn({ method: 'GET' }).handler(async () => {
 
 export const Route = createFileRoute('/setting')({
   loader: () => fetchSettingSSR(),
-  head: () => ({
-    meta: [{ title: '설정 - velog' }],
-  }),
+  head: () => noIndexHead('설정 - velog'),
   component: SettingRoute,
 });
 

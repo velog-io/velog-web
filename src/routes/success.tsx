@@ -1,3 +1,4 @@
+import { noIndexHead } from '@/lib/seo/geo';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { Header } from '@/components/common/Header';
 import styles from '@/features/auth/AuthPages.module.css';
@@ -17,9 +18,7 @@ export const Route = createFileRoute('/success')({
   validateSearch: (search: Record<string, unknown>): { type?: string } => ({
     type: typeof search.type === 'string' ? search.type : undefined,
   }),
-  head: () => ({
-    meta: [{ title: '완료 - velog' }],
-  }),
+  head: () => noIndexHead('완료 - velog'),
   component: SuccessRoute,
 });
 

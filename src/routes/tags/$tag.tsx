@@ -1,3 +1,4 @@
+import { tagHead } from '@/lib/seo/pages';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { Header } from '@/components/common/Header';
@@ -18,19 +19,7 @@ const fetchTagDetailSSR = createServerFn({ method: 'GET' })
 
 export const Route = createFileRoute('/tags/$tag')({
   loader: ({ params }) => fetchTagDetailSSR({ data: { tag: params.tag } }),
-  head: ({ loaderData, params }) => {
-    const name = loaderData?.tagInfo?.name || params.tag;
-    const description =
-      loaderData?.tagInfo?.description || '#' + name + ' 태그가 포함된 벨로그 포스트 목록';
-    return {
-      meta: [
-        { title: '#' + name + ' - velog' },
-        { name: 'description', content: description },
-        { property: 'og:title', content: '#' + name + ' - velog' },
-        { property: 'og:description', content: description },
-      ],
-    };
-  },
+  head: ({ loaderData, params }) => tagHead(params.tag, loaderData?.tagInfo, loaderData?.posts),
   component: TagDetailRoute,
 });
 

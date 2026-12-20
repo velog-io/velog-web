@@ -1,3 +1,4 @@
+import { siteHead } from '@/lib/seo/geo';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { getRequestHeader } from '@tanstack/react-start/server';
@@ -13,9 +14,7 @@ const fetchFeedSSR = createServerFn({ method: 'GET' }).handler(async () => {
 
 export const Route = createFileRoute('/feed')({
   loader: () => fetchFeedSSR(),
-  head: () => ({
-    meta: [{ title: '피드 - velog' }],
-  }),
+  head: () => siteHead('/feed', '피드 - velog', '팔로우하는 벨로그 작가들의 최신 글을 한곳에서 확인하세요.'),
   component: FeedRoute,
 });
 

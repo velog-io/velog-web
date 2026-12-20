@@ -1,3 +1,4 @@
+import { siteHead } from '@/lib/seo/geo';
 import { createFileRoute, notFound } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { Header } from '@/components/common/Header';
@@ -24,9 +25,12 @@ export const Route = createFileRoute('/trending/$timeframe')({
     if (!result) throw notFound();
     return result;
   },
-  head: ({ loaderData }) => ({
-    meta: [{ title: '트렌딩 (' + (loaderData?.timeframe ?? 'week') + ') - velog' }],
-  }),
+  head: ({ loaderData }) => {
+    const timeframe = loaderData?.timeframe ?? 'week';
+    const period = { day: '오늘', week: '이번 주', month: '이번 달', year: '올해' }[timeframe];
+    return siteHead('/trending/' + timeframe, '트렌딩 (' + timeframe + ') - velog',
+      period + ' 벨로그에서 인기 있는 개발 포스트를 만나보세요.');
+  },
   component: TrendingTimeframeRoute,
 });
 
