@@ -12,6 +12,7 @@ import {
 } from './src/server/localProxy';
 import { applyRateLimit, type RateLimitOptions } from './src/server/rateLimit';
 import type { EnvLike } from './src/server/redisClient';
+import { proxySitemap } from './src/server/sitemap';
 import { applySsrCache, type SsrCacheOptions } from './src/server/ssrCache';
 import { handleTurnstileGate, isPostDetailPath, type FetchLike, type TurnstileGateOptions } from './src/server/turnstileGate';
 
@@ -155,7 +156,8 @@ async function dispatch(
   const discovery = discoveryResponse(request.method, decodedPath);
   if (discovery) return discovery;
 
-  const staticRes = tryServeStatic(request, decodedPath);
+  const sitemap = decodedPath.startsWith('/sitemap/');
+  const staticRes = sitemap ? null : tryServeStatic(request, decodedPath);
   if (staticRes) return staticRes;
 
   if (isProxyRequestPath(url.pathname)) {
@@ -169,6 +171,7 @@ async function dispatch(
 
   const limit = await applyRateLimit(request, { ...options.rateLimit, env });
   if (limit.limited) return limit.response;
+  if (sitemap) return proxySitemap(request, decodedPath.slice('/sitemap/'.length));
 
   const markdown = await markdownResponse(request, url.pathname, options.geo);
   const response = markdown ?? await applySsrCache(request, () => ssrHandler.fetch(request), { ...options.ssrCache, env });
