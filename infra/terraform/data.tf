@@ -1,0 +1,4 @@
+data "aws_iam_openid_connect_provider" "github" {
+  count = var.enable_github_oidc && var.github_oidc_provider_arn == null ? 1 : 0
+  url   = "https://token.actions.githubusercontent.com"
+}

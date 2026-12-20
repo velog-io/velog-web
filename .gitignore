@@ -7,3 +7,13 @@ dist
 .env.*.local
 *.log
 .DS_Store
+
+# Local Terraform configuration, state and plans
+infra/terraform/.terraform/
+infra/terraform/*.tfstate*
+infra/terraform/*.tfvars*
+!infra/terraform/terraform.tfvars.example
+infra/terraform/*.hcl
+!infra/terraform/backend.hcl.example
+!infra/terraform/.terraform.lock.hcl
+infra/terraform/*.tfplan
