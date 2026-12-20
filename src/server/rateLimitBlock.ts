@@ -1,6 +1,6 @@
 import { gateAnalytics } from "./gateAnalytics";
 
-export function renderRateLimitBlock(): string {
+export function renderRateLimitBlock(country?: string): string {
   const subject = encodeURIComponent("[velog] 학교·회사 공용 IP 차단 문의");
   return `<!doctype html>
 <html lang="ko">
@@ -23,7 +23,7 @@ export function renderRateLimitBlock(): string {
     a { color: #63e6be; }
   }
 </style>
-${gateAnalytics("blocked")}
+${gateAnalytics("blocked", country)}
 </head>
 <body><main>
 <img src="/favicons/favicon-96x96.png" width="44" height="44" alt="velog">

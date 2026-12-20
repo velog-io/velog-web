@@ -14,6 +14,7 @@ export type RateLimitOptions = {
   env?: EnvLike;
   store?: RateLimitStore;
   redisProvider?: typeof getSharedRedis;
+  lookupCountry?: (ip: string) => string | null;
   now?: () => number;
 };
 
@@ -120,8 +121,14 @@ export async function applyRateLimit(
   const store = options.store ?? defaultStore(env, options.redisProvider);
   if (!store) return { limited: false };
   let result;
+  let country = "";
   try {
-    result = await store.check({ ip, proof, windowSeconds, max, inspect, enforce }, nowMs);
+    country = options.lookupCountry?.(ip)?.toUpperCase() ?? "";
+    const foreign = /^[A-Z]{2}$/.test(country) && !["KR", "XX", "ZZ"].includes(country);
+    result = await store.check({ ip, proof, windowSeconds, max, inspect, enforce, foreign }, nowMs);
+    if (result.wouldBlock) {
+      console.info("[velog-web] rate_limit_would_block country=" + (country === "KR" ? "KR" : "unknown"));
+    }
   } catch (error) {
     console.warn("[velog-web] rate limit failed open", error instanceof Error ? error.message : error);
     return { limited: false };
@@ -138,7 +145,7 @@ export async function applyRateLimit(
     body = JSON.stringify({ errors: [{ message: body, extensions: { code: "RATE_LIMIT_BLOCKED", retryAfter } }] });
     contentType = "application/json; charset=utf-8";
   } else if (blocked) {
-    body = renderRateLimitBlock();
+    body = renderRateLimitBlock(country);
     contentType = "text/html; charset=utf-8";
   }
   return {

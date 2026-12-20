@@ -3,7 +3,7 @@ import { runInNewContext } from 'node:vm';
 import { handleRequest } from '../../server';
 import { createMemoryRateLimitStore } from './rateLimit';
 
-function fixture(overrides: Record<string, string> = {}) {
+function fixture(overrides: Record<string, string> = {}, defaultCountry: string | null = 'KR') {
   const env = {
     NODE_ENV: 'production', TURNSTILE_GATE_MODE: 'enforce', TURNSTILE_GATE_SECRET: 'test',
     TURNSTILE_GATE_SITE_KEY: 'public', TURNSTILE_GATE_SECRET_KEY: 'secret', ...overrides,
@@ -12,7 +12,7 @@ function fixture(overrides: Record<string, string> = {}) {
   let cookie = '';
   let verifications = 0;
   const rateLimit = { store: createMemoryRateLimitStore(), now: () => now };
-  const run = (path = '/recent', init: RequestInit = {}, ip = '198.51.100.1', country = 'KR') => {
+  const run = (path = '/recent', init: RequestInit = {}, ip = '198.51.100.1', country = defaultCountry) => {
     const headers = new Headers({ cookie, 'x-forwarded-for': '192.0.2.8, ' + ip });
     new Headers(init.headers).forEach((value, name) => headers.set(name, value));
     const request = Object.assign(new Request('https://velog.io' + path, { ...init, headers }), { ip: '10.0.0.1' });
@@ -72,8 +72,8 @@ test('45th page view includes SPA navigation, excludes API, prefetch and HEAD, a
   expect((await run('/', { headers: { cookie: '' } })).status).toBe(429);
 });
 
-test('a fresh proof is required each time. Fifth strike blocks verification for exactly 24 hours', async () => {
-  const { run, advance, calls, verify } = fixture({ RATE_LIMIT_MAX_REQUESTS: '1' });
+test('a foreign IP outside the five gate countries is blocked only on its fifth strike for 24 hours', async () => {
+  const { run, advance, calls, verify } = fixture({ RATE_LIMIT_MAX_REQUESTS: '1' }, 'US');
   for (let i = 1; i <= 4; i++) {
     expect((await run()).status).toBe(200);
     for (let j = 0; j < 8; j++) expect(await (await run()).text()).toContain('rate_limit_challenge_shown');
@@ -97,7 +97,7 @@ test('a fresh proof is required each time. Fifth strike blocks verification for 
 });
 
 test('rolling hour drops only the oldest strike', async () => {
-  const { run, advance, verify } = fixture({ RATE_LIMIT_MAX_REQUESTS: '1' });
+  const { run, advance, verify } = fixture({ RATE_LIMIT_MAX_REQUESTS: '1' }, 'SG');
   for (let i = 0; i < 5; i++) {
     expect((await run()).status).toBe(200);
     expect(await (await run()).text()).toContain('rate_limit_challenge_shown');
@@ -141,4 +141,36 @@ test('country gate lasts one hour and its events distinguish China and verified 
   expect((await china()).status).toBe(200);
   advance(1_000);
   expect((await china()).status).toBe(403);
+});
+
+test('domestic and unknown IPs can keep verifying, with one observation per 24 hours', async () => {
+  for (const country of ['KR', null, 'XX', 'T1']) {
+    const { run, verify, advance } = fixture({ RATE_LIMIT_MAX_REQUESTS: '1' }, country);
+    for (let strike = 1; strike <= 15; strike++) {
+      if (strike === 11) {
+        expect((await run()).status).toBe(200); // Return to the original page with the proof.
+        advance(86_400_000);
+      }
+      expect((await run()).status).toBe(200);
+      const response = await run('/', { headers: { 'cf-ipcountry': 'CN' } });
+      expect(response.status).toBe(429);
+      const html = await response.text();
+      expect(html).toContain('rate_limit_challenge_shown');
+      expect(html.includes('rate_limit_would_block')).toBe(strike === 5 || strike === 15);
+      expect((await verify()).status).toBe(200);
+    }
+  }
+});
+
+test('the country challenge itself never counts toward the five foreign strikes', async () => {
+  const { run, verify } = fixture({ RATE_LIMIT_MAX_REQUESTS: '1' }, 'CN');
+  for (let i = 0; i < 8; i++) expect((await run('/@a/b')).status).toBe(403);
+  expect((await verify()).status).toBe(200);
+  for (let i = 0; i < 4; i++) {
+    expect((await run('/@a/b')).status).toBe(200);
+    expect(await (await run('/@a/b')).text()).toContain('rate_limit_challenge_shown');
+    expect((await verify()).status).toBe(200);
+  }
+  expect((await run('/@a/b')).status).toBe(200);
+  expect(await (await run('/@a/b')).text()).toContain('rate_limit_blocked');
 });
