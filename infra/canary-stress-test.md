@@ -4,7 +4,7 @@
 
 ## 부하를 어디까지 올릴까
 
-[Terraform 기본값](terraform/variables.tf)에 따르면 서울 리전의 `velog-web`은 태스크당 ARM64 1 vCPU, 2 GiB, 최소 2개·최대 10개다. [확장 정책](terraform/ecs.tf)은 서비스 평균 CPU 60%를 목표로 하며 증설과 축소 대기 시간은 각각 60초와 300초다. 메모리 최댓값 80%는 [경보](terraform/alarms.tf)로 관찰한다.
+[Terraform 기본값](terraform/variables.tf)에 따르면 서울 리전의 `velog-web`은 태스크당 ARM64 2 vCPU, 4 GiB, 최소 2개·최대 10개다. [확장 정책](terraform/ecs.tf)은 서비스 평균 CPU 60%를 목표로 하며 증설과 축소 대기 시간은 각각 60초와 300초다. 메모리 최댓값 80%는 [경보](terraform/alarms.tf)로 관찰한다.
 
 - 기존 운영 웹 ALB의 2026-12-20 14:22~17:21 UTC 1분 합계 180개를 각각 60으로 나누면 평균 78.7 RPS, p95 106.8 RPS, 최대 137.4 RPS다. 이 수치에는 정적 요청 등이 섞일 수 있으며 실제 초 단위 피크와 SSR 비중은 접근 로그에서 확인해야 한다.
 - 카나리 첫 회차는 공유 API 영향을 제한하기 위해 **발생기 합계 40 RPS**로 제한한다. CPU가 목표에 도달하지 않으면 후속 격리 실험에서 증설을 확인한다.

@@ -77,11 +77,17 @@ jobs:
       - name: Download the service's active revision
         if: ${{ !inputs.dry_run }}
         run: |
+          set -o pipefail
           current=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
             --query 'services[0].taskDefinition' --output text)
           [[ "$current" == */"$FAMILY":* ]]
+          # Resize once when upgrading from velog-web:12. Later deploys inherit the active size.
           aws ecs describe-task-definition --task-definition "$current" \
-            --query taskDefinition --output json > task.json
+            --query taskDefinition --output json | jq -e '
+              if .family == "velog-web" and .revision == 12 and .cpu == "1024" and .memory == "2048"
+              then .cpu = "2048" | .memory = "4096"
+              else . end
+            ' > task.json
       - uses: aws-actions/amazon-ecs-render-task-definition@v1
         if: ${{ !inputs.dry_run }}
         id: render

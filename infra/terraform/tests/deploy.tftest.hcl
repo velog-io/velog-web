@@ -24,13 +24,13 @@ run "cpu_only_defaults" {
   command = plan
   assert {
     condition = (
-      aws_ecs_task_definition.app.cpu == "1024" && aws_ecs_task_definition.app.memory == "2048" &&
+      aws_ecs_task_definition.app.cpu == "2048" && aws_ecs_task_definition.app.memory == "4096" &&
       aws_appautoscaling_target.app[0].min_capacity == 2 && aws_appautoscaling_target.app[0].max_capacity == 10 &&
       length(aws_appautoscaling_policy.app) == 1 &&
       aws_appautoscaling_policy.app["CPU"].target_tracking_scaling_policy_configuration[0].target_value == 60 &&
       aws_appautoscaling_policy.app["CPU"].target_tracking_scaling_policy_configuration[0].predefined_metric_specification[0].predefined_metric_type == "ECSServiceAverageCPUUtilization"
     )
-    error_message = "Default to 1 vCPU, 2 GiB and 2–10 tasks tracking only 60% average CPU."
+    error_message = "Default to 2 vCPU, 4 GiB and 2–10 tasks tracking only 60% average CPU."
   }
   assert {
     condition = (
