@@ -18,7 +18,7 @@ const fetchTagsSSR = createServerFn({ method: 'GET' })
 
 export const Route = createFileRoute('/tags/')({
   validateSearch: (search: Record<string, unknown>): { sort?: TagSort } => ({
-    sort: search.sort === 'alphabetical' ? 'alphabetical' : 'trending',
+    sort: search.sort === 'alphabetical' ? 'alphabetical' : search.sort === 'trending' ? 'trending' : undefined,
   }),
   loaderDeps: ({ search }) => ({ sort: (search.sort ?? 'trending') as TagSort }),
   loader: ({ deps }) => fetchTagsSSR({ data: { sort: deps.sort } }),
