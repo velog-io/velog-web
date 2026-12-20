@@ -1,7 +1,15 @@
-import { useState } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import userThumbnail from '@/assets/user-thumbnail.png';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
+import { ToggleSwitch } from '@/components/common/ToggleSwitch/ToggleSwitch';
+import {
+  EmailIcon,
+  FacebookSquareIcon,
+  GithubIcon,
+  HomeIcon,
+  TwitterIcon,
+} from '@/features/velog/SocialIcons';
 import {
   getUnregisterToken,
   initiateChangeEmail,
@@ -21,6 +29,53 @@ export type SettingViewProps = {
   initialVelogTitle: string;
 };
 
+type SocialField = {
+  key: 'email' | 'github' | 'twitter' | 'facebook' | 'url';
+  value: string;
+  Icon: typeof EmailIcon;
+};
+
+function cx(...names: Array<string | false | null | undefined>): string {
+  return names.filter(Boolean).join(' ');
+}
+
+function SettingRow({
+  title,
+  children,
+  description,
+  editLabel,
+  onEdit,
+  className,
+}: {
+  title: string;
+  children: ReactNode;
+  description?: string;
+  editLabel?: string;
+  onEdit?: () => void;
+  className?: string;
+}) {
+  return (
+    <div className={cx(styles.row, className)}>
+      <div className={styles.rowWrapper}>
+        <div className={styles.titleWrapper}>
+          <h3>{title}</h3>
+        </div>
+        <div className={styles.blockForMobile}>
+          <div className={styles.contents}>{children}</div>
+          {editLabel && onEdit ? (
+            <div className={styles.editWrapper}>
+              <button type="button" className={styles.editLink} onClick={onEdit}>
+                {editLabel}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      </div>
+      {description ? <p className={styles.rowHint}>{description}</p> : null}
+    </div>
+  );
+}
+
 export function SettingView({ initialUser, initialVelogTitle }: SettingViewProps) {
   const navigate = useNavigate();
   const [user, setUser] = useState<V3CurrentUser | null>(initialUser);
@@ -33,10 +88,13 @@ export function SettingView({ initialUser, initialVelogTitle }: SettingViewProps
   const [editingTitle, setEditingTitle] = useState(false);
   const [velogTitle, setVelogTitle] = useState(initialVelogTitle);
 
+  const initialLinks = initialUser?.profile.profile_links;
   const [editingSocial, setEditingSocial] = useState(false);
-  const [github, setGithub] = useState(initialUser?.profile.profile_links?.github ?? '');
-  const [twitter, setTwitter] = useState(initialUser?.profile.profile_links?.twitter ?? '');
-  const [homepage, setHomepage] = useState(initialUser?.profile.profile_links?.url ?? '');
+  const [socialEmail, setSocialEmail] = useState(initialLinks?.email ?? '');
+  const [github, setGithub] = useState(initialLinks?.github ?? '');
+  const [twitter, setTwitter] = useState(initialLinks?.twitter ?? '');
+  const [facebook, setFacebook] = useState(initialLinks?.facebook ?? '');
+  const [homepage, setHomepage] = useState(initialLinks?.url ?? '');
 
   const [editingEmail, setEditingEmail] = useState(false);
   const [email, setEmail] = useState(initialUser?.email ?? '');
@@ -93,8 +151,10 @@ export function SettingView({ initialUser, initialVelogTitle }: SettingViewProps
     try {
       const links = await updateSocialInfo({
         ...(user.profile.profile_links ?? {}),
+        email: socialEmail,
         github,
         twitter,
+        facebook,
         url: homepage,
       });
       setUser({ ...user, profile: { ...user.profile, profile_links: links } });
@@ -136,6 +196,22 @@ export function SettingView({ initialUser, initialVelogTitle }: SettingViewProps
     }
   };
 
+  const submit =
+    (action: () => Promise<void>) =>
+    (event: FormEvent) => {
+      event.preventDefault();
+      void action();
+    };
+
+  const socialFields: SocialField[] = [
+    { key: 'email', value: socialEmail, Icon: EmailIcon },
+    { key: 'github', value: github, Icon: GithubIcon },
+    { key: 'twitter', value: twitter, Icon: TwitterIcon },
+    { key: 'facebook', value: facebook, Icon: FacebookSquareIcon },
+    { key: 'url', value: homepage, Icon: HomeIcon },
+  ];
+  const socialIsEmpty = socialFields.every((field) => field.value === '');
+
   return (
     <main className={styles.main}>
       {notice && <div className={styles.notice}>{notice}</div>}
@@ -154,47 +230,35 @@ export function SettingView({ initialUser, initialVelogTitle }: SettingViewProps
 
         <div className={styles.profileCol}>
           {editingProfile ? (
-            <>
+            <form className={styles.profileForm} onSubmit={submit(handleSaveProfile)}>
               <input
                 type="text"
-                className={styles.input}
+                className={cx(styles.settingInput, styles.displayNameInput)}
                 value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
+                onChange={(event) => setDisplayName(event.target.value)}
                 placeholder="이름"
               />
               <input
                 type="text"
-                className={styles.input}
+                className={styles.settingInput}
                 value={shortBio}
-                onChange={(e) => setShortBio(e.target.value)}
+                onChange={(event) => setShortBio(event.target.value)}
                 placeholder="한 줄 소개"
               />
-              <div className={styles.saveRow}>
-                <button
-                  type="button"
-                  className={styles.cancelBtn}
-                  onClick={() => setEditingProfile(false)}
-                >
+              <div className={styles.buttonWrapper}>
+                <button type="button" className={styles.cancelBtn} onClick={() => setEditingProfile(false)}>
                   취소
                 </button>
-                <button
-                  type="button"
-                  className={styles.saveBtn}
-                  onClick={() => void handleSaveProfile()}
-                >
+                <button type="submit" className={styles.saveBtn}>
                   저장
                 </button>
               </div>
-            </>
+            </form>
           ) : (
             <>
-              <h1 className={styles.displayName}>{user.profile.display_name}</h1>
+              <h2 className={styles.displayName}>{user.profile.display_name}</h2>
               <p className={styles.bio}>{user.profile.short_bio || '한 줄 소개가 없습니다.'}</p>
-              <button
-                type="button"
-                className={styles.editLink}
-                onClick={() => setEditingProfile(true)}
-              >
+              <button type="button" className={styles.editLink} onClick={() => setEditingProfile(true)}>
                 수정
               </button>
             </>
@@ -202,163 +266,196 @@ export function SettingView({ initialUser, initialVelogTitle }: SettingViewProps
         </div>
       </section>
 
-      <div className={styles.row}>
-        <div className={styles.rowLabel}>벨로그 제목</div>
-        <div className={styles.rowBody}>
-          {editingTitle ? (
-            <>
-              <input
-                type="text"
-                className={styles.input}
-                value={velogTitle}
-                onChange={(e) => setVelogTitle(e.target.value)}
-              />
-              <div className={styles.saveRow}>
-                <button type="button" className={styles.cancelBtn} onClick={() => setEditingTitle(false)}>
-                  취소
-                </button>
-                <button type="button" className={styles.saveBtn} onClick={() => void handleSaveTitle()}>
-                  저장
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className={styles.rowTop}>
-              <span className={styles.rowValue}>{velogTitle || user.username + '.log'}</span>
-              <button type="button" className={styles.editLink} onClick={() => setEditingTitle(true)}>
-                수정
+      <SettingRow
+        className={styles.titleRow}
+        title="벨로그 제목"
+        description="개인 페이지의 좌측 상단에 나타나는 페이지 제목입니다."
+        editLabel={editingTitle ? undefined : '수정'}
+        onEdit={() => setEditingTitle(true)}
+      >
+        {editingTitle ? (
+          <form className={styles.inlineForm} onSubmit={submit(handleSaveTitle)}>
+            <input
+              type="text"
+              className={styles.settingInput}
+              value={velogTitle}
+              onChange={(event) => setVelogTitle(event.target.value)}
+              placeholder="벨로그 제목"
+            />
+            <button type="button" className={styles.cancelBtn} onClick={() => setEditingTitle(false)}>
+              취소
+            </button>
+            <button type="submit" className={styles.saveBtn}>
+              저장
+            </button>
+          </form>
+        ) : (
+          velogTitle || `${user.username}.log`
+        )}
+      </SettingRow>
+
+      <SettingRow
+        title="소셜 정보"
+        description="포스트 및 블로그에서 보여지는 프로필에 공개되는 소셜 정보입니다."
+        editLabel={!editingSocial && !socialIsEmpty ? '수정' : undefined}
+        onEdit={() => setEditingSocial(true)}
+      >
+        {editingSocial ? (
+          <form className={styles.socialForm} onSubmit={submit(handleSaveSocial)}>
+            <ul className={styles.infoList}>
+              <li>
+                <EmailIcon />
+                <input
+                  type="text"
+                  className={styles.settingInput}
+                  name="email"
+                  value={socialEmail}
+                  onChange={(event) => setSocialEmail(event.target.value)}
+                  placeholder="이메일을 입력하세요."
+                />
+              </li>
+              <li>
+                <GithubIcon />
+                <input
+                  type="text"
+                  className={styles.settingInput}
+                  name="github"
+                  value={github}
+                  onChange={(event) => setGithub(event.target.value)}
+                  placeholder="Github 계정을 입력하세요."
+                />
+              </li>
+              <li>
+                <TwitterIcon />
+                <input
+                  type="text"
+                  className={styles.settingInput}
+                  name="twitter"
+                  value={twitter}
+                  onChange={(event) => setTwitter(event.target.value)}
+                  placeholder="Twitter 계정을 입력하세요."
+                />
+              </li>
+              <li>
+                <FacebookSquareIcon />
+                <div className={styles.facebookInputBox}>
+                  <span>https://www.facebook.com/</span>
+                  <input
+                    type="text"
+                    name="facebook"
+                    value={facebook}
+                    onChange={(event) => setFacebook(event.target.value)}
+                  />
+                </div>
+              </li>
+              <li>
+                <HomeIcon />
+                <input
+                  type="text"
+                  className={styles.settingInput}
+                  name="url"
+                  value={homepage}
+                  onChange={(event) => setHomepage(event.target.value)}
+                  placeholder="홈페이지 주소를 입력하세요."
+                />
+              </li>
+            </ul>
+            <div className={styles.buttonWrapper}>
+              <button type="button" className={styles.cancelBtn} onClick={() => setEditingSocial(false)}>
+                취소
+              </button>
+              <button type="submit" className={styles.saveBtn}>
+                저장
               </button>
             </div>
-          )}
-          <p className={styles.rowHint}>개인 페이지의 좌측 상단에 나타나는 페이지 제목입니다.</p>
-        </div>
-      </div>
-
-      <div className={styles.row}>
-        <div className={styles.rowLabel}>소셜 정보</div>
-        <div className={styles.rowBody}>
-          {editingSocial ? (
-            <>
-              <input
-                type="text"
-                className={styles.input}
-                value={github}
-                onChange={(e) => setGithub(e.target.value)}
-                placeholder="GitHub 아이디"
-              />
-              <input
-                type="text"
-                className={styles.input}
-                value={twitter}
-                onChange={(e) => setTwitter(e.target.value)}
-                placeholder="Twitter 아이디"
-              />
-              <input
-                type="text"
-                className={styles.input}
-                value={homepage}
-                onChange={(e) => setHomepage(e.target.value)}
-                placeholder="홈페이지 URL"
-              />
-              <div className={styles.saveRow}>
-                <button type="button" className={styles.cancelBtn} onClick={() => setEditingSocial(false)}>
-                  취소
-                </button>
-                <button type="button" className={styles.saveBtn} onClick={() => void handleSaveSocial()}>
-                  저장
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className={styles.rowTop}>
-              <span className={styles.rowValue}>
-                {[github && 'GitHub: ' + github, twitter && 'Twitter: ' + twitter, homepage]
-                  .filter(Boolean)
-                  .join(' · ') || '등록된 소셜 정보가 없습니다.'}
-              </span>
+          </form>
+        ) : (
+          <>
+            {socialIsEmpty ? null : (
+              <ul className={styles.infoList}>
+                {socialFields.map((field) =>
+                  field.value !== '' ? (
+                    <li key={field.key}>
+                      <field.Icon />
+                      <span className={styles.infoValue}>{field.value}</span>
+                    </li>
+                  ) : null,
+                )}
+              </ul>
+            )}
+            {socialIsEmpty ? (
               <button type="button" className={styles.editLink} onClick={() => setEditingSocial(true)}>
                 정보 추가
               </button>
-            </div>
-          )}
-        </div>
-      </div>
+            ) : null}
+          </>
+        )}
+      </SettingRow>
 
-      <div className={styles.row}>
-        <div className={styles.rowLabel}>이메일 주소</div>
-        <div className={styles.rowBody}>
-          {editingEmail ? (
-            <>
-              <input
-                type="email"
-                className={styles.input}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="새 이메일 주소"
-              />
-              <div className={styles.saveRow}>
-                <button type="button" className={styles.cancelBtn} onClick={() => setEditingEmail(false)}>
-                  취소
-                </button>
-                <button type="button" className={styles.saveBtn} onClick={() => void handleChangeEmail()}>
-                  변경
-                </button>
-              </div>
-            </>
-          ) : (
-            <div className={styles.rowTop}>
-              <span className={styles.rowValue}>{user.email || '등록된 이메일 없음'}</span>
-              <button type="button" className={styles.editLink} onClick={() => setEditingEmail(true)}>
-                변경
-              </button>
-            </div>
-          )}
-          <p className={styles.rowHint}>회원 인증 또는 시스템에서 발송하는 이메일을 수신하는 주소입니다.</p>
-        </div>
-      </div>
+      <SettingRow
+        title="이메일 주소"
+        description="회원 인증 또는 시스템에서 발송하는 이메일을 수신하는 주소입니다."
+        editLabel={editingEmail ? undefined : '변경'}
+        onEdit={() => setEditingEmail(true)}
+      >
+        {editingEmail ? (
+          <form className={styles.inlineForm} onSubmit={submit(handleChangeEmail)}>
+            <input
+              type="email"
+              className={styles.settingInput}
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="이메일"
+            />
+            <button type="button" className={styles.cancelBtn} onClick={() => setEditingEmail(false)}>
+              취소
+            </button>
+            <button type="submit" className={styles.saveBtn}>
+              변경
+            </button>
+          </form>
+        ) : (
+          user.email || '등록된 이메일 없음'
+        )}
+      </SettingRow>
 
-      <div className={styles.row}>
-        <div className={styles.rowLabel}>이메일 수신 설정</div>
-        <div className={styles.rowBody}>
-          <div className={styles.toggleList}>
-            <label className={styles.toggleRow}>
-              <span>댓글 알림</span>
-              <input
-                type="checkbox"
-                checked={emailNotif}
-                onChange={(e) => void handleToggleRules(e.target.checked, emailPromo)}
-              />
-            </label>
-            <label className={styles.toggleRow}>
-              <span>벨로그 업데이트 소식</span>
-              <input
-                type="checkbox"
-                checked={emailPromo}
-                onChange={(e) => void handleToggleRules(emailNotif, e.target.checked)}
-              />
-            </label>
-          </div>
-        </div>
-      </div>
+      <SettingRow title="이메일 수신 설정">
+        <ul className={styles.rules}>
+          <li>
+            <span>댓글 알림</span>
+            <ToggleSwitch
+              className={styles.toggle}
+              value={emailNotif}
+              name="notification"
+              aria-label="댓글 알림"
+              onChange={(next) => void handleToggleRules(next, emailPromo)}
+            />
+          </li>
+          <li>
+            <span>벨로그 업데이트 소식</span>
+            <ToggleSwitch
+              className={styles.toggle}
+              value={emailPromo}
+              name="promotion"
+              aria-label="벨로그 업데이트 소식"
+              onChange={(next) => void handleToggleRules(emailNotif, next)}
+            />
+          </li>
+        </ul>
+      </SettingRow>
 
-      <div className={styles.row}>
-        <div className={styles.rowLabel}>테마</div>
-        <div className={styles.rowBody}>
-          <SettingThemeRow />
-        </div>
-      </div>
+      <SettingRow title="테마">
+        <SettingThemeRow />
+      </SettingRow>
 
-      <div className={styles.row}>
-        <div className={styles.rowLabel}>회원 탈퇴</div>
-        <div className={styles.rowBody}>
-          <button type="button" className={styles.dangerBtn} onClick={() => setAskUnregister(true)}>
-            회원 탈퇴
-          </button>
-          <p className={styles.rowHint}>
-            탈퇴 시 작성하신 포스트 및 댓글이 모두 삭제되며 복구되지 않습니다.
-          </p>
-        </div>
-      </div>
+      <SettingRow
+        title="회원 탈퇴"
+        description="탈퇴 시 작성하신 포스트 및 댓글이 모두 삭제되며 복구되지 않습니다."
+      >
+        <button type="button" className={styles.dangerBtn} onClick={() => setAskUnregister(true)}>
+          회원 탈퇴
+        </button>
+      </SettingRow>
 
       <ConfirmModal
         visible={askUnregister}
