@@ -1,4 +1,5 @@
 import { parsePeriod, type StatsResponse } from '../features/stats/model';
+import { STATS_ENABLED } from '../features/stats/availability';
 import { graphqlFetch } from '../lib/graphql/client';
 import { requestViewer } from './requestViewer';
 import { createStatsCache } from './statsCache';
@@ -24,9 +25,10 @@ function json(status: number, body: StatsResponse | { error: string }) {
   } });
 }
 
-const services = { requestViewer, findPost, read: createStatsCache(fetchStats) };
+const services = { enabled: STATS_ENABLED, requestViewer, findPost, read: createStatsCache(fetchStats) };
 
 export async function statsApi(request: Request, deps = services) {
+  if (!deps.enabled) return json(404, { error: 'STATS_DISABLED' });
   let stage = 'session';
   try {
     const viewer = await deps.requestViewer(request);
