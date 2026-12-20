@@ -106,6 +106,7 @@ Settings → Secrets and variables → Actions → Variables에 다음 값을 �
 | ECS_CONTAINER_NAME | container_name |
 | ECS_TASK_DEFINITION_FAMILY | task_family |
 | APP_BASE_URL | 선택 사항. 배포 후 홈 캐시를 삭제할 앱의 HTTPS 기본 주소 |
+| ASSET_BASE_URL | 배포 기본값은 `https://static.velcdn.com/`. 같은 출처에서 제공하려면 `/`로 설정하고 다시 배포한다. |
 
 첫 카나리 배포 검증 후 GitHub OIDC 공급자를 확인하고 `enable_github_oidc = true`로 바꿔 역할 생성 계획을 검토한다. 공급자 ARN을 생략하면 URL로 조회한다. 역할 생성 후에만 `AWS_DEPLOY_ROLE_ARN`을 등록한다.
 
@@ -114,6 +115,12 @@ Settings → Secrets and variables → Actions → Variables에 다음 값을 �
 `VITE_*`는 **빌드 시점에 공개**된다. Dockerfile의 API 주소 기본값은 운영 환경과 같다. 필요하면 같은 이름의 저장소 변수로 지정하고 다시 빌드한다. 앱이 참조하는 값만 번들에 반영된다. SSR의 `API_*_HOST` 등 런타임 설정은 별도로 맞춘다. 비밀값을 빌드 인수로 전달하지 않는다.
 
 CI가 서비스의 현재 태스크 정의에서 이미지를 교체해 롤링 배포한다. Terraform은 생성 후 `task_definition`과 `desired_count` 변경을 무시한다. CPU, 메모리, 환경 변수 등을 바꾸면 새 정의의 이미지까지 확인하고 해당 리비전을 서비스에 별도로 반영해야 다음 CI 배포에도 유지된다. 자동 확장을 끄면 ECS에서 태스크 수를 관리한다.
+
+### 정적 파일 배포
+
+Deploy는 Vite의 `--base`에 `ASSET_BASE_URL`을 전달한다. 로컬 빌드와 별도 인수 없이 빌드한 Docker 이미지는 `/`를 쓴다. 모든 이미지에 `dist/client/assets`가 포함된다.
+
+Cloudflare에서 `static.velcdn.com`을 `canary.velog.io`로 프록시한다. 이 호스트는 `/assets/` 바로 아래 파일의 GET·HEAD만 허용하고 응답에 `Access-Control-Allow-Origin: *`을 붙인다. 새 파일은 첫 요청 시 원본에서 가져온다. 카나리를 종료하기 전에 CDN 원본을 확인한다.
 
 ### SSR 캐시 삭제 (선택 사항)
 
