@@ -19,6 +19,38 @@ cp terraform.tfvars.example terraform.tfvars
 - `public_subnet_ids`에는 ALB용 서브넷 ID를, `private_subnet_ids`에는 태스크용 서브넷 ID를 입력한다. `assign_public_ip`의 기본값은 `false`다. NAT 없이 기존 퍼블릭 서브넷에서 태스크를 실행할 때만 `private_subnet_ids`에 해당 퍼블릭 서브넷 ID를 넣고 `assign_public_ip = true`로 설정한다.
 - `environment`에는 공개 설정만, `secrets`에는 환경 변수 이름과 SSM 또는 Secrets Manager 전체 ARN만 넣는다. 고객 관리형 KMS 키는 별도 복호화 권한이 필요하다. 로컬 설정과 계획 파일은 커밋하지 않는다.
 
+## Redis
+
+Velog의 SSR HTML 캐시와 요청 횟수 제한에는 기본값인 **ElastiCache Valkey 단일 노드**를 권장한다. 여러 웹 태스크가 캐시와 카운터를 공유하고 AWS가 패치와 노드 복구를 관리한다. 단일 노드는 장애 조치 대상이 없어 복구 중 연결이 끊길 수 있다. 이때 앱은 캐시를 우회하고 Redis 기반 요청 제한도 일시적으로 건너뛰며 요청을 계속 처리한다.
+
+| `redis_mode` | 구성 | ECS에 자동으로 넣는 `REDIS_URL` |
+|---|---|---|
+| `"elasticache"` (기본) | Valkey 8.0, `cache.t4g.micro` 1개, 전송 구간 TLS 및 저장 데이터 암호화 | `rediss://<기본 엔드포인트>:6379` |
+| `"ec2"` | Amazon Linux 2023 ARM64, `t4g.micro` 1대, 암호화된 gp3 8 GiB, Valkey | `redis://<사설 IP>:6379` (TLS 없음) |
+| `"none"` | Redis 리소스를 만들지 않음 | 자동 설정 없음. 외부 Redis를 쓰려면 `environment` 또는 `secrets`에 `REDIS_URL` 지정 |
+
+두 내장 구성 모두 기존 `private_subnet_ids`를 사용한다. 전용 보안 그룹은 ECS 태스크 보안 그룹에서 오는 TCP 6379만 허용한다. 이 접근 제어를 신뢰하므로 별도 인증 토큰을 설정하지 않으며 Secrets Manager에 저장할 암호도 없다. 같은 태스크 보안 그룹을 쓰는 모든 워크로드가 인증 없이 접근할 수 있으므로 다른 서비스에 공유하지 않는다.
+
+- **ElastiCache**는 캐시용이므로 자동 스냅샷을 보관하지 않는다. 서로 다른 AZ의 서브넷을 지정하고 `redis_num_cache_clusters = 2`로 설정하면 기본 노드와 복제본을 두고 Multi-AZ와 자동 장애 조치를 켠다. Redis OSS를 선택하려면 `redis_engine = "redis"`와 호환 버전(예: `redis_engine_version = "7.1"`)을 함께 지정한다.
+- **EC2**는 서브넷 ID를 사전순으로 정렬해 첫 번째에 배치한다. 공인 IP와 SSH 키 없이 SSM Session Manager로 접속한다. 기존 NAT 또는 VPC 엔드포인트를 통해 패키지 저장소와 SSM에 접근할 수 있어야 한다. [AL2023의 Valkey 서비스](https://docs.aws.amazon.com/linux/al2023/ug/redis6-to-valkey-al2023.html)는 부팅 시 자동으로 시작하고 루프백과 사설 IP에서만 수신한다. 메모리는 700MB로 제한하고 `allkeys-lru`로 키를 제거하며 RDB 자동 저장과 AOF는 끈다. OS와 Valkey 패치, 모니터링, 장애 복구는 운영자가 담당한다. 최신 AMI로 인스턴스를 교체하면 사설 IP가 바뀔 수 있다.
+
+`environment.REDIS_URL`은 자동 설정을 덮어쓴다. 인증 정보가 포함된 URL은 `secrets.REDIS_URL`에 비밀 ARN으로만 지정한다. 이 경우 일반 환경 변수에는 URL을 추가하지 않는다. URL을 재정의해도 리소스는 선택한 모드대로 생성된다. 출력 `redis_mode`는 선택한 모드이며 `redis_endpoint`, `redis_port`, `redis_url`은 Terraform이 만든 캐시 기준이다. `none`이면 세 연결 값은 모두 `null`이다.
+
+**Redis 연결 설정을 변경한 뒤에는 Terraform이 만든 새 태스크 정의 리비전의 이미지를 확인하고 ECS 서비스에 수동으로 반영한다.** Terraform은 서비스의 `task_definition` 변경을 무시한다. 이후 `deploy.yml`은 서비스가 현재 사용하는 태스크 정의를 복사해 이미지만 교체하므로 반영한 설정이 유지된다.
+
+### Redis 월 비용 비교
+
+서울 리전(`ap-northeast-2`), 월 730시간 기준이다. AWS Price List 발행일은 ElastiCache와 ECS가 2026-12-10, EC2가 2026-12-19이다. 네트워크 비용은 제외했다.
+
+| 구성 | 단가 | 월 예상 비용 |
+|---|---|---|
+| ElastiCache Valkey `cache.t4g.micro` | 노드당 $0.0192/시간 | 1개 $14.02, Multi-AZ 2개 $28.03 |
+| ElastiCache Redis OSS `cache.t4g.micro` | 노드당 $0.024/시간 | 1개 $17.52 |
+| EC2 Linux 온디맨드 `t4g.micro` + gp3 8 GiB, 공인 IPv4 없음 | $0.0104/시간 + gp3 $0.0912/GB-월 | 인스턴스 $7.59 + 디스크 $0.73 ≈ $8.32 |
+| Fargate ARM 컨테이너 0.25 vCPU + 0.5 GB (비교용) | $0.03725/vCPU-시간 + $0.00409/GB-시간 | 1개 $8.29, 2개 약 $16.58 |
+
+운영 부담보다 비용 절감이 중요하면 EC2를 선택한다. ElastiCache는 자동 패치와 관리형 복구가 장점이며 Multi-AZ를 켜면 복제본 비용이 추가된다. Fargate 수치는 독립 컨테이너 또는 사이드카에 위 사양을 할당한 예시다. 사이드카는 웹 태스크마다 실행되어 태스크 수에 따라 비용이 늘고 태스크 간에 캐시와 요청 횟수를 공유할 수 없다.
+
 ## 최초 생성
 
 먼저 ECR만 만들고 첫 이미지를 준비한다. 아래 두 계획 모두 **추가만 있고 변경과 삭제가 0건**인지, 계정·리전·리소스 이름이 맞는지 검토한 후 각각 실행한다. 예상 밖의 변경이 있으면 중단한다.

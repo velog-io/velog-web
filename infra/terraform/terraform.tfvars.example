@@ -15,6 +15,13 @@ image_tag   = "latest"
 environment = {}
 secrets     = {}
 
+# redis_mode = "elasticache" # elasticache, ec2, none (external REDIS_URL or disabled)
+# redis_engine = "valkey" # for Redis OSS use "redis" with version "7.1"
+# redis_engine_version = "8.0"
+# redis_node_type = "cache.t4g.micro"
+# redis_num_cache_clusters = 1 # 2 enables Multi-AZ and automatic failover
+# redis_ec2_instance_type = "t4g.micro"
+
 cpu_architecture = "ARM64"
 cpu              = 512
 memory           = 1024

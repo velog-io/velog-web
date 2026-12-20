@@ -197,3 +197,45 @@ variable "image_tag" {
   type    = string
   default = "latest"
 }
+
+variable "redis_mode" {
+  type    = string
+  default = "elasticache"
+  validation {
+    condition     = contains(["elasticache", "ec2", "none"], var.redis_mode)
+    error_message = "redis_mode must be elasticache, ec2 or none."
+  }
+}
+
+variable "redis_engine" {
+  type    = string
+  default = "valkey"
+  validation {
+    condition     = contains(["valkey", "redis"], var.redis_engine)
+    error_message = "redis_engine must be valkey or redis."
+  }
+}
+
+variable "redis_engine_version" {
+  type    = string
+  default = "8.0"
+}
+
+variable "redis_node_type" {
+  type    = string
+  default = "cache.t4g.micro"
+}
+
+variable "redis_num_cache_clusters" {
+  type    = number
+  default = 1
+  validation {
+    condition     = var.redis_num_cache_clusters >= 1 && var.redis_num_cache_clusters <= 6 && floor(var.redis_num_cache_clusters) == var.redis_num_cache_clusters
+    error_message = "Use 1 primary and up to 5 replicas (1–6 nodes total)."
+  }
+}
+
+variable "redis_ec2_instance_type" {
+  type    = string
+  default = "t4g.micro"
+}
