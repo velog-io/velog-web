@@ -2,13 +2,9 @@ import { useEffect, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { ChevronDown, Clock, MoreVertical, Rss, TrendingUp } from 'lucide-react';
 import { PostCardGrid } from '@/components/common/PostCardGrid';
+import { getTrendingPostsWithCache } from '@/lib/api/cachedApi';
 import type { PartialPost } from '@/lib/graphql/types';
-import {
-  getFeedPosts,
-  getRecentPosts,
-  getTrendingPosts,
-  type TrendingTimeframe,
-} from '@/lib/graphql/v3';
+import { getFeedPosts, getRecentPosts, type TrendingTimeframe } from '@/lib/graphql/v3';
 import styles from './HomeFeedView.module.css';
 
 export type HomeTabMode = 'trending' | 'recent' | 'feed';
@@ -53,7 +49,7 @@ export function HomeFeedView({
     try {
       let next: PartialPost[] = [];
       if (mode === 'trending') {
-        next = await getTrendingPosts({ timeframe, offset: posts.length, limit: PAGE_LIMIT });
+        next = await getTrendingPostsWithCache({ timeframe, offset: posts.length, limit: PAGE_LIMIT });
       } else if (mode === 'recent') {
         const cursor = posts[posts.length - 1]?.id;
         next = await getRecentPosts({ cursor, limit: PAGE_LIMIT });

@@ -1,11 +1,13 @@
+import { getApiV2Host, isLocalProxyActive } from '@/lib/graphql/client';
+
 type SignedUpload = {
   image_path?: string;
   signed_url?: string;
 };
 
 function readProcessEnv(name: string): string | undefined {
-  if (typeof process === 'undefined' || !process.env) return undefined;
-  const value = process.env[name];
+  const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
+  const value = proc?.env?.[name];
   return value || undefined;
 }
 
@@ -15,13 +17,29 @@ function readViteEnv(name: string): string | undefined {
   return value || undefined;
 }
 
-export function getConfiguredUploadUrl(): string | null {
-  const host =
-    readViteEnv('VITE_API_V2_HOST') ||
-    readProcessEnv('API_V2_HOST') ||
-    readViteEnv('VITE_API_HOST');
+export function selectUploadHost(input: {
+  viteApiV2Host?: string | null;
+  apiV2Host?: string | null;
+  viteApiHost?: string | null;
+  proxyHost?: string | null;
+}): string | null {
+  const explicit = [input.viteApiV2Host, input.apiV2Host, input.viteApiHost].find(
+    (value) => typeof value === 'string' && value.length > 0,
+  );
+  const host = explicit || input.proxyHost;
   if (!host) return null;
-  return `${host.replace(/\/$/, '')}/api/v2/files/create-url`;
+  return host.replace(/\/$/, '');
+}
+
+export function getConfiguredUploadUrl(): string | null {
+  const host = selectUploadHost({
+    viteApiV2Host: readViteEnv('VITE_API_V2_HOST'),
+    apiV2Host: readProcessEnv('API_V2_HOST'),
+    viteApiHost: readViteEnv('VITE_API_HOST'),
+    proxyHost: isLocalProxyActive() ? getApiV2Host() : null,
+  });
+  if (!host) return null;
+  return `${host}/api/v2/files/create-url`;
 }
 
 export function isImageFile(file: File): boolean {

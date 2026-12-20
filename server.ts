@@ -1,6 +1,12 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { serve } from 'srvx';
+import {
+  handleLocalProxy,
+  isProxyRequestPath,
+  isServerRuntimeProxyMode,
+  proxyTargetsFromEnv,
+} from './src/server/localProxy';
 
 const CLIENT_DIR = path.resolve(process.cwd(), 'dist/client');
 const SERVER_ENTRY = path.resolve(process.cwd(), 'dist/server/server.js');
@@ -61,11 +67,16 @@ function tryServeStatic(request: Request): Response | null {
 
 const port = Number(process.env.PORT || 3000);
 const hostname = process.env.HOST || '0.0.0.0';
+const proxyMode = isServerRuntimeProxyMode(process.env);
 
 serve({
   port,
   hostname,
   fetch(request) {
+    const url = new URL(request.url);
+    if (isProxyRequestPath(url.pathname)) {
+      return handleLocalProxy(request);
+    }
     const staticRes = tryServeStatic(request);
     if (staticRes) return staticRes;
     return ssrHandler.fetch(request);
@@ -73,3 +84,9 @@ serve({
 });
 
 console.log(`[velog-web] TanStack Start SSR server listening on http://${hostname}:${port}`);
+if (proxyMode) {
+  const targets = proxyTargetsFromEnv(process.env);
+  console.log(
+    `[velog-web] local API proxy /proxy/v2 -> ${targets.v2} , /proxy/v3 -> ${targets.v3} , /proxy/cache -> ${targets.cache}`,
+  );
+}

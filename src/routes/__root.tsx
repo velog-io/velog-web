@@ -6,6 +6,7 @@ import {
   Scripts,
 } from '@tanstack/react-router';
 import { Header } from '@/components/common/Header';
+import { proxyBootstrapValue } from '@/lib/graphql/client';
 import { AppProviders } from '@/providers/AppProviders';
 import tokensCss from '@/styles/tokens.css?url';
 import globalCss from '@/styles/global.css?url';
@@ -14,6 +15,10 @@ import prismCss from '@/styles/prism.css?url';
 import styles from './root.module.css';
 
 const themeBootScript = `(function(){try{var stored=localStorage.getItem('theme');if(stored&&stored.charAt(0)==='"'){try{stored=JSON.parse(stored);}catch(e){stored=stored.replace(/"/g,'');}}var theme=stored==='dark'||stored==='light'?stored:(window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');document.documentElement.dataset.theme=theme;}catch(e){}})();`;
+
+function proxyBootScript(): string {
+  return `window.__VELOG_LOCAL_PROXY__=${proxyBootstrapValue()}`;
+}
 
 function NotFoundView() {
   return (
@@ -70,6 +75,7 @@ function RootComponent() {
   return (
     <html lang="ko" suppressHydrationWarning>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: proxyBootScript() }} />
         <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
         <HeadContent />
       </head>

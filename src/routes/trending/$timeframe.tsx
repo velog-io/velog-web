@@ -2,7 +2,8 @@ import { createFileRoute, notFound } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { Header } from '@/components/common/Header';
 import { HomeFeedView } from '@/features/home/HomeFeedView';
-import { getTrendingPosts, type TrendingTimeframe } from '@/lib/graphql/v3';
+import { getTrendingPostsWithCache } from '@/lib/api/cachedApi';
+import { type TrendingTimeframe } from '@/lib/graphql/v3';
 
 const VALID_TIMEFRAMES = new Set<TrendingTimeframe>(['day', 'week', 'month', 'year']);
 
@@ -14,7 +15,7 @@ const fetchTrendingByTimeframeSSR = createServerFn({ method: 'GET' })
     }
     const timeframe = data.timeframe as TrendingTimeframe;
     try {
-      const posts = await getTrendingPosts({ timeframe, limit: 20, offset: 0 });
+      const posts = await getTrendingPostsWithCache({ timeframe, limit: 20, offset: 0 });
       return { timeframe, posts };
     } catch {
       return { timeframe, posts: [] };

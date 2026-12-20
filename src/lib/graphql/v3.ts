@@ -200,13 +200,36 @@ export const TRENDING_WRITERS = `
   }
 `;
 
+// Some published posts have a null updated_at even though the schema marks it
+// non-null, and selecting it fails the whole searchPosts response.
+const SEARCH_POST_FIELDS = `
+  id
+  title
+  short_description
+  thumbnail
+  likes
+  user {
+    id
+    username
+    profile {
+      id
+      thumbnail
+      display_name
+    }
+  }
+  url_slug
+  released_at
+  is_private
+  comments_count
+  tags
+`;
+
 export const SEARCH_POSTS = `
   query searchPosts($input: GetSearchPostsInput!) {
     searchPosts(input: $input) {
       count
       posts {
-        ${POST_CARD_FIELDS}
-        tags
+        ${SEARCH_POST_FIELDS}
       }
     }
   }
@@ -539,7 +562,9 @@ export async function searchPosts(
   input: { keyword: string; username?: string; offset?: number; limit?: number },
   cookieHeader?: string,
 ): Promise<SearchPostsResult> {
-  const data = await graphqlFetch<{ searchPosts: SearchPostsResult | null }>({
+  const data = await graphqlFetch<{
+    searchPosts: { count: number; posts: Array<PartialPost & { updated_at?: string | null }> } | null;
+  }>({
     endpoint: 'v3',
     query: SEARCH_POSTS,
     variables: {
@@ -552,7 +577,14 @@ export async function searchPosts(
     },
     cookieHeader,
   });
-  return data.searchPosts ?? { count: 0, posts: [] };
+  const result = data.searchPosts ?? { count: 0, posts: [] };
+  return {
+    count: result.count,
+    posts: result.posts.map((post) => ({
+      ...post,
+      updated_at: post.updated_at || post.released_at,
+    })),
+  };
 }
 
 export async function getUserPosts(

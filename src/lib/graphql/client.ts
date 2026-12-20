@@ -1,4 +1,5 @@
 export type GraphqlEndpoint = 'v2' | 'v3';
+export type ApiEndpoint = GraphqlEndpoint | 'cache';
 
 type GraphqlFetchOptions = {
   endpoint?: GraphqlEndpoint;
@@ -7,43 +8,138 @@ type GraphqlFetchOptions = {
   cookieHeader?: string;
 };
 
-const DEFAULT_HOSTS: Record<GraphqlEndpoint, string> = {
+const DEFAULT_HOSTS: Record<ApiEndpoint, string> = {
   v2: 'https://v2.velog.io',
   v3: 'https://v3.velog.io',
+  cache: 'https://cache.velcdn.com',
 };
 
-function readProcessEnv(name: string): string | undefined {
-  if (typeof process === 'undefined' || !process.env) return undefined;
-  const value = process.env[name];
-  if (!value) return undefined;
-  return value;
+const LOCAL_PROXY_DEFAULT_PORT = '3100';
+
+type EnvMap = Record<string, string | undefined | null>;
+
+export type ApiHostContext = {
+  endpoint: ApiEndpoint;
+  env?: EnvMap;
+  viteEnv?: EnvMap;
+  browser?: {
+    hostname?: string;
+    origin?: string;
+    proxyFlag?: unknown;
+  } | null;
+};
+
+function readRuntimeEnv(): EnvMap {
+  const proc = (globalThis as { process?: { env?: EnvMap } }).process;
+  return proc?.env ?? {};
 }
 
-function readViteEnv(name: string): string | undefined {
-  const env = import.meta.env as Record<string, string | undefined> | undefined;
-  const value = env?.[name];
-  if (!value) return undefined;
-  return value;
+function readViteEnvRecord(): EnvMap {
+  const env = import.meta.env as Record<string, string | boolean | undefined> | undefined;
+  if (!env) return {};
+  const out: EnvMap = {};
+  for (const key of ['VITE_API_V2_HOST', 'VITE_API_V3_HOST', 'VITE_API_CACHE_HOST', 'VITE_VELOG_LOCAL_PROXY']) {
+    const value = env[key];
+    if (typeof value === 'string' && value) out[key] = value;
+  }
+  return out;
+}
+
+function nonEmpty(value: string | undefined | null): string | undefined {
+  return value ? value : undefined;
+}
+
+export function isLocalHostname(hostname: string | undefined | null): boolean {
+  return hostname === 'localhost' || hostname === '127.0.0.1';
+}
+
+function isProxyFlag(value: unknown): boolean {
+  return value === 1 || value === true || value === '1' || value === 'true';
+}
+
+function proxyModeEnabled(ctx: ApiHostContext): boolean {
+  if (ctx.browser) {
+    if (!isLocalHostname(ctx.browser.hostname)) return false;
+    return isProxyFlag(ctx.browser.proxyFlag) || isProxyFlag(ctx.viteEnv?.VITE_VELOG_LOCAL_PROXY);
+  }
+  return isProxyFlag(ctx.env?.VELOG_LOCAL_PROXY) || isProxyFlag(ctx.env?.VITE_VELOG_LOCAL_PROXY);
+}
+
+function explicitApiHost(ctx: ApiHostContext): string | undefined {
+  const env = ctx.env ?? {};
+  const viteEnv = ctx.viteEnv ?? {};
+  if (ctx.endpoint === 'v2') return nonEmpty(env.API_V2_HOST) || nonEmpty(viteEnv.VITE_API_V2_HOST);
+  if (ctx.endpoint === 'v3') return nonEmpty(env.API_V3_HOST) || nonEmpty(viteEnv.VITE_API_V3_HOST);
+  return nonEmpty(env.API_CACHE_HOST) || nonEmpty(viteEnv.VITE_API_CACHE_HOST);
+}
+
+export function resolveApiHost(ctx: ApiHostContext): string {
+  const explicit = explicitApiHost(ctx);
+  if (explicit) return explicit.replace(/\/$/, '');
+  if (proxyModeEnabled(ctx)) return localProxyBase(ctx).replace(/\/$/, '');
+  return DEFAULT_HOSTS[ctx.endpoint];
+}
+
+function localProxyBase(ctx: ApiHostContext): string {
+  const version = ctx.endpoint;
+  if (ctx.browser) {
+    const origin = ctx.browser.origin?.replace(/\/$/, '') ?? '';
+    return origin ? `${origin}/proxy/${version}` : `/proxy/${version}`;
+  }
+  const port = nonEmpty(ctx.env?.PORT) || LOCAL_PROXY_DEFAULT_PORT;
+  return `http://127.0.0.1:${port}/proxy/${version}`;
+}
+
+function currentHostContext(endpoint: ApiEndpoint): ApiHostContext {
+  const env = readRuntimeEnv();
+  const viteEnv = readViteEnvRecord();
+  if (typeof window !== 'undefined') {
+    return {
+      endpoint,
+      env,
+      viteEnv,
+      browser: {
+        hostname: window.location?.hostname,
+        origin: window.location?.origin,
+        proxyFlag: window.__VELOG_LOCAL_PROXY__,
+      },
+    };
+  }
+  return { endpoint, env, viteEnv, browser: null };
 }
 
 export function getApiV2Host(): string {
-  return (
-    readProcessEnv('API_V2_HOST') ||
-    readViteEnv('VITE_API_V2_HOST') ||
-    DEFAULT_HOSTS.v2
-  ).replace(/\/$/, '');
+  return resolveApiHost(currentHostContext('v2'));
 }
 
-function getApiV3Host(): string {
-  return (
-    readProcessEnv('API_V3_HOST') ||
-    readViteEnv('VITE_API_V3_HOST') ||
-    DEFAULT_HOSTS.v3
-  ).replace(/\/$/, '');
+export function getApiV3Host(): string {
+  return resolveApiHost(currentHostContext('v3'));
+}
+
+export function getApiCacheHost(): string {
+  return resolveApiHost(currentHostContext('cache'));
+}
+
+export function isLocalProxyActive(): boolean {
+  return proxyModeEnabled(currentHostContext('v2'));
+}
+
+export function proxyBootstrapValue(): 0 | 1 {
+  if (typeof window !== 'undefined') {
+    return window.__VELOG_LOCAL_PROXY__ === 1 ? 1 : 0;
+  }
+  const env = readRuntimeEnv();
+  return isProxyFlag(env.VELOG_LOCAL_PROXY) || isProxyFlag(env.VITE_VELOG_LOCAL_PROXY) ? 1 : 0;
 }
 
 function getHost(endpoint: GraphqlEndpoint): string {
   return endpoint === 'v3' ? getApiV3Host() : getApiV2Host();
+}
+
+declare global {
+  interface Window {
+    __VELOG_LOCAL_PROXY__?: number;
+  }
 }
 
 export class GraphqlError extends Error {

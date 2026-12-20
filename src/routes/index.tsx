@@ -2,11 +2,11 @@ import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { Header } from '@/components/common/Header';
 import { HomeFeedView } from '@/features/home/HomeFeedView';
-import { getTrendingPosts } from '@/lib/graphql/v3';
+import { getTrendingPostsWithCache } from '@/lib/api/cachedApi';
 
 const fetchHomeTrendingSSR = createServerFn({ method: 'GET' }).handler(async () => {
   try {
-    const posts = await getTrendingPosts({ timeframe: 'week', limit: 20, offset: 0 });
+    const posts = await getTrendingPostsWithCache({ timeframe: 'week', limit: 20, offset: 0 });
     return { posts };
   } catch {
     return { posts: [] };

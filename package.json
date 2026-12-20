@@ -5,8 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev --port 3000",
+    "dev:live": "VITE_VELOG_LOCAL_PROXY=1 VELOG_LOCAL_PROXY=1 PORT=3000 vite dev --port 3000",
     "build": "vite build",
     "start": "bun run server.ts",
+    "start:live": "VITE_VELOG_LOCAL_PROXY=1 bun run build && VELOG_LOCAL_PROXY=1 PORT=3100 bun run server.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test"
   },

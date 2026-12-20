@@ -57,6 +57,18 @@ Vercel에 종속되지 않고 자체 서버(Docker/EC2/K8s + Bun/Node)에서 풀
   3. **헬스체크/메트릭/프록시**
 - 리소스/리다이렉트 라우트(`/ads.txt`, `/@:username` → 302 `/@:username/posts`)는 TanStack Start 파일 라우트의 `server.handlers.GET`으로 깔끔하게 처리.
 
+### 로컬 프로덕션 API 프록시
+
+`VELOG_LOCAL_PROXY=1`(클라이언트 번들은 빌드 시 `VITE_VELOG_LOCAL_PROXY=1`)이면 SSR은 `http://127.0.0.1:${PORT:-3100}/proxy/...`, 브라우저는 같은 출처 `/proxy/...`를 쓴다. `server.ts`와 Vite dev 미들웨어(`vite.config.ts`)가 경로·쿼리·메서드·헤더·쿠키를 유지하고 `Origin`/`Referer`를 `https://velog.io`로 맞춘 뒤 업스트림으로 전달한다.
+
+| 경로 | 기본 업스트림 | 오버라이드 |
+|---|---|---|
+| `/proxy/v2/*` | `https://v2.velog.io` | `VELOG_PROXY_V2_TARGET` |
+| `/proxy/v3/*` | `https://v3.velog.io` | `VELOG_PROXY_V3_TARGET` |
+| `/proxy/cache/*` | `https://cache.velcdn.com` | `VELOG_PROXY_CACHE_TARGET` |
+
+호스트 기본값과 오버라이드: `API_V2_HOST` / `VITE_API_V2_HOST`, `API_V3_HOST` / `VITE_API_V3_HOST`, `API_CACHE_HOST` / `VITE_API_CACHE_HOST`(캐시 기본값 `https://cache.velcdn.com`, 프로덕션 번들의 `cachedApiHost`). 명시적 호스트가 있으면 프록시 모드보다 우선한다. 트렌딩 홈(`/`, `/trending/$timeframe`)과 클라이언트 "더 보기"는 `GET /api/trending-posts?timeframe&limit&offset`를 먼저 호출하고, 실패하거나 빈 배열이면 v3 GraphQL `trendingPosts`로 폴백한다. `bun run dev:live` / `bun run start:live`가 이 모드로 실행된다.
+
 ---
 
 ## 3. 스타일 100% 동일성 보장 & 핵심 모듈 설계
