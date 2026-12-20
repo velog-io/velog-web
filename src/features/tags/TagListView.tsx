@@ -39,6 +39,7 @@ export function TagListView({ initialTags, sort }: TagListViewProps) {
 
   return (
     <main className={styles.main}>
+      <h1 className="sr-only">벨로그 태그 목록</h1>
       <nav className={styles.tabs} aria-label="태그 정렬">
         <div className={styles.tabGroup}>
           <Link

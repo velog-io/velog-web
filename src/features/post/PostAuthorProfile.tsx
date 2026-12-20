@@ -20,7 +20,7 @@ function socialId(value: string) {
 
 function Avatar({ src, name }: { src: string | null; name: string }) {
   if (src) {
-    return <img src={src} alt="" />;
+    return <img src={src} alt={name} />;
   }
   const letter = name.trim().charAt(0).toUpperCase() || 'V';
   return (
@@ -41,12 +41,12 @@ export function PostAuthorProfile({ user, followed, onToggleFollow }: PostAuthor
     <section className={styles.profile}>
       <div className={styles.row}>
         <div className={styles.identity}>
-          <Link to={profileUrl as string} className={styles.avatarLink} aria-label={`${displayName} 프로필`}>
+          <Link rel="author" to={profileUrl as string} className={styles.avatarLink} aria-label={`${displayName} 프로필`}>
             <Avatar src={user.profile.thumbnail} name={displayName} />
           </Link>
           <div>
             <div className={styles.name}>
-              <Link to={profileUrl as string}>{displayName}</Link>
+              <Link rel="author" to={profileUrl as string}>{displayName}</Link>
             </div>
             {user.profile.short_bio && <p className={styles.bio}>{user.profile.short_bio}</p>}
           </div>

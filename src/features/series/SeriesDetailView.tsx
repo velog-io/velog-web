@@ -38,6 +38,7 @@ export function SeriesDetailView({ username, initialSeries, isOwner }: SeriesDet
   if (!series) {
     return (
       <main className={styles.main}>
+        <h1 className="sr-only">시리즈</h1>
         <div className={styles.empty}>시리즈를 찾을 수 없습니다.</div>
       </main>
     );
@@ -87,6 +88,7 @@ export function SeriesDetailView({ username, initialSeries, isOwner }: SeriesDet
 
   return (
     <main className={styles.main}>
+      {editing && <h1 className="sr-only">{series.name}</h1>}
       <span className={styles.label}>시리즈</span>
       {editing ? (
         <input

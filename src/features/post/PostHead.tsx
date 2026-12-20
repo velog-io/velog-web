@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { Lock } from 'lucide-react';
 import type { Post } from '@/lib/graphql/types';
 import type { TocHeading } from '@/lib/markdown';
-import { formatDate } from '@/lib/utils/formatDate';
+import { DisplayDate } from '@/components/common/DisplayDate';
 import { MobileLikeButton, PostLikeShareButtons, usePostLike } from './PostLikeShareButtons';
 import { PostSeriesInfo } from './PostSeriesInfo';
 import { PostToc } from './PostToc';
@@ -31,10 +31,10 @@ export function PostHead({ post, headings, renderedAt, followed, onToggleFollow 
         <div className={styles.sub}>
           <div className={styles.info}>
             <span className={styles.username}>
-              <Link to={`/@${post.user.username}/posts` as string}>{displayName}</Link>
+              <Link rel="author" to={`/@${post.user.username}/posts` as string}>{displayName}</Link>
             </span>
             <span className={styles.separator}>·</span>
-            <span>{formatDate(post.released_at, new Date(renderedAt))}</span>
+            <DisplayDate value={post.released_at} renderedAt={renderedAt} />
             {post.is_private && (
               <>
                 <span className={styles.separator}>·</span>
@@ -61,7 +61,7 @@ export function PostHead({ post, headings, renderedAt, followed, onToggleFollow 
         {post.tags.length > 0 && (
           <div className={styles.tags}>
             {post.tags.map((tag) => (
-              <Link key={tag} to="/tags/$tag" params={{ tag }} className={styles.tag}>
+              <Link rel="tag" key={tag} to="/tags/$tag" params={{ tag }} className={styles.tag}>
                 {tag}
               </Link>
             ))}
@@ -80,7 +80,7 @@ export function PostHead({ post, headings, renderedAt, followed, onToggleFollow 
         )}
       </div>
       {showThumbnail && post.thumbnail && (
-        <img className={styles.thumbnail} src={post.thumbnail} alt="" />
+        <img className={styles.thumbnail} src={post.thumbnail} alt={post.title} />
       )}
     </header>
   );

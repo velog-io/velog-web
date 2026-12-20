@@ -4,7 +4,7 @@ import { Minus, Plus } from 'lucide-react';
 import { graphqlFetch } from '@/lib/graphql/client';
 import { GET_REPLIES, WRITE_COMMENT } from '@/lib/graphql/post';
 import type { Comment } from '@/lib/graphql/types';
-import { formatDate } from '@/lib/utils/formatDate';
+import { DisplayDate } from '@/components/common/DisplayDate';
 import styles from './PostComments.module.css';
 
 type PostCommentsProps = {
@@ -100,7 +100,7 @@ function useComposer(onSubmit: (value: string) => Promise<void>) {
 }
 
 function Avatar({ src, name }: { src: string | null | undefined; name: string }) {
-  if (src) return <img src={src} alt="" />;
+  if (src) return <img src={src} alt={name} />;
   const letter = name.trim().charAt(0).toUpperCase() || '?';
   return <span aria-hidden="true">{letter}</span>;
 }
@@ -147,7 +147,7 @@ function CommentBody({
       <div className={styles.itemHead}>
         <div className={styles.person}>
           {user ? (
-            <Link to={`/@${user.username}/posts` as string} className={styles.avatar}>
+            <Link rel="author" to={`/@${user.username}/posts` as string} className={styles.avatar} aria-label={`${name} 프로필`}>
               <Avatar src={user.profile.thumbnail} name={name} />
             </Link>
           ) : (
@@ -157,9 +157,9 @@ function CommentBody({
           )}
           <div>
             <div className={styles.name}>
-              {user ? <Link to={`/@${user.username}/posts` as string}>{name}</Link> : name}
+              {user ? <Link rel="author" to={`/@${user.username}/posts` as string}>{name}</Link> : name}
             </div>
-            <div className={styles.date}>{formatDate(comment.created_at, new Date(renderedAt))}</div>
+            <div className={styles.date}><DisplayDate value={comment.created_at} renderedAt={renderedAt} /></div>
           </div>
         </div>
       </div>

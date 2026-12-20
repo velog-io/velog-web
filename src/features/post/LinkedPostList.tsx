@@ -29,13 +29,13 @@ export function LinkedPostList({ linkedPosts }: LinkedPostListProps) {
   if (!linkedPosts.previous && !linkedPosts.next) return null;
 
   return (
-    <div className={styles.list}>
+    <nav className={styles.list} aria-label="연관 포스트">
       <div className={styles.slot}>
         {linkedPosts.previous && <LinkedCard post={linkedPosts.previous} direction="previous" />}
       </div>
       <div className={styles.slot}>
         {linkedPosts.next && <LinkedCard post={linkedPosts.next} direction="next" />}
       </div>
-    </div>
+    </nav>
   );
 }

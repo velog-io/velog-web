@@ -67,7 +67,7 @@ export function VelogAboutView({ initialMarkdown, initialHtml, isOwner }: VelogA
         </div>
       )}
       {html ? (
-        <MarkdownView html={html} />
+        <MarkdownView html={html} nested />
       ) : (
         <div className={styles.empty}>소개가 작성되지 않았습니다.</div>
       )}

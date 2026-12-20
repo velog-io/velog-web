@@ -24,6 +24,12 @@ const TIMEFRAMES: Array<{ key: TrendingTimeframe; label: string }> = [
   { key: 'year', label: '올해' },
 ];
 
+const FEED_TITLES: Record<HomeTabMode, string> = {
+  trending: '벨로그 트렌딩 포스트',
+  recent: '벨로그 최신 포스트',
+  feed: '벨로그 피드',
+};
+
 const PAGE_LIMIT = 20;
 
 export function HomeFeedView({
@@ -80,9 +86,10 @@ export function HomeFeedView({
 
   return (
     <main className={styles.main}>
+      <h1 className="sr-only">{FEED_TITLES[mode]}</h1>
       <div className={styles.topBar}>
         <div className={styles.leftNav}>
-          <nav className={styles.tabs} aria-label="홈 피드 탭">
+          <nav className={styles.tabs} aria-label="피드 탐색">
             <Link
               to="/"
               className={[styles.tab, mode === 'trending' ? styles.tabActive : ''].filter(Boolean).join(' ')}

@@ -38,21 +38,21 @@ export function FlatPostCard({ post, hideUser = false }: FlatPostCardProps) {
     <article className={styles.card}>
       {hideUser ? null : (
         <div className={styles.user}>
-          <Link to={userUrl as string}>
+          <Link rel="author" to={userUrl as string}>
             <img
               className={styles.avatar}
               src={post.user?.profile?.thumbnail || userThumbnail}
-              alt=""
+              alt={displayName}
             />
           </Link>
-          <Link to={userUrl as string} className={styles.username}>
+          <Link rel="author" to={userUrl as string} className={styles.username}>
             {displayName}
           </Link>
         </div>
       )}
       {post.thumbnail ? (
         <Link to={postUrl as string} className={styles.thumbnail}>
-          <img src={post.thumbnail} alt="" />
+          <img src={post.thumbnail} alt={post.title} />
         </Link>
       ) : null}
       <Link to={postUrl as string}>
