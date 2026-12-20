@@ -1,3 +1,4 @@
+import { gtag } from '@/lib/gtag';
 import { getSponsoredFeeds, getTrendingPage, type SponsoredFeed } from '@/lib/api/cachedApi';
 import type { PartialPost } from '@/lib/graphql/types';
 import type { TrendingTimeframe } from '@/lib/graphql/v3';
@@ -35,16 +36,8 @@ export async function getInitialTrendingPage(timeframe: TrendingTimeframe) {
   return { ...page, posts: excludeSponsored(page.posts, sponsorship), sponsorship };
 }
 
-declare global {
-  interface Window {
-    gtag?: (command: 'event', event: string, params: Record<string, string>) => void;
-  }
-}
-
 export function trackSponsor(event: 'sponsored_view' | 'sponsored_click', feed: SponsoredFeed) {
-  if (typeof window.gtag === 'function') {
-    window.gtag('event', event, { sponsored_id: feed.id, sponsored_link: feed.link });
-  }
+  gtag('event', event, { sponsored_id: feed.id, sponsored_link: feed.link });
 }
 
 export function observeSponsor(element: Element, feed: SponsoredFeed) {

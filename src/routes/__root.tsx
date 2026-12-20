@@ -1,3 +1,5 @@
+import { AnalyticsTracker } from '@/components/common/AnalyticsTracker';
+import { gaBootstrap, measurementId } from '@/lib/gtag';
 import { ArticleTags } from '@/lib/seo/ArticleTags';
 import { OG_DEFAULTS, SITE_DESCRIPTION } from '@/lib/seo/geo';
 import { RenderTime } from '@/components/common/DisplayDate';
@@ -83,16 +85,20 @@ export const Route = createRootRoute({
 });
 
 function RootComponent() {
+  const gaId = measurementId();
   const { renderedAt } = Route.useLoaderData();
   return (
     <html lang="ko" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: proxyBootScript() }} />
         <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
+        <script async src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`} />
+        <script dangerouslySetInnerHTML={{ __html: gaBootstrap(gaId) }} />
         <ArticleTags />
         <HeadContent />
       </head>
       <body>
+        <AnalyticsTracker />
         <AppProviders>
           <RenderTime value={renderedAt}>
             <Outlet />
