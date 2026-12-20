@@ -127,7 +127,12 @@ describe('semantic HTML in server-rendered views', () => {
 
   test('tag list and detail have one heading each', async () => {
     expectPage(await renderView(<TagListView initialTags={[]} sort="trending" />), '벨로그 태그 목록');
-    expectPage(await renderView(<TagDetailView tagName="React" tagInfo={null} initialPosts={[post]} />), '# React');
+    const detail = await renderView(
+      <TagDetailView tagName="React" tagInfo={null} initialPosts={[post]} count={1234} nextCursor="token" />,
+    );
+    expectPage(detail, '# React');
+    expect(detail).toContain('1,234');
+    expect(detail).toContain('더 보기');
   });
 
   test('profile name heads the blog menu and About content', async () => {

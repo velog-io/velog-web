@@ -96,7 +96,7 @@
 }
 
 .detailMain {
-  width: 702px;
+  width: min(1024px, 100% - 2rem);
   margin: 0 auto;
   padding: 3rem 0 6rem;
 }
