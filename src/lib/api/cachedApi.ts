@@ -108,20 +108,26 @@ export function cachedTrendingPostsUrl(
   return url.toString();
 }
 
-async function fetchCachedRows(
-  input: CachedTrendingQuery,
-  fetchImpl: CachedFetch = fetch,
-): Promise<PartialPost[]> {
-  const response = await fetchImpl(cachedTrendingPostsUrl(input), {
+async function cachedJson<T>(url: string, fetchImpl: CachedFetch, timeout = 5000): Promise<T> {
+  const response = await fetchImpl(url, {
+    signal: AbortSignal.timeout(timeout),
     method: 'GET',
     headers: { Accept: 'application/json' },
     credentials: 'omit',
     cache: 'no-store',
   });
   if (!response.ok) {
-    throw new Error(`Failed to fetch trending posts: ${response.status}`);
+    const name = new URL(url).pathname.split('/').pop()?.replaceAll('-', ' ');
+    throw new Error(`Failed to fetch ${name}: ${response.status}`);
   }
-  const json = (await response.json()) as unknown;
+  return response.json();
+}
+
+async function fetchCachedRows(
+  input: CachedTrendingQuery,
+  fetchImpl: CachedFetch = fetch,
+): Promise<PartialPost[]> {
+  const json = await cachedJson<unknown>(cachedTrendingPostsUrl(input), fetchImpl);
   if (!Array.isArray(json)) {
     throw new Error('Cached trending posts response was not an array');
   }
@@ -163,4 +169,76 @@ export async function getTrendingPage(
 
 export async function getTrendingPostsWithCache(input: CachedTrendingQuery, cookieHeader?: string) {
   return (await getTrendingPage(input, cookieHeader)).posts;
+}
+
+type CursorQuery = { cursor?: string | null };
+
+async function fetchPosts(path: string, { cursor }: CursorQuery, fetchImpl: CachedFetch) {
+  const url = new URL(`${getApiCacheHost()}/api/${path}`);
+  if (cursor) url.searchParams.set('cursor', cursor);
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const rows = await cachedJson<CachedTrendingPost[]>(url.href, fetchImpl);
+      const posts = rows.map(mapCachedTrendingPost);
+      return { posts, cursor: posts.at(-1)?.id ?? null };
+    } catch (error) {
+      if (attempt >= 3) throw error;
+      await new Promise(resolve => setTimeout(resolve, 300 * attempt));
+    }
+  }
+}
+
+export function getCachedRecentPosts(input: CursorQuery = {}, fetchImpl: CachedFetch = fetch) {
+  return fetchPosts('posts', input, fetchImpl);
+}
+
+export function getCachedCuratedPosts(input: CursorQuery = {}, fetchImpl: CachedFetch = fetch) {
+  return fetchPosts('curated-posts', input, fetchImpl);
+}
+
+type TagPage = {
+  tagName: string;
+  tagNames: string[];
+  posts: CachedTrendingPost[];
+  count: number;
+  nextCursor: string | null;
+};
+
+export async function getCachedTagPosts(
+  { tag, limit = 20, cursor }: CursorQuery & { tag: string; limit?: number },
+  fetchImpl: CachedFetch = fetch,
+) {
+  const url = new URL(`${getApiCacheHost()}/api/tag-posts`);
+  url.searchParams.set('tag', tag);
+  url.searchParams.set('limit', String(limit));
+  if (cursor) url.searchParams.set('cursor', cursor);
+  const page = await cachedJson<TagPage>(url.href, fetchImpl);
+  if (!Number.isSafeInteger(page.count) || page.count < 0 ||
+      (page.nextCursor !== null && typeof page.nextCursor !== 'string')) {
+    throw new Error('Invalid cached tag posts response');
+  }
+  return { ...page, posts: page.posts.map(mapCachedTrendingPost) };
+}
+
+export type SponsoredFeed = {
+  id: string;
+  title: string;
+  shortDescription: string;
+  link: string;
+  thumbnail: string | null;
+  userThumbnail: string | null;
+  displayName: string;
+  startsAt: string;
+  endsAt: string;
+  isDisabled: boolean;
+};
+
+export async function getSponsoredFeeds(fetchImpl: CachedFetch = fetch): Promise<SponsoredFeed[]> {
+  try {
+    const feeds = await cachedJson<SponsoredFeed[]>(`${getApiCacheHost()}/api/sponsored-feeds`, fetchImpl, 1000);
+    return feeds.filter(feed => feed?.id && typeof feed.title === 'string' &&
+      typeof feed.link === 'string' && /^https?:\/\//i.test(feed.link) && URL.canParse(feed.link));
+  } catch {
+    return [];
+  }
 }
