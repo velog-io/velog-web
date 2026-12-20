@@ -92,6 +92,7 @@ export function CodeMirrorEditor({ value, postId, onChange, onTempSave, onUpload
         { defaultKeymap, history, historyKeymap },
         { HighlightStyle, syntaxHighlighting },
         { tags },
+        { codeFontFamily, codeFontPlugin },
       ] = await Promise.all([
         import('@codemirror/state'),
         import('@codemirror/view'),
@@ -100,13 +101,14 @@ export function CodeMirrorEditor({ value, postId, onChange, onTempSave, onUpload
         import('@codemirror/commands'),
         import('@codemirror/language'),
         import('@lezer/highlight'),
+        import('./codeFontDecorations'),
       ]);
       if (cancelled || !hostRef.current) return;
 
       const highlight = HighlightStyle.define([
         {
           tag: tags.monospace,
-          fontFamily: "'Fira Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+          fontFamily: codeFontFamily,
         },
         { tag: tags.heading1, fontSize: '2.5rem', fontWeight: '800', lineHeight: '1.5' },
         { tag: tags.heading2, fontSize: '2rem', fontWeight: '700', lineHeight: '1.5' },
@@ -147,6 +149,7 @@ export function CodeMirrorEditor({ value, postId, onChange, onTempSave, onUpload
           history(),
           markdown({ base: markdownLanguage, codeLanguages: matchCodeLanguage }),
           syntaxHighlighting(highlight),
+          codeFontPlugin,
           placeholder('당신의 이야기를 적어보세요...'),
           EditorView.lineWrapping,
           EditorView.theme({
