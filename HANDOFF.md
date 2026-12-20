@@ -234,6 +234,31 @@ gh run list -R "$REPO" --branch main
 
 `main` 푸시는 실제 배포다. 수동 실행은 기본 `dry_run=true`라 AWS 로그인·푸시·배포 없이 빌드만 한다.
 
+### SSR 캐시 삭제 (선택 사항)
+
+1. 환경별로 `openssl rand -hex 32`를 한 번 실행해 키를 만든다. Redis 사용자에게 `SCAN`과 `DEL` 권한을 부여한다.
+2. ECS 태스크에 `CACHE_PURGE_API_KEY`가 필요하다. 키를 Secrets Manager 또는 SSM SecureString에 저장하고 Terraform의 `var.secrets`에 `CACHE_PURGE_API_KEY`를 이름으로, 전체 ARN을 값으로 추가한다. `var.environment`에 같은 이름으로 키 원문을 직접 넣을 수도 있지만 Terraform 상태와 태스크 정의에 평문이 남는다. 두 방식 중 하나만 사용한다.
+3. 새 태스크 정의의 이미지를 확인하고 해당 리비전을 ECS 서비스에 반영한다. GitHub Actions의 저장소 Secret `CACHE_PURGE_API_KEY`에는 동일한 키 원문을, Variable `APP_BASE_URL`에는 배포 대상 앱의 HTTPS 기본 주소를 등록한다.
+4. 실제 배포에서 롤백 검사까지 통과하면 홈 캐시를 삭제한다. 두 설정 중 하나라도 비어 있으면 안내만 남기고 건너뛴다. `dry_run`에서는 이 단계를 실행하지 않는다.
+
+수동 실행 전 셸에 `APP_BASE_URL`과 `CACHE_PURGE_API_KEY`를 설정하고 **아래 명령 중 하나만 선택**한다. 인증 헤더는 두 방식 중 어느 것이든 쓸 수 있다. **본문을 생략하면 전체 삭제**되며 요청 제한 카운터는 유지된다.
+
+```bash
+# 홈(/)과 홈의 쿼리 변형만 삭제
+curl -fsS -X POST "${APP_BASE_URL%/}/api/cache/purge" \
+  -H "Authorization: Bearer $CACHE_PURGE_API_KEY" \
+  -H 'Content-Type: application/json' --data '{"paths":["/"]}'
+
+# 현재 네임스페이스의 SSR 캐시 전체 삭제
+curl -fsS -X POST "${APP_BASE_URL%/}/api/cache/purge" \
+  -H "X-Cache-Purge-Key: $CACHE_PURGE_API_KEY" \
+  -H 'Content-Type: application/json' --data '{"all":true}'
+
+# 본문이 비어 있어도 전체 삭제
+curl -fsS -X POST "${APP_BASE_URL%/}/api/cache/purge" \
+  -H "Authorization: Bearer $CACHE_PURGE_API_KEY"
+```
+
 ### ⑤ 운영 트래픽 점진 전환
 
 ```text
