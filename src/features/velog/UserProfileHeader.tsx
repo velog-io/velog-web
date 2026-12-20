@@ -58,6 +58,10 @@ export function UserProfileHeader({
           src={userInfo?.profile.thumbnail || userThumbnail}
           alt={userInfo?.profile.display_name || username}
           className={styles.avatar}
+          width={128}
+          height={128}
+          loading="lazy"
+          decoding="async"
         />
         <div className={styles.profileInfo}>
           <h1 className={styles.displayName}>

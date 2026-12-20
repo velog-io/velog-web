@@ -6,6 +6,7 @@ import styles from './PostCard.module.css';
 
 export type PostCardProps = {
   post: PartialPost;
+  index?: number;
   forHome?: boolean;
   forPost?: boolean;
 };
@@ -22,7 +23,7 @@ function cardClassName(forHome?: boolean, forPost?: boolean) {
   return [styles.card, forHome ? styles.home : '', forPost ? styles.post : ''].filter(Boolean).join(' ');
 }
 
-export function PostCard({ post, forHome, forPost }: PostCardProps) {
+export function PostCard({ post, index = 0, forHome, forPost }: PostCardProps) {
   const username = post.user?.username ?? '';
   const displayName = post.user?.profile?.display_name || username;
   const postUrl = `/@${username}/${post.url_slug}`;
@@ -33,8 +34,16 @@ export function PostCard({ post, forHome, forPost }: PostCardProps) {
   return (
     <article className={cardClassName(forHome, forPost)}>
       {post.thumbnail ? (
-        <Link to={postUrl as string} className={styles.thumbnail}>
-          <img src={post.thumbnail} alt={post.title} />
+        <Link to={postUrl as string} className={styles.thumbnail} aria-label={post.title}>
+          <img
+            src={post.thumbnail}
+            alt=""
+            width={320}
+            height={167}
+            loading={index < 2 ? 'eager' : 'lazy'}
+            fetchPriority={index === 0 ? 'high' : undefined}
+            decoding="async"
+          />
         </Link>
       ) : null}
       <div className={styles.content}>
@@ -59,6 +68,10 @@ export function PostCard({ post, forHome, forPost }: PostCardProps) {
             className={styles.avatar}
             src={post.user?.profile?.thumbnail || userThumbnail}
             alt={displayName}
+            width={24}
+            height={24}
+            loading="lazy"
+            decoding="async"
           />
           <span className={styles.by}>
             by <b>{displayName}</b>

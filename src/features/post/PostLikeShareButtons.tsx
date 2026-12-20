@@ -56,7 +56,7 @@ export function MobileLikeButton({ liked, likes, toggle }: LikeButtonProps) {
       className={liked ? styles.mobileLiked : styles.mobile}
       onClick={toggle}
       aria-pressed={liked}
-      aria-label={liked ? '좋아요 취소' : '좋아요'}
+      aria-label={`${liked ? '좋아요 취소' : '좋아요'} ${likes}`}
     >
       <Heart size={12} strokeWidth={2} fill={liked ? 'currentColor' : 'none'} />
       <span>{likes}</span>

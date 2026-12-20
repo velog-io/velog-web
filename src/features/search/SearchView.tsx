@@ -94,8 +94,8 @@ export function SearchView({
           ) : (
             <>
               <div>
-                {posts.map((post) => (
-                  <FlatPostCard key={post.id} post={post} hideUser={Boolean(username)} />
+                {posts.map((post, index) => (
+                  <FlatPostCard key={post.id} post={post} index={index} hideUser={Boolean(username)} />
                 ))}
               </div>
               {hasMore && (

@@ -20,7 +20,7 @@ function socialId(value: string) {
 
 function Avatar({ src, name }: { src: string | null; name: string }) {
   if (src) {
-    return <img src={src} alt={name} />;
+    return <img src={src} alt={name} width={128} height={128} loading="lazy" decoding="async" />;
   }
   const letter = name.trim().charAt(0).toUpperCase() || 'V';
   return (

@@ -111,9 +111,12 @@ export function sanitizeMarkdownHtml(html: string): string {
       'input',
       ...katexWhitelist.tags,
     ],
+    transformTags: {
+      img: sanitizeHtml.simpleTransform('img', { loading: 'lazy', decoding: 'async' }),
+    },
     allowedAttributes: {
       a: ['href', 'name', 'target', 'rel'],
-      img: ['src', 'alt', 'width', 'height'],
+      img: ['src', 'alt', 'width', 'height', 'loading', 'decoding'],
       iframe: [
         'src',
         'allow',

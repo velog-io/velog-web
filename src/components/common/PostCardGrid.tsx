@@ -14,7 +14,7 @@ export function PostCardGrid({ posts, loading = false, forHome, forPost }: PostC
     <div className={styles.grid}>
       {posts.map((post, index) =>
         post ? (
-          <PostCard key={post.id} post={post} forHome={forHome} forPost={forPost} />
+          <PostCard key={post.id} post={post} index={index} forHome={forHome} forPost={forPost} />
         ) : (
           <PostCardSkeleton key={`empty-${index}`} forHome={forHome} forPost={forPost} />
         ),

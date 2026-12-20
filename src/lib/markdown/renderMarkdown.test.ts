@@ -136,6 +136,19 @@ $$
     expect(html).toContain('https://velog.io');
   });
 
+  test('defers both Markdown and raw HTML images, overriding author loading hints', async () => {
+    const { html } = await renderMarkdown(
+      '![diagram](/diagram.png)\n\n<img src="/photo.png" width="100" loading="eager" decoding="sync">',
+    );
+    const images = html.match(/<img\b[^>]*>/g) ?? [];
+    expect(images).toHaveLength(2);
+    for (const image of images) {
+      expect(image).toContain('loading="lazy"');
+      expect(image).toContain('decoding="async"');
+    }
+    expect(images[1]).toContain('width="100"');
+  });
+
   test('keeps blob image urls for local editor previews', async () => {
     const markdown = '![image](blob:http://localhost/8c1c1b3e-1c3a-4c2a-9c2a-1)';
     const { html } = await renderMarkdown(markdown);

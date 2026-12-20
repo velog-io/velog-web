@@ -6,6 +6,7 @@ import styles from './FlatPostCard.module.css';
 
 export type FlatPostCardProps = {
   post: PartialPost;
+  index?: number;
   hideUser?: boolean;
 };
 
@@ -28,7 +29,7 @@ function LockIcon() {
   );
 }
 
-export function FlatPostCard({ post, hideUser = false }: FlatPostCardProps) {
+export function FlatPostCard({ post, index = 0, hideUser = false }: FlatPostCardProps) {
   const username = post.user?.username ?? '';
   const displayName = post.user?.profile?.display_name || username;
   const postUrl = `/@${username}/${post.url_slug}`;
@@ -43,6 +44,10 @@ export function FlatPostCard({ post, hideUser = false }: FlatPostCardProps) {
               className={styles.avatar}
               src={post.user?.profile?.thumbnail || userThumbnail}
               alt={displayName}
+              width={48}
+              height={48}
+              loading="lazy"
+              decoding="async"
             />
           </Link>
           <Link rel="author" to={userUrl as string} className={styles.username}>
@@ -51,8 +56,16 @@ export function FlatPostCard({ post, hideUser = false }: FlatPostCardProps) {
         </div>
       )}
       {post.thumbnail ? (
-        <Link to={postUrl as string} className={styles.thumbnail}>
-          <img src={post.thumbnail} alt={post.title} />
+        <Link to={postUrl as string} className={styles.thumbnail} aria-label={post.title}>
+          <img
+            src={post.thumbnail}
+            alt=""
+            width={768}
+            height={402}
+            loading={index === 0 ? 'eager' : 'lazy'}
+            fetchPriority={index === 0 ? 'high' : undefined}
+            decoding="async"
+          />
         </Link>
       ) : null}
       <Link to={postUrl as string}>

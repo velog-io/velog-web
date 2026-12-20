@@ -116,12 +116,11 @@
 
 .thumbnail {
   display: block;
-  width: auto;
-  max-width: 100%;
+  width: 100%;
   height: auto;
-  max-height: 100vh;
+  aspect-ratio: 16 / 9;
   margin: 2rem auto 0;
-  object-fit: contain;
+  object-fit: cover;
 }
 
 @media (max-width: 1024px) {
