@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { createCrawlerLookup } from './src/server/crawlerLookup';
 import { serve } from 'srvx';
 import {
   handleLocalProxy,
@@ -9,7 +10,7 @@ import {
 import { applyRateLimit, type RateLimitOptions } from './src/server/rateLimit';
 import type { EnvLike } from './src/server/redisClient';
 import { applySsrCache, type SsrCacheOptions } from './src/server/ssrCache';
-import { handleTurnstileGate, type TurnstileGateOptions } from './src/server/turnstileGate';
+import { handleTurnstileGate, type FetchLike, type TurnstileGateOptions } from './src/server/turnstileGate';
 
 const CLIENT_DIR = path.resolve(process.cwd(), 'dist/client');
 const PUBLIC_DIR = path.resolve(process.cwd(), 'public');
@@ -105,6 +106,13 @@ export async function handleRequest(
   ssrHandler: SsrHandler,
   options: HandleRequestOptions = {},
 ) {
+  const response = await dispatch(request, proxyMode, ssrHandler, options);
+  if (request.method !== 'HEAD' || !response.body) return response;
+  void response.body.cancel().catch(() => {});
+  return new Response(null, response);
+}
+
+async function dispatch(request: Request, proxyMode: boolean, ssrHandler: SsrHandler, options: HandleRequestOptions) {
   const env = options.env ?? process.env;
   const url = new URL(request.url);
   let decodedPath: string;
@@ -132,7 +140,7 @@ export async function handleRequest(
 
   if (isProxyRequestPath(url.pathname)) {
     if (!proxyMode) return new Response('Not Found', { status: 404 });
-    if (!options.env) return handleLocalProxy(request);
+    if (!options.env || options.env === process.env) return handleLocalProxy(request);
     return handleLocalProxy(request, { env: { ...options.env, VELOG_LOCAL_PROXY: '1' } });
   }
 
@@ -148,13 +156,23 @@ export async function handleRequest(
   return withExtraHeaders(response, limit.headers);
 }
 
+export function productionOptions(env: EnvLike, fetchRanges?: FetchLike): HandleRequestOptions {
+  return {
+    env,
+    turnstile: {
+      isVerifiedCrawler: env.TURNSTILE_GATE_VERIFY_CRAWLERS === 'true' ? createCrawlerLookup(fetchRanges) : undefined,
+    },
+  };
+}
+
 if (import.meta.main) {
   const { default: ssrHandler }: { default: SsrHandler } = await import(SERVER_ENTRY);
   const { port, hostname, proxyMode } = serverConfig(process.env);
+  const options = productionOptions(process.env);
   serve({
     port,
     hostname,
-    fetch: (request) => handleRequest(request, proxyMode, ssrHandler),
+    fetch: (request) => handleRequest(request, proxyMode, ssrHandler, options),
   });
   console.log(`[velog-web] TanStack Start SSR server listening on http://${hostname}:${port}`);
   if (proxyMode) console.log('[velog-web] local API proxy enabled');
