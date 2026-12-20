@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { adPositions, insertArticleAds, shouldShowAds, sidebarFixed, sidebarVisible } from './publift';
+import { adPositions, insertArticleAds, shouldShowAds, sidebarAdShown, sidebarFixed, sidebarVisible } from './publift';
 
 function blocks(length: number, ...headings: number[]) {
   return Array.from({ length }, (_, i) => ({
@@ -33,6 +33,19 @@ test('only confirmed guests on posts strictly older than ten days qualify', () =
   expect(shouldShowAds(true, released, cutoff + 1)).toBe(true);
   expect(shouldShowAds(false, released, cutoff + 1)).toBe(false);
   expect(shouldShowAds(true, 'invalid')).toBe(false);
+});
+
+test('like rail hides only when a guest ad and the sidebar both fit', () => {
+  const released = '2026-01-01T00:00:00Z';
+  const tenDays = Date.parse('2026-01-11T00:00:00Z');
+  const hidden = (guest: boolean, now: number, width: number, height: number) =>
+    sidebarAdShown(shouldShowAds(guest, released, now), sidebarVisible(width, height));
+
+  expect(hidden(true, tenDays + 1, 1140, 694)).toBe(true);
+  expect(hidden(false, tenDays + 1, 1140, 694)).toBe(false);
+  expect(hidden(true, tenDays, 1140, 694)).toBe(false);
+  expect(hidden(true, tenDays + 1, 1139, 694)).toBe(false);
+  expect(hidden(true, tenDays + 1, 1140, 693)).toBe(false);
 });
 
 test('sidebar needs both dimensions and pins when its top reaches 80px', () => {
