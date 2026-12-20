@@ -8,7 +8,7 @@ import {
   removeAllNotifications,
   type NotificationItem,
 } from '@/lib/graphql/v3';
-import { formatDate } from '@/lib/utils/formatDate';
+import { DisplayDate } from '@/components/common/DisplayDate';
 import styles from './NotificationsView.module.css';
 
 export type NotificationsViewProps = {
@@ -153,7 +153,7 @@ export function NotificationsView({ filter, initialItems }: NotificationsViewPro
                 <div className={styles.body}>
                   <p className={styles.text}>{desc.summary}</p>
                   {desc.quote && <p className={styles.quote}>{desc.quote}</p>}
-                  <span className={styles.date}>{formatDate(item.created_at)}</span>
+                  <span className={styles.date}><DisplayDate value={item.created_at} /></span>
                 </div>
               </Link>
             );

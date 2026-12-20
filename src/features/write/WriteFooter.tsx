@@ -3,13 +3,14 @@ import styles from './WriteFooter.module.css';
 
 type WriteFooterProps = {
   notice: string | null;
+  noticeError?: boolean;
   saving: boolean;
   onGoBack: () => void;
   onTempSave: () => void;
   onPublish: () => void;
 };
 
-export function WriteFooter({ notice, saving, onGoBack, onTempSave, onPublish }: WriteFooterProps) {
+export function WriteFooter({ notice, noticeError = false, saving, onGoBack, onTempSave, onPublish }: WriteFooterProps) {
   return (
     <footer className={styles.footer}>
       <button type="button" className={styles.back} onClick={onGoBack}>
@@ -18,7 +19,7 @@ export function WriteFooter({ notice, saving, onGoBack, onTempSave, onPublish }:
       </button>
       <div className={styles.actions}>
         {notice ? (
-          <span className={styles.notice} role="status">
+          <span className={noticeError ? styles.noticeError : styles.notice} role={noticeError ? 'alert' : 'status'}>
             {notice}
           </span>
         ) : null}

@@ -14,31 +14,30 @@ export type WriteDraft = {
   updatedAt: string;
 };
 
-export function loadDraft(postId?: string | null): WriteDraft | null {
-  if (typeof localStorage === 'undefined') return null;
-  const keyed = postId ? readDraft(`${STORAGE_KEY}:${postId}`) : null;
-  if (keyed) return keyed;
-  const latest = readDraft(STORAGE_KEY);
-  if (!latest) return null;
-  if (postId && latest.id !== postId) return null;
-  return latest;
+export function draftKey(userId: string | null, postId: string | null): string {
+  const owner = userId ? 'user:' + encodeURIComponent(userId) : 'anonymous';
+  return `${STORAGE_KEY}:${owner}:${postId ? 'post:' + encodeURIComponent(postId) : 'new'}`;
 }
 
-export function saveDraft(draft: WriteDraft): void {
+export function loadDraft(userId: string | null, postId: string | null): WriteDraft | null {
+  if (typeof localStorage === 'undefined') return null;
+  const draft = readDraft(draftKey(userId, postId));
+  return draft?.id === postId ? draft : null;
+}
+
+export function saveDraft(userId: string | null, draft: WriteDraft): void {
   if (typeof localStorage === 'undefined') return;
   const payload = JSON.stringify({ ...draft, updatedAt: new Date().toISOString() });
   try {
-    localStorage.setItem(STORAGE_KEY, payload);
-    if (draft.id) localStorage.setItem(`${STORAGE_KEY}:${draft.id}`, payload);
+    localStorage.setItem(draftKey(userId, draft.id), payload);
   } catch {
     // Ignore quota and private-mode failures. The editor still keeps the in-memory draft.
   }
 }
 
-export function clearDraft(postId?: string | null): void {
+export function clearDraft(userId: string | null, postId: string | null): void {
   if (typeof localStorage === 'undefined') return;
-  localStorage.removeItem(STORAGE_KEY);
-  if (postId) localStorage.removeItem(`${STORAGE_KEY}:${postId}`);
+  localStorage.removeItem(draftKey(userId, postId));
 }
 
 function readDraft(key: string): WriteDraft | null {

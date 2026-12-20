@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate, useRouter } from '@tanstack/react-router';
 import { Bell, ChevronDown, Moon, Search, Sun } from 'lucide-react';
 import userThumbnail from '@/assets/user-thumbnail.png';
 import { logoutApi } from '@/lib/api/auth';
@@ -11,6 +11,7 @@ import styles from './Header.module.css';
 type HeaderProps = {
   username?: string | null;
   velogTitle?: string | null;
+  initialUser?: V3CurrentUser | null;
 };
 
 function VelogWordmark() {
@@ -36,11 +37,22 @@ function VelogMark() {
   );
 }
 
-export function Header({ username, velogTitle }: HeaderProps) {
+export async function logoutSession() {
+  const [v2, v3] = await Promise.allSettled([logoutApi(), logoutV3()]);
+  if (v2.status === 'rejected' && (v3.status === 'rejected' || !v3.value)) return false;
+  try {
+    return (await getV3CurrentUser()) === null;
+  } catch {
+    return false;
+  }
+}
+
+export function Header({ username, velogTitle, initialUser = null }: HeaderProps) {
   const navigate = useNavigate();
+  const router = useRouter();
   const { toggleTheme } = useTheme();
   const [authVisible, setAuthVisible] = useState(false);
-  const [currentUser, setCurrentUser] = useState<V3CurrentUser | null>(null);
+  const [currentUser, setCurrentUser] = useState<V3CurrentUser | null>(initialUser);
   const [unreadCount, setUnreadCount] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -81,10 +93,14 @@ export function Header({ username, velogTitle }: HeaderProps) {
 
   const handleLogout = async () => {
     setMenuOpen(false);
-    await Promise.allSettled([logoutApi(), logoutV3()]);
+    if (!(await logoutSession())) {
+      window.alert('로그아웃을 확인하지 못했습니다. 다시 시도해주세요.');
+      return;
+    }
     setCurrentUser(null);
     setUnreadCount(0);
-    void navigate({ to: '/' });
+    await navigate({ to: '/' });
+    await router.invalidate();
   };
 
   return (
@@ -119,9 +135,11 @@ export function Header({ username, velogTitle }: HeaderProps) {
           <Link to={searchTo as string} className={styles.iconButton} aria-label="검색">
             <Search size={22} strokeWidth={1.75} />
           </Link>
-          <Link to="/write" className={styles.write}>
-            새 글 작성
-          </Link>
+          {currentUser ? (
+            <Link to="/write" className={styles.write}>
+              새 글 작성
+            </Link>
+          ) : null}
 
           {currentUser ? (
             <div className={styles.userMenuWrap} ref={menuRef}>

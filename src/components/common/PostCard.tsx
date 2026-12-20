@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import userThumbnail from '@/assets/user-thumbnail.png';
 import type { PartialPost } from '@/lib/graphql/types';
-import { formatDate } from '@/lib/utils/formatDate';
+import { DisplayDate } from '@/components/common/DisplayDate';
 import styles from './PostCard.module.css';
 
 export type PostCardProps = {
@@ -48,7 +48,7 @@ export function PostCard({ post, forHome, forPost }: PostCardProps) {
           </div>
         </Link>
         <div className={styles.subinfo}>
-          <span>{formatDate(post.released_at)}</span>
+          <span><DisplayDate value={post.released_at} /></span>
           <span className={styles.separator}>·</span>
           <span>{post.comments_count}개의 댓글</span>
         </div>

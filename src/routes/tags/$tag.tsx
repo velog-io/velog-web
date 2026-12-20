@@ -8,10 +8,10 @@ import { getTagInfo } from '@/lib/graphql/tags';
 const fetchTagDetailSSR = createServerFn({ method: 'GET' })
   .validator((data: { tag: string }) => data)
   .handler(async ({ data }) => {
-    const tagName = decodeURIComponent(data.tag);
+    const tagName = data.tag;
     const [tagInfo, posts] = await Promise.all([
       getTagInfo(tagName).catch(() => null),
-      getPostList({ tag: tagName, limit: 20 }).catch(() => []),
+      getPostList({ tag: tagName, limit: 20 }),
     ]);
     return { tagName, tagInfo, posts };
   });
@@ -19,7 +19,7 @@ const fetchTagDetailSSR = createServerFn({ method: 'GET' })
 export const Route = createFileRoute('/tags/$tag')({
   loader: ({ params }) => fetchTagDetailSSR({ data: { tag: params.tag } }),
   head: ({ loaderData, params }) => {
-    const name = loaderData?.tagInfo?.name || decodeURIComponent(params.tag);
+    const name = loaderData?.tagInfo?.name || params.tag;
     const description =
       loaderData?.tagInfo?.description || '#' + name + ' 태그가 포함된 벨로그 포스트 목록';
     return {

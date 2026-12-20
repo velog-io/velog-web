@@ -9,6 +9,7 @@ const fetchWriteSSR = createServerFn({ method: 'GET' })
   .handler(async ({ data }) => {
     const req = getRequest();
     const url = new URL(req.url);
+    url.searchParams.delete('id');
     if (data.id) {
       url.searchParams.set('id', data.id);
     }

@@ -5,12 +5,10 @@ import { RegisterView } from '@/features/auth/RegisterView';
 import { getRegisterToken, getSocialProfile } from '@/lib/api/auth';
 
 const loadRegisterSSR = createServerFn({ method: 'GET' })
-  .validator((data: { code?: string; social?: string }) => data)
+  .validator((data: { code?: string; social?: boolean }) => data)
   .handler(async ({ data }) => {
     const cookie = getRequestHeader('cookie') ?? undefined;
-    const isSocial = data.social === '1' || data.social === 'true';
-
-    if (isSocial) {
+    if (data.social) {
       try {
         const profile = await getSocialProfile(cookie);
         return {
@@ -66,10 +64,14 @@ const loadRegisterSSR = createServerFn({ method: 'GET' })
     };
   });
 
+export function isSocialRegistration(value: unknown) {
+  return value === 1 || value === true || value === '1' || value === 'true';
+}
+
 export const Route = createFileRoute('/register')({
-  validateSearch: (search: Record<string, unknown>): { code?: string; social?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { code?: string; social?: boolean } => ({
     code: typeof search.code === 'string' ? search.code : undefined,
-    social: typeof search.social === 'string' ? search.social : undefined,
+    social: isSocialRegistration(search.social),
   }),
   loaderDeps: ({ search }) => ({ code: search.code, social: search.social }),
   loader: ({ deps }) => loadRegisterSSR({ data: deps }),

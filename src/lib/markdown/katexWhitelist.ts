@@ -25,49 +25,37 @@ const tags = [
   'mstyle',
   'mpadded',
   'mphantom',
-  'mglyph',
   'svg',
   'path',
   'line',
 ];
 
-const attributes = tags.reduce<Record<string, string[]>>((acc, current) => {
-  acc[current] = ['*'];
-  return acc;
-}, {});
-
-const styles = [
-  'background-color',
-  'border-bottom-width',
-  'border-color',
-  'border-right-style',
-  'border-right-width',
-  'border-top-width',
-  'border-style',
-  'border-width',
-  'bottom',
-  'color',
-  'height',
-  'left',
-  'margin',
-  'margin-left',
-  'margin-right',
-  'margin-top',
-  'min-width',
-  'padding-left',
-  'position',
-  'top',
-  'width',
-  'vertical-align',
-].reduce<Record<string, RegExp[]>>((acc, current) => {
-  acc[current] = [/.*/];
-  return acc;
-}, {});
-
-const katexWhitelist = {
-  tags,
-  attributes,
-  styles,
+const attributes: Record<string, string[]> = {
+  math: ['xmlns', 'display'],
+  annotation: ['encoding'],
+  mo: ['stretchy', 'fence', 'separator', 'lspace', 'rspace', 'accent'],
+  mi: ['mathvariant'],
+  mn: ['mathvariant'],
+  mspace: ['width', 'height'],
+  mstyle: ['mathvariant', 'mathcolor', 'displaystyle', 'scriptlevel'],
+  mfrac: ['linethickness'],
+  mtable: ['columnalign', 'columnspacing', 'rowspacing'],
+  mover: ['accent'],
+  munder: ['accentunder'],
+  svg: ['xmlns', 'width', 'height', 'viewbox', 'preserveaspectratio'],
+  path: ['d'],
+  line: ['x1', 'x2', 'y1', 'y2', 'stroke-width'],
 };
 
-export default katexWhitelist;
+const length = /^-?(?:\d{1,2}(?:\.\d+)?|\.\d+)(?:em|px)$/;
+const styles: Record<string, RegExp[]> = {};
+for (const property of [
+  'border-bottom-width', 'border-right-width', 'border-top-width', 'border-width',
+  'bottom', 'height', 'left', 'margin-left', 'margin-right', 'margin-top',
+  'min-width', 'padding-left', 'top', 'width', 'vertical-align',
+]) {
+  styles[property] = [length];
+}
+styles['border-style'] = [/^solid$/];
+
+export default { tags, attributes, styles };

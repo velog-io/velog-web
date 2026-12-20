@@ -1,8 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import userThumbnail from '@/assets/user-thumbnail.png';
 import type { PartialPost } from '@/lib/graphql/types';
-import { formatDate } from '@/lib/utils/formatDate';
-import { slugify } from '@/lib/utils/slugify';
+import { DisplayDate } from '@/components/common/DisplayDate';
 import styles from './FlatPostCard.module.css';
 
 export type FlatPostCardProps = {
@@ -62,13 +61,13 @@ export function FlatPostCard({ post, hideUser = false }: FlatPostCardProps) {
       <p className={styles.description}>{post.short_description}</p>
       <div className={styles.tags}>
         {(post.tags ?? []).map((tag) => (
-          <Link key={tag} to={`/tags/${slugify(tag)}` as string} className={styles.tag}>
+          <Link key={tag} to="/tags/$tag" params={{ tag }} className={styles.tag}>
             {tag}
           </Link>
         ))}
       </div>
       <div className={styles.subinfo}>
-        <span>{formatDate(post.released_at)}</span>
+        <span><DisplayDate value={post.released_at} /></span>
         <span className={styles.separator}>·</span>
         <span>{post.comments_count}개의 댓글</span>
         <span className={styles.separator}>·</span>

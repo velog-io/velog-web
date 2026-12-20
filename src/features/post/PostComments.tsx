@@ -39,7 +39,7 @@ function insertReply(comments: Comment[], parentId: string, reply: Comment): Com
 function mergeReplies(comments: Comment[], parentId: string, replies: Comment[]): Comment[] {
   return comments.map((comment) => {
     if (comment.id === parentId) {
-      const local = (comment.replies ?? []).filter((reply) => reply.id.startsWith('local-'));
+      const local = (comment.replies ?? []).filter((reply) => !replies.some(item => item.id === reply.id));
       return { ...comment, replies: [...replies, ...local] };
     }
     if (!comment.replies?.length) return comment;
@@ -68,6 +68,37 @@ function createLocalComment(text: string, level: number): Comment {
   };
 }
 
+export async function submitComment(postId: string, text: string, parentId: string | null, level: number) {
+  if (postId.startsWith('demo-')) return createLocalComment(text, level);
+  const { writeComment } = await graphqlFetch<{ writeComment: Comment | null }>({
+    query: WRITE_COMMENT,
+    variables: { post_id: postId, text, comment_id: parentId },
+  });
+  if (!writeComment?.id) throw new Error('Missing comment ID');
+  return writeComment;
+}
+
+function useComposer(onSubmit: (value: string) => Promise<void>) {
+  const [text, setText] = useState('');
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const submit = async () => {
+    if (pending || !text.trim()) return;
+    setPending(true);
+    setFailed(false);
+    try {
+      await onSubmit(text.trim());
+      setText('');
+    } catch {
+      setFailed(true);
+    } finally {
+      setPending(false);
+    }
+  };
+  const error = failed && <p role="alert">댓글 등록에 실패했습니다. 다시 시도해주세요.</p>;
+  return { text, setText, pending, submit, error };
+}
+
 function Avatar({ src, name }: { src: string | null | undefined; name: string }) {
   if (src) return <img src={src} alt="" />;
   const letter = name.trim().charAt(0).toUpperCase() || '?';
@@ -84,11 +115,11 @@ function CommentBody({
   comment: Comment;
   renderedAt: string;
   postId: string;
-  onReply: (parentId: string, text: string, parentLevel: number) => void;
+  onReply: (parentId: string, text: string, parentLevel: number) => Promise<void>;
   onLoadReplies: (parentId: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [reply, setReply] = useState('');
+  const composer = useComposer(value => onReply(comment.id, value, comment.level));
   const user = comment.user;
   const name = user?.profile.display_name || '알 수 없음';
   const replies = comment.replies ?? [];
@@ -103,21 +134,12 @@ function CommentBody({
         next &&
         replies.length === 0 &&
         comment.replies_count > 0 &&
-        !postId.startsWith('demo-') &&
-        !comment.id.startsWith('local-')
+        !postId.startsWith('demo-')
       ) {
         onLoadReplies(comment.id);
       }
       return next;
     });
-  };
-
-  const submitReply = () => {
-    const text = reply.trim();
-    if (!text) return;
-    onReply(comment.id, text, comment.level);
-    setReply('');
-    setOpen(true);
   };
 
   return (
@@ -164,13 +186,15 @@ function CommentBody({
           ))}
           <div className={styles.replyBox}>
             <textarea
-              value={reply}
-              onChange={(event) => setReply(event.target.value)}
+              value={composer.text}
+              disabled={composer.pending}
+              onChange={(event) => composer.setText(event.target.value)}
               placeholder="답글을 작성하세요"
               rows={3}
             />
+            {composer.error}
             <div className={styles.actions}>
-              <button type="button" className={styles.submit} onClick={submitReply}>
+              <button type="button" className={styles.submit} disabled={composer.pending} onClick={composer.submit}>
                 답글 작성
               </button>
             </div>
@@ -189,29 +213,16 @@ export function PostComments({ postId, comments, count, renderedAt }: PostCommen
     })),
   );
   const [total, setTotal] = useState(count);
-  const [text, setText] = useState('');
-
-  const publish = (parentId: string | null, value: string, parentLevel = -1) => {
-    const comment = createLocalComment(value, parentLevel + 1);
+  const publish = async (parentId: string | null, value: string, parentLevel = -1) => {
+    const comment = await submitComment(postId, value, parentId, parentLevel + 1);
     if (!parentId) {
       setItems((current) => [...current, comment]);
       setTotal((current) => current + 1);
     } else {
       setItems((current) => insertReply(current, parentId, comment));
     }
-
-    if (postId.startsWith('demo-') || parentId?.startsWith('local-')) return;
-
-    void graphqlFetch({
-      endpoint: 'v2',
-      query: WRITE_COMMENT,
-      variables: parentId
-        ? { post_id: postId, text: value, comment_id: parentId }
-        : { post_id: postId, text: value },
-    }).catch(() => {
-      // Keep the optimistic comment when the API is unavailable.
-    });
   };
+  const composer = useComposer(value => publish(null, value));
 
   const onLoadReplies = (parentId: string) => {
     void graphqlFetch<{ comment: { replies: Comment[] } | null }>({
@@ -229,25 +240,20 @@ export function PostComments({ postId, comments, count, renderedAt }: PostCommen
       });
   };
 
-  const onWrite = () => {
-    const value = text.trim();
-    if (!value) return;
-    publish(null, value);
-    setText('');
-  };
-
   return (
     <section className={styles.comments}>
       <h2>{total}개의 댓글</h2>
       <div className={styles.composer}>
         <textarea
-          value={text}
-          onChange={(event) => setText(event.target.value)}
+          value={composer.text}
+          disabled={composer.pending}
+          onChange={(event) => composer.setText(event.target.value)}
           placeholder="댓글을 작성하세요"
           rows={4}
         />
+        {composer.error}
         <div className={styles.actions}>
-          <button type="button" className={styles.submit} onClick={onWrite}>
+          <button type="button" className={styles.submit} disabled={composer.pending} onClick={composer.submit}>
             댓글 작성
           </button>
         </div>

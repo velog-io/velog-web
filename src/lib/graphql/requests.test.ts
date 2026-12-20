@@ -1,0 +1,102 @@
+import { afterEach, expect, test } from 'bun:test';
+import { createServerEntry, getResponseHeaders } from '@tanstack/react-start/server';
+import { logoutSession } from '@/components/common/Header';
+import { submitComment } from '@/features/post/PostComments';
+import { savePost } from '@/features/write/writeApi';
+import { getSocialProfile } from '@/lib/api/auth';
+import { getPostBySlug } from './post';
+
+const originalFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
+
+function mockFetch(handler: (url: string, init?: RequestInit) => Response) {
+  globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) =>
+    handler(String(url), init)) as typeof fetch;
+}
+
+test('SSR propagates only approved cookies in the current Start request', async () => {
+  mockFetch((url, init) => {
+    const owner = new Headers(init?.headers).get('cookie')?.split('=')[1];
+    const name = url.includes('graphql') ? 'access_token' : 'refresh_token';
+    const headers = new Headers();
+    headers.append('Set-Cookie', name + '=' + owner + '; Domain=.velog.io; Secure; HttpOnly; Path=/');
+    headers.append('Set-Cookie', 'other=unsafe');
+    return Response.json({ data: { post: null } }, { headers });
+  });
+  const app = createServerEntry({
+    async fetch(req) {
+      const cookie = req.headers.get('cookie')!;
+      await getPostBySlug('name', 'slug', cookie);
+      await getSocialProfile(cookie);
+      return Response.json(getResponseHeaders().getSetCookie());
+    },
+  });
+  await Promise.all(['alice', 'bob'].map(async (owner) => {
+    const res = await app.fetch(new Request('https://example.org/', { headers: { Cookie: 'id=' + owner } }));
+    expect(await res.json()).toEqual([
+      'access_token=' + owner + '; Secure; HttpOnly; Path=/',
+      'refresh_token=' + owner + '; Secure; HttpOnly; Path=/',
+    ]);
+  }));
+});
+
+test('only an explicit null post indicates absence', async () => {
+  mockFetch(() => Response.json({ data: { post: null } }));
+  expect(await getPostBySlug('user', 'missing')).toBeNull();
+  for (const response of [
+    () => { throw new Error('offline'); },
+    () => new Response(null, { status: 500 }),
+    () => Response.json({ data: { post: null }, errors: [{ message: 'forbidden' }] }),
+    () => Response.json({ data: {} }),
+  ]) {
+    mockFetch(response);
+    await expect(getPostBySlug('user', 'slug')).rejects.toThrow();
+  }
+});
+
+test('write and edit submit the custom description as metadata', async () => {
+  for (const id of [null, 'existing']) {
+    const operation = id ? 'editPost' : 'writePost';
+    mockFetch((_, init) => {
+      const { query, variables } = JSON.parse(String(init?.body));
+      expect(query).toContain(operation + '(');
+      expect(query).toContain('meta: $meta');
+      expect(variables.meta).toEqual({ short_description: 'custom' });
+      return Response.json({ data: { [operation]: { id: id ?? 'new' } } });
+    });
+    const saved = await savePost({
+      id, title: 'Title', body: 'body', tags: [], description: 'custom', isPrivate: false,
+      isTemp: false, urlSlug: 'title', thumbnail: null, seriesId: null,
+    });
+    expect(saved.id).toBe(id ?? 'new');
+  }
+});
+
+test('real comment IDs are used for replies and failure rejects publication', async () => {
+  mockFetch((_, init) => {
+    const { variables } = JSON.parse(String(init?.body));
+    return Response.json({ data: { writeComment: { id: variables.comment_id === 'server' ? 'child' : 'server' } } });
+  });
+  const parent = await submitComment('post', 'hello', null, 0);
+  expect(parent.id).toBe('server');
+  expect((await submitComment('post', 'reply', parent.id, 1)).id).toBe('child');
+  mockFetch(() => Response.json({ data: { writeComment: null } }));
+  await expect(submitComment('post', 'hello', null, 0)).rejects.toThrow();
+});
+
+test('logout requires a successful API result and confirmed session invalidation', async () => {
+  mockFetch(() => { throw new Error('offline'); });
+  expect(await logoutSession()).toBe(false);
+  for (const logout of [false, true]) {
+    for (const currentUser of [null, { id: 'me' }]) {
+      mockFetch((url, init) => {
+        if (url.endsWith('/logout')) return new Response(null, { status: 500 });
+        const { query } = JSON.parse(String(init?.body));
+        return Response.json({ data: query.includes('mutation') ? { logout } : { currentUser } });
+      });
+      expect(await logoutSession()).toBe(logout && !currentUser);
+    }
+  }
+});

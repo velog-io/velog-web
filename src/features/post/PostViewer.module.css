@@ -1,6 +1,7 @@
 .viewer {
   position: relative;
   width: 768px;
+  max-width: 100%;
   margin: 5.5rem auto 6rem;
 }
 

@@ -6,14 +6,18 @@ import {
   PROXY_ORIGIN,
   PROXY_REFERER,
   PROXY_USER_AGENT,
-  buildPreflightHeaders,
   buildProxyResponseHeaders,
   buildUpstreamRequestHeaders,
-  handleLocalProxy,
+  handleLocalProxy as proxy,
   proxyTargetsFromEnv,
   rewriteProxyUrl,
-  sanitizeSetCookie,
+  sanitizeSetCookie as sanitize,
 } from './localProxy';
+
+const sanitizeSetCookie = (cookie: string) => sanitize(cookie, true);
+function handleLocalProxy(request: Request, options: Parameters<typeof proxy>[1] = {}) {
+  return proxy(request, { ...options, env: { VELOG_LOCAL_PROXY: '1', ...options.env } });
+}
 
 const targets = { v2: DEFAULT_V2_TARGET, v3: DEFAULT_V3_TARGET, cache: DEFAULT_CACHE_TARGET };
 
@@ -139,7 +143,7 @@ describe('proxy header builders', () => {
     });
     upstream.append('set-cookie', 'access_token=abc; Domain=.velog.io; Path=/; Secure; HttpOnly; SameSite=None');
     upstream.append('set-cookie', 'refresh_token=xyz; Domain=velog.io; SameSite=Strict');
-    const headers = buildProxyResponseHeaders(upstream, 'http://localhost:3100');
+    const headers = buildProxyResponseHeaders(upstream, new Request('http://localhost:3100/proxy/v2/graphql', { headers: { Origin: 'http://localhost:3100' } }));
     expect(headers.get('content-encoding')).toBeNull();
     expect(headers.get('content-length')).toBeNull();
     expect(headers.get('transfer-encoding')).toBeNull();
@@ -152,7 +156,6 @@ describe('proxy header builders', () => {
       'access_token=abc; Path=/; HttpOnly; SameSite=Lax',
       'refresh_token=xyz; SameSite=Strict',
     ]);
-    expect(buildPreflightHeaders(new Request('http://localhost/proxy/v2/graphql')).get('access-control-allow-origin')).toBeNull();
   });
 });
 
@@ -224,6 +227,7 @@ describe('handleLocalProxy', () => {
       }),
       {
         targets,
+        env: { VELOG_LOCAL_PROXY_ALLOWED_ORIGINS: 'http://127.0.0.1:3100' },
         fetchImpl: async () => {
           called = true;
           return new Response('nope');
@@ -253,7 +257,7 @@ describe('handleLocalProxy', () => {
       },
     });
     expect(failed.status).toBe(502);
-    expect(await failed.json()).toEqual({ error: 'Bad Gateway', message: 'connect ECONNREFUSED' });
+    expect(await failed.json()).toEqual({ error: 'Bad Gateway' });
   });
 
   test('reads VELOG_PROXY targets from the provided env', async () => {
@@ -290,5 +294,105 @@ describe('handleLocalProxy', () => {
       },
     });
     expect(seenBody).toBeUndefined();
+  });
+});
+
+describe('proxy boundaries', () => {
+  const url = 'http://localhost/proxy/v2/graphql';
+
+  test('requires the explicit server flag even with Vite enabled', async () => {
+    for (const env of [{}, { VITE_VELOG_LOCAL_PROXY: '1' }, { VELOG_LOCAL_PROXY: 'true' }]) {
+      const response = await proxy(new Request(url), { env, fetchImpl: async () => Response.json({}) });
+      expect(response.status).toBe(404);
+    }
+  });
+
+  test('rejects unauthorized requests and unsupported preflight headers before forwarding', async () => {
+    let calls = 0;
+    for (const method of ['POST', 'OPTIONS']) {
+      const response = await handleLocalProxy(new Request(url, {
+        method, headers: { Origin: 'https://other.example', 'Access-Control-Request-Method': 'POST' },
+      }), { fetchImpl: async () => { calls++; return Response.json({}); } });
+      expect(response.status).toBe(403);
+      expect(response.headers.has('access-control-allow-origin')).toBe(false);
+    }
+    expect(calls).toBe(0);
+    const response = await handleLocalProxy(new Request(url, {
+      method: 'OPTIONS', headers: {
+        Origin: 'http://localhost', 'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'content-type, x-private',
+      },
+    }));
+    expect(response.status).toBe(403);
+  });
+
+  test('cache strips credentials in both directions and ignores upstream CORS', async () => {
+    const response = await handleLocalProxy(new Request('http://localhost/proxy/cache/api/trending-posts', {
+      headers: { Cookie: 'access_token=a', Authorization: 'Bearer test' },
+    }), {
+      fetchImpl: async (_, init) => {
+        const headers = new Headers(init?.headers);
+        expect(headers.has('cookie')).toBe(false);
+        expect(headers.has('authorization')).toBe(false);
+        expect(init?.signal).toBeInstanceOf(AbortSignal);
+        return new Response('[]', { headers: {
+          'Set-Cookie': 'access_token=bad', 'Access-Control-Allow-Origin': '*',
+        } });
+      },
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.has('set-cookie')).toBe(false);
+    expect(response.headers.has('access-control-allow-origin')).toBe(false);
+  });
+
+  test('preserves secure session updates and rejects other cookies', () => {
+    const upstream = new Headers();
+    upstream.append('Set-Cookie', 'other=data; Secure');
+    upstream.append('Set-Cookie', 'access_token=; Domain=.velog.io; Max-Age=0; Secure; HttpOnly; SameSite=None');
+    for (const req of [
+      new Request(url.replace('http:', 'https:')),
+      new Request(url, { headers: { 'X-Forwarded-Proto': 'https' } }),
+    ]) {
+      expect(buildProxyResponseHeaders(upstream, req).getSetCookie()).toEqual([
+        'access_token=; Max-Age=0; Secure; HttpOnly; SameSite=None',
+      ]);
+    }
+  });
+
+  test('rejects oversized declared and streamed requests', async () => {
+    for (const req of [
+      new Request(url, { method: 'POST', headers: { 'Content-Length': '10485761' } }),
+      new Request(url, { method: 'POST', body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(new Uint8Array(10485760));
+          controller.enqueue(new Uint8Array(1));
+          controller.close();
+        },
+      }) }),
+    ]) {
+      const result = await handleLocalProxy(req, { fetchImpl: async () => Response.json({}) });
+      expect(result.status).toBe(413);
+    }
+  });
+
+  test('never clones JSON or logs authentication paths, queries or bodies', async () => {
+    const original = console.error;
+    const logs: string[] = [];
+    let clones = 0;
+    try {
+      console.error = (...args) => logs.push(args.join(' '));
+      for (const status of [200, 403]) {
+        const upstream = Response.json({ errors: ['private'] }, { status });
+        upstream.clone = () => { clones++; throw new Error(); };
+        const req = new Request('http://localhost/proxy/v2/api/v2/auth/code/secret?token=hidden');
+        const res = await handleLocalProxy(req, { fetchImpl: async () => upstream });
+        expect(res.status).toBe(status);
+      }
+    } finally {
+      console.error = original;
+    }
+    expect(clones).toBe(0);
+    expect(logs.join()).toContain('403');
+    expect(logs.join()).not.toMatch(/private|secret|hidden/);
   });
 });

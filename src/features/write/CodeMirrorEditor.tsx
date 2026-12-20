@@ -1,7 +1,12 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import type { EditorView } from '@codemirror/view';
 import { applyMarkdownCommand, type MarkdownCommand, type TextEdit, type TextRange } from './editorCommands';
-import { imageFilesFromTransfer, uploadImageIfConfigured } from './imageUpload';
+import {
+  IMAGE_UPLOAD_AUTH_MESSAGE,
+  imageFilesFromTransfer,
+  pastedImageEdit,
+  uploadPostImage,
+} from './imageUpload';
 import styles from './CodeMirrorEditor.module.css';
 
 export type CodeMirrorEditorHandle = {
@@ -15,16 +20,19 @@ type CodeMirrorEditorProps = {
   postId?: string | null;
   onChange: (value: string) => void;
   onTempSave: () => void;
+  onUploadChange: (delta: number) => void;
+  onUploadError?: (message: string) => void;
   ref?: Ref<CodeMirrorEditorHandle>;
 };
 
-export function CodeMirrorEditor({ value, postId, onChange, onTempSave, ref }: CodeMirrorEditorProps) {
+export function CodeMirrorEditor({ value, postId, onChange, onTempSave, onUploadError, onUploadChange, ref }: CodeMirrorEditorProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const valueRef = useRef(value);
   const postIdRef = useRef(postId ?? null);
   const onChangeRef = useRef(onChange);
   const onTempSaveRef = useRef(onTempSave);
+  const onUploadErrorRef = useRef(onUploadError);
   const applyingExternal = useRef(false);
   const insertFilesRef = useRef<(view: EditorView, files: File[], coords?: { x: number; y: number }) => void>(
     () => {},
@@ -35,9 +43,18 @@ export function CodeMirrorEditor({ value, postId, onChange, onTempSave, ref }: C
   postIdRef.current = postId ?? null;
   onChangeRef.current = onChange;
   onTempSaveRef.current = onTempSave;
+  onUploadErrorRef.current = onUploadError;
 
   insertFilesRef.current = (view, files, coords) => {
-    void insertImageFiles(view, files, coords, () => viewRef.current, postIdRef);
+    onUploadChange(1);
+    void insertImageFiles(view, files, coords, () => viewRef.current, postIdRef, (message) => {
+      const report = onUploadErrorRef.current;
+      if (report) {
+        report(message);
+        return;
+      }
+      if (typeof window !== 'undefined') window.alert(message);
+    }).finally(() => onUploadChange(-1));
   };
 
   useImperativeHandle(
@@ -246,15 +263,16 @@ async function insertImageFiles(
   coords: { x: number; y: number } | undefined,
   getView: () => EditorView | null,
   postIdRef: { current: string | null },
+  onUploadError: (message: string) => void,
 ) {
-  let current = view;
   if (coords) {
-    const pos = current.posAtCoords(coords);
-    if (pos != null) current.dispatch({ selection: { anchor: pos } });
+    const pos = view.posAtCoords(coords);
+    if (pos != null) view.dispatch({ selection: { anchor: pos } });
   }
 
   for (const file of files) {
-    const active = getView() ?? current;
+    const active = getView();
+    if (!active) break;
     const blobUrl = URL.createObjectURL(file);
     dispatchEdit(
       active,
@@ -264,17 +282,18 @@ async function insertImageFiles(
         alt: 'image',
       }),
     );
-    current = getView() ?? active;
-    const uploaded = await uploadImageIfConfigured(file, postIdRef.current);
+    let uploaded: string | null = null;
+    try {
+      uploaded = await uploadPostImage(file, postIdRef.current);
+    } catch (cause) {
+      uploaded = null;
+      onUploadError(cause instanceof Error && cause.message ? cause.message : IMAGE_UPLOAD_AUTH_MESSAGE);
+    }
     const latest = getView();
-    if (!uploaded || !latest) continue;
-    const needle = `![image](${blobUrl})`;
-    const doc = latest.state.doc.toString();
-    const index = doc.indexOf(needle);
-    if (index < 0) continue;
-    latest.dispatch({
-      changes: { from: index, to: index + needle.length, insert: `![image](${uploaded})` },
-    });
+    if (latest) {
+      const edit = pastedImageEdit(latest.state.doc.toString(), blobUrl, uploaded);
+      if (edit) latest.dispatch({ changes: edit });
+    }
     URL.revokeObjectURL(blobUrl);
   }
 }

@@ -7,12 +7,8 @@ import { getFeedPosts } from '@/lib/graphql/v3';
 
 const fetchFeedSSR = createServerFn({ method: 'GET' }).handler(async () => {
   const cookie = getRequestHeader('cookie') ?? undefined;
-  try {
-    const posts = await getFeedPosts({ limit: 20, offset: 0 }, cookie);
-    return { posts };
-  } catch {
-    return { posts: [] };
-  }
+  const posts = await getFeedPosts({ limit: 20, offset: 0 }, cookie);
+  return { posts };
 });
 
 export const Route = createFileRoute('/feed')({

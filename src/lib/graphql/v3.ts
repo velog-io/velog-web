@@ -516,7 +516,8 @@ export async function getTrendingPosts(
     variables: { input: { timeframe: input.timeframe ?? 'week', limit: input.limit ?? 20, offset: input.offset ?? 0 } },
     cookieHeader,
   });
-  return data.trendingPosts ?? [];
+  if (!Array.isArray(data.trendingPosts)) throw new Error('Invalid GraphQL trendingPosts field');
+  return data.trendingPosts;
 }
 
 export async function getRecentPosts(
@@ -529,7 +530,8 @@ export async function getRecentPosts(
     variables: { input: { cursor: input.cursor, limit: input.limit ?? 20 } },
     cookieHeader,
   });
-  return data.recentPosts ?? [];
+  if (!Array.isArray(data.recentPosts)) throw new Error('Invalid GraphQL recentPosts field');
+  return data.recentPosts;
 }
 
 export async function getFeedPosts(
@@ -542,7 +544,8 @@ export async function getFeedPosts(
     variables: { input: { offset: input.offset ?? 0, limit: input.limit ?? 20 } },
     cookieHeader,
   });
-  return data.feedPosts ?? [];
+  if (!Array.isArray(data.feedPosts)) throw new Error('Invalid GraphQL feedPosts field');
+  return data.feedPosts;
 }
 
 export async function getTrendingWriters(
@@ -791,7 +794,8 @@ export async function getV3CurrentUser(cookieHeader?: string): Promise<V3Current
     query: V3_CURRENT_USER,
     cookieHeader,
   });
-  return data.currentUser ?? null;
+  if (data.currentUser === undefined) throw new Error('Missing GraphQL currentUser field');
+  return data.currentUser;
 }
 
 export async function updateProfile(

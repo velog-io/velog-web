@@ -4,7 +4,6 @@ import { Lock } from 'lucide-react';
 import type { Post } from '@/lib/graphql/types';
 import type { TocHeading } from '@/lib/markdown';
 import { formatDate } from '@/lib/utils/formatDate';
-import { slugify } from '@/lib/utils/slugify';
 import { MobileLikeButton, PostLikeShareButtons, usePostLike } from './PostLikeShareButtons';
 import { PostSeriesInfo } from './PostSeriesInfo';
 import { PostToc } from './PostToc';
@@ -62,7 +61,7 @@ export function PostHead({ post, headings, renderedAt, followed, onToggleFollow 
         {post.tags.length > 0 && (
           <div className={styles.tags}>
             {post.tags.map((tag) => (
-              <Link key={tag} to={`/tags/${slugify(tag)}` as string} className={styles.tag}>
+              <Link key={tag} to="/tags/$tag" params={{ tag }} className={styles.tag}>
                 {tag}
               </Link>
             ))}

@@ -5,7 +5,7 @@ import { Header } from '@/components/common/Header';
 import { UserProfileHeader } from '@/features/velog/UserProfileHeader';
 import styles from '@/features/velog/VelogProfile.module.css';
 import { getUserFollowInfo, getUserSeriesListV3, getVelogConfig } from '@/lib/graphql/v3';
-import { formatDate } from '@/lib/utils/formatDate';
+import { DisplayDate } from '@/components/common/DisplayDate';
 
 const fetchUserSeriesSSR = createServerFn({ method: 'GET' })
   .validator((data: { usernameParam: string }) => data)
@@ -56,7 +56,7 @@ function UserSeriesRoute() {
                 )}
                 <h2 className={styles.seriesTitle}>{series.name}</h2>
                 <div className={styles.seriesMeta}>
-                  {series.posts_count}개의 포스트 · 마지막 업데이트 {formatDate(series.updated_at)}
+                  {series.posts_count}개의 포스트 · 마지막 업데이트 <DisplayDate value={series.updated_at} />
                 </div>
               </Link>
             ))}

@@ -57,16 +57,22 @@ function commentCount(post: CachedTrendingPost): number {
 }
 
 export function mapCachedTrendingPost(post: CachedTrendingPost): PartialPost {
-  const user = post.user ?? {};
+  const slug = post?.urlSlug ?? post?.url_slug;
+  const username = post?.user?.username;
+  if (typeof post?.id !== 'string' || !post.id.trim() ||
+      typeof slug !== 'string' || !slug.trim() ||
+      typeof username !== 'string' || !username.trim()) {
+    throw new Error('Invalid cached trending post');
+  }
+  const user = post.user!;
   const profile = user.profile ?? undefined;
   const userId = user.id ?? '';
-  const username = user.username ?? '';
   const releasedAt = post.releasedAt ?? post.released_at ?? '';
   const updatedAt = post.updatedAt ?? post.updated_at ?? releasedAt;
   return {
-    id: post.id ?? '',
+    id: post.id,
     title: post.title ?? '',
-    url_slug: post.urlSlug ?? post.url_slug ?? '',
+    url_slug: slug,
     short_description: post.shortDescription ?? post.short_description ?? '',
     thumbnail: post.thumbnail ?? null,
     released_at: releasedAt,
@@ -102,13 +108,14 @@ export function cachedTrendingPostsUrl(
   return url.toString();
 }
 
-export async function getCachedTrendingPosts(
+async function fetchCachedRows(
   input: CachedTrendingQuery,
   fetchImpl: CachedFetch = fetch,
 ): Promise<PartialPost[]> {
   const response = await fetchImpl(cachedTrendingPostsUrl(input), {
     method: 'GET',
     headers: { Accept: 'application/json' },
+    credentials: 'omit',
     cache: 'no-store',
   });
   if (!response.ok) {
@@ -121,23 +128,39 @@ export async function getCachedTrendingPosts(
   return json.map((item) => mapCachedTrendingPost(item as CachedTrendingPost));
 }
 
-export async function getTrendingPostsWithCache(
+export async function getCachedTrendingPosts(input: CachedTrendingQuery, fetchImpl: CachedFetch = fetch) {
+  return uniquePosts(await fetchCachedRows(input, fetchImpl));
+}
+
+export function uniquePosts(posts: PartialPost[]) {
+  const seen = new Set<string>();
+  return posts.filter(({ id }) => {
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
+
+export type TrendingSource = 'cache' | 'v3';
+
+export async function getTrendingPage(
   input: CachedTrendingQuery,
   cookieHeader?: string,
-): Promise<PartialPost[]> {
-  try {
-    const cached = await getCachedTrendingPosts(input);
-    if (cached.length > 0) return cached;
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'cached trending request failed';
-    console.error(`[velog-web] cached trending posts unavailable, falling back to v3: ${message}`);
+  source?: TrendingSource,
+) {
+  if (source !== 'v3') {
+    try {
+      const posts = await fetchCachedRows(input);
+      return { posts: uniquePosts(posts), count: posts.length, source: 'cache' as const };
+    } catch (error) {
+      // Once paginating, retry the same ranking instead of mixing offsets.
+      if (source === 'cache') throw error;
+    }
   }
-  return getTrendingPosts(
-    {
-      timeframe: input.timeframe ?? 'week',
-      limit: input.limit ?? 20,
-      offset: input.offset ?? 0,
-    },
-    cookieHeader,
-  );
+  const posts = await getTrendingPosts(input, cookieHeader);
+  return { posts: uniquePosts(posts), count: posts.length, source: 'v3' as const };
+}
+
+export async function getTrendingPostsWithCache(input: CachedTrendingQuery, cookieHeader?: string) {
+  return (await getTrendingPage(input, cookieHeader)).posts;
 }

@@ -5,7 +5,6 @@ import {
   handleLocalProxy,
   isProxyRequestPath,
   isServerRuntimeProxyMode,
-  proxyTargetsFromEnv,
 } from './src/server/localProxy';
 
 const CLIENT_DIR = path.resolve(process.cwd(), 'dist/client');
@@ -30,16 +29,9 @@ const MIME_TYPES: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-const serverModule: { default: { fetch: (request: Request) => Promise<Response> } } = await import(
-  SERVER_ENTRY
-);
-const ssrHandler = serverModule.default;
-
-function tryServeStatic(request: Request): Response | null {
+function tryServeStatic(request: Request, decodedPath: string): Response | null {
   if (request.method !== 'GET' && request.method !== 'HEAD') return null;
 
-  const url = new URL(request.url);
-  const decodedPath = decodeURIComponent(url.pathname);
   if (decodedPath === '/' || decodedPath.includes('..')) return null;
 
   const filePath = path.resolve(CLIENT_DIR, '.' + decodedPath);
@@ -65,28 +57,43 @@ function tryServeStatic(request: Request): Response | null {
   });
 }
 
-const port = Number(process.env.PORT || 3000);
-const hostname = process.env.HOST || '0.0.0.0';
-const proxyMode = isServerRuntimeProxyMode(process.env);
+export function serverConfig(env: Record<string, string | undefined>) {
+  const proxyMode = isServerRuntimeProxyMode(env);
+  return {
+    proxyMode,
+    port: Number(env.PORT || 3000),
+    hostname: env.HOST || (proxyMode ? '127.0.0.1' : '0.0.0.0'),
+  };
+}
 
-serve({
-  port,
-  hostname,
-  fetch(request) {
-    const url = new URL(request.url);
-    if (isProxyRequestPath(url.pathname)) {
-      return handleLocalProxy(request);
-    }
-    const staticRes = tryServeStatic(request);
-    if (staticRes) return staticRes;
-    return ssrHandler.fetch(request);
-  },
-});
+type SsrHandler = { fetch: (request: Request) => Promise<Response> };
 
-console.log(`[velog-web] TanStack Start SSR server listening on http://${hostname}:${port}`);
-if (proxyMode) {
-  const targets = proxyTargetsFromEnv(process.env);
-  console.log(
-    `[velog-web] local API proxy /proxy/v2 -> ${targets.v2} , /proxy/v3 -> ${targets.v3} , /proxy/cache -> ${targets.cache}`,
-  );
+export function handleRequest(request: Request, proxyMode: boolean, ssrHandler: SsrHandler) {
+  const url = new URL(request.url);
+  let decodedPath: string;
+  try {
+    decodedPath = decodeURIComponent(url.pathname);
+  } catch (error) {
+    if (error instanceof URIError) return new Response('Bad Request', { status: 400 });
+    throw error;
+  }
+  if (isProxyRequestPath(url.pathname)) {
+    if (!proxyMode) return new Response('Not Found', { status: 404 });
+    return handleLocalProxy(request);
+  }
+  const staticRes = tryServeStatic(request, decodedPath);
+  if (staticRes) return staticRes;
+  return ssrHandler.fetch(request);
+}
+
+if (import.meta.main) {
+  const { default: ssrHandler }: { default: SsrHandler } = await import(SERVER_ENTRY);
+  const { port, hostname, proxyMode } = serverConfig(process.env);
+  serve({
+    port,
+    hostname,
+    fetch: (request) => handleRequest(request, proxyMode, ssrHandler),
+  });
+  console.log(`[velog-web] TanStack Start SSR server listening on http://${hostname}:${port}`);
+  if (proxyMode) console.log('[velog-web] local API proxy enabled');
 }

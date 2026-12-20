@@ -41,6 +41,7 @@ export function PostViewer({ post, html, headings, renderedAt }: PostViewerProps
       />
       <LinkedPostList linkedPosts={post.linked_posts} />
       <PostComments
+        key={post.id}
         postId={post.id}
         comments={post.comments}
         count={post.comments_count}

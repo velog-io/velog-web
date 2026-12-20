@@ -160,6 +160,26 @@
   }
 }
 
+@media (max-width: 480px) {
+  .inner {
+    width: calc(100% - 1rem);
+  }
+
+  .iconButton {
+    width: 2.25rem;
+    height: 2.25rem;
+    margin-right: 0;
+  }
+
+  .login {
+    padding: 0 0.75rem;
+  }
+
+  .velogTitle {
+    max-width: 6.5rem;
+  }
+}
+
 @media (max-width: 1024px) {
   .brand {
     font-size: 1.125rem;

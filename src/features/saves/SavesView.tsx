@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
 import { getPostList, removePost } from '@/lib/graphql/post';
 import type { PartialPost } from '@/lib/graphql/types';
-import { formatDate } from '@/lib/utils/formatDate';
+import { DisplayDate } from '@/components/common/DisplayDate';
 import styles from './SavesView.module.css';
 
 export type SavesViewProps = {
@@ -75,7 +75,7 @@ export function SavesView({ initialPosts, authenticated, username }: SavesViewPr
                   <p className={styles.description}>{post.short_description}</p>
                 )}
                 <div className={styles.footer}>
-                  <span>{formatDate(post.updated_at || post.released_at)}</span>
+                  <span><DisplayDate value={post.updated_at || post.released_at} /></span>
                   <button
                     type="button"
                     className={styles.deleteButton}

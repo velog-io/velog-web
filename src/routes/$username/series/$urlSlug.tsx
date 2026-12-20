@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, notFound } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { getRequestHeader } from '@tanstack/react-start/server';
 import { Header } from '@/components/common/Header';
@@ -14,9 +14,7 @@ const fetchSeriesSSR = createServerFn({ method: 'GET' })
       : data.usernameParam;
     const cookie = getRequestHeader('cookie') ?? undefined;
     const [series, currentUser] = await Promise.all([
-      getSeriesDetail({ username, url_slug: decodeURIComponent(data.urlSlug) }, cookie).catch(
-        () => null,
-      ),
+      getSeriesDetail({ username, url_slug: data.urlSlug }, cookie),
       getCurrentUser(cookie).catch(() => null),
     ]);
     const isOwner = Boolean(currentUser && series && currentUser.id === series.user.id);
@@ -24,13 +22,17 @@ const fetchSeriesSSR = createServerFn({ method: 'GET' })
   });
 
 export const Route = createFileRoute('/$username/series/$urlSlug')({
-  loader: ({ params }) =>
-    fetchSeriesSSR({
+  loader: async ({ params }) => {
+    const result = await fetchSeriesSSR({
       data: {
         usernameParam: params.username ?? '',
         urlSlug: params.urlSlug ?? '',
       },
-    }),
+    });
+    if (result.series === null) throw notFound();
+    if (!result.series?.id) throw new Error('Invalid GraphQL series field');
+    return result;
+  },
   head: ({ loaderData, params }) => {
     const title = loaderData?.series
       ? loaderData.series.name + ' - ' + loaderData.username + '.log'

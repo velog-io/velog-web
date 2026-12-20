@@ -1,3 +1,5 @@
+import { visit, SKIP } from 'unist-util-visit';
+import type { Root } from 'hast';
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
@@ -19,8 +21,17 @@ export type TocHeading = {
   level: number;
 };
 
-function sanitizeEventScript(htmlString: string): string {
-  return htmlString.replace(/ on\w+="[^"]*"/gi, '').replace(/ on\w+='[^']*'/gi, '');
+// Reserve foreign elements and inline layout styles for generated math.
+function restrictAuthorMarkup() {
+  return (tree: Root) => {
+    visit(tree, 'element', (node, index, parent) => {
+      if (parent && index !== undefined && katexWhitelist.tags.includes(node.tagName)) {
+        parent.children.splice(index, 1);
+        return [SKIP, index];
+      }
+      delete node.properties.style;
+    });
+  };
 }
 
 function stripTags(html: string): string {
@@ -55,9 +66,12 @@ function extractHeadings(html: string): TocHeading[] {
   return headings;
 }
 
+function wrapWideTables(html: string): string {
+  return html.replace(/<table\b[\s\S]*?<\/table>/gi, (table) => `<div class="table-scroll">${table}</div>`);
+}
+
 export function sanitizeMarkdownHtml(html: string): string {
-  const presanitized = sanitizeEventScript(html);
-  return sanitizeHtml(presanitized, {
+  return sanitizeHtml(html, {
     allowedTags: [
       'h1',
       'h2',
@@ -147,12 +161,13 @@ export async function renderMarkdown(
     .use(prismPlugin)
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(rehypeRaw)
+    .use(restrictAuthorMarkup)
     .use(rehypeSlug)
     .use(rehypeKatex)
     .use(rehypeStringify, { allowDangerousHtml: true })
     .process(markdown);
 
-  const html = sanitizeMarkdownHtml(String(file));
+  const html = wrapWideTables(sanitizeMarkdownHtml(String(file)));
   const headings = extractHeadings(html);
 
   return { html, headings };

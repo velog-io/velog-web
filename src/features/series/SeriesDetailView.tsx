@@ -4,7 +4,7 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronUp } from 'lucide-react';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
 import { editSeries, removeSeries } from '@/lib/graphql/series';
 import type { SeriesDetail, SeriesPostPreview } from '@/lib/graphql/types';
-import { formatDate } from '@/lib/utils/formatDate';
+import { DisplayDate } from '@/components/common/DisplayDate';
 import styles from './SeriesDetailView.module.css';
 
 export type SeriesDetailViewProps = {
@@ -222,7 +222,7 @@ export function SeriesDetailView({ username, initialSeries, isOwner }: SeriesDet
                     {sp.post.short_description && (
                       <p className={styles.desc}>{sp.post.short_description}</p>
                     )}
-                    <div className={styles.date}>{formatDate(sp.post.released_at)}</div>
+                    <div className={styles.date}><DisplayDate value={sp.post.released_at} /></div>
                   </div>
                 </div>
               </article>

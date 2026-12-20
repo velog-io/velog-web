@@ -1,3 +1,6 @@
+import { appendSessionCookies } from '../lib/api/sessionCookies';
+export { sanitizeSetCookie } from '../lib/api/sessionCookies';
+
 export const DEFAULT_V2_TARGET = 'https://v2.velog.io';
 export const DEFAULT_V3_TARGET = 'https://v3.velog.io';
 export const DEFAULT_CACHE_TARGET = 'https://cache.velcdn.com';
@@ -22,17 +25,6 @@ const HOP_BY_HOP = new Set([
   'accept-encoding',
 ]);
 
-const STRIP_RESPONSE = new Set([
-  ...HOP_BY_HOP,
-  'content-encoding',
-  'access-control-allow-origin',
-  'access-control-allow-credentials',
-  'access-control-allow-headers',
-  'access-control-allow-methods',
-  'access-control-expose-headers',
-  'access-control-max-age',
-]);
-
 const PROXY_ROUTE = /^\/proxy\/(v2|v3|cache)(?=\/|$)/;
 
 export type ProxyVersion = 'v2' | 'v3' | 'cache';
@@ -53,12 +45,8 @@ export function isProxyRequestPath(pathname: string): boolean {
   return pathname === '/proxy' || pathname.startsWith('/proxy/');
 }
 
-export function isTruthyProxyFlag(value: unknown): boolean {
-  return value === 1 || value === true || value === '1' || value === 'true';
-}
-
 export function isServerRuntimeProxyMode(env: EnvLike): boolean {
-  return isTruthyProxyFlag(env.VELOG_LOCAL_PROXY) || isTruthyProxyFlag(env.VITE_VELOG_LOCAL_PROXY);
+  return env.VELOG_LOCAL_PROXY === '1';
 }
 
 export function proxyTargetsFromEnv(env: EnvLike): ProxyTargetConfig {
@@ -79,37 +67,12 @@ export function rewriteProxyUrl(requestUrl: URL, targets: ProxyTargetConfig): UR
   return new URL(`${base}${path}${requestUrl.search}`);
 }
 
-export function sanitizeSetCookie(cookie: string): string {
-  const parts = cookie.split(';');
-  const kept: string[] = [];
-  for (let index = 0; index < parts.length; index += 1) {
-    const trimmed = (parts[index] ?? '').trim();
-    if (!trimmed) continue;
-    if (index === 0) {
-      kept.push(trimmed);
-      continue;
-    }
-    const eq = trimmed.indexOf('=');
-    const key = (eq === -1 ? trimmed : trimmed.slice(0, eq)).trim().toLowerCase();
-    const value = eq === -1 ? '' : trimmed.slice(eq + 1).trim();
-    if (key === 'domain' || key === 'secure') continue;
-    if (key === 'samesite') {
-      const normalized = value.replace(/^"|"$/g, '');
-      // SameSite=None is ignored by browsers unless Secure is set, and Secure
-      // cookies are not stored on http://localhost.
-      kept.push(normalized.toLowerCase() === 'none' || normalized === '' ? 'SameSite=Lax' : trimmed);
-      continue;
-    }
-    kept.push(trimmed);
-  }
-  return kept.join('; ');
-}
-
-export function buildUpstreamRequestHeaders(incoming: Headers): Headers {
+export function buildUpstreamRequestHeaders(incoming: Headers, cache = false): Headers {
   const headers = new Headers();
   const blocked = hopByHopNames(incoming);
   incoming.forEach((value, key) => {
     const name = key.toLowerCase();
+    if (cache && (name === 'cookie' || name === 'authorization')) return;
     if (blocked.has(name) || name === 'origin' || name === 'referer' || name === 'user-agent') return;
     headers.append(key, value);
   });
@@ -119,66 +82,107 @@ export function buildUpstreamRequestHeaders(incoming: Headers): Headers {
   return headers;
 }
 
-export function buildProxyResponseHeaders(upstream: Headers, requestOrigin: string | null): Headers {
+export function buildProxyResponseHeaders(upstream: Headers, request: Request, env = readRuntimeEnv()): Headers {
   const headers = new Headers();
-  const blocked = new Set([...STRIP_RESPONSE, ...hopByHopNames(upstream)]);
+  const blocked = hopByHopNames(upstream);
+  blocked.add('content-encoding');
   upstream.forEach((value, key) => {
     const name = key.toLowerCase();
-    if (blocked.has(name) || name === 'set-cookie') return;
+    if (blocked.has(name) || name.startsWith('access-control-') || name === 'set-cookie') return;
     headers.append(key, value);
   });
-  for (const cookie of readSetCookies(upstream)) {
-    headers.append('set-cookie', sanitizeSetCookie(cookie));
+  const url = new URL(request.url);
+  if (!url.pathname.startsWith('/proxy/cache')) {
+    appendSessionCookies(upstream, headers, !isHttps(request));
   }
-  applyCors(headers, requestOrigin);
+  applyCors(headers, allowedOrigin(request, env));
   return headers;
 }
 
-export function buildPreflightHeaders(request: Request): Headers {
-  const headers = new Headers();
-  applyCors(headers, request.headers.get('origin'));
-  const requested = request.headers.get('access-control-request-headers');
-  headers.set('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS');
-  headers.set(
-    'Access-Control-Allow-Headers',
-    requested && requested.trim() ? requested : 'Content-Type, Authorization, Accept, Cookie',
-  );
-  headers.set('Access-Control-Max-Age', '86400');
-  return headers;
+function isHttps(request: Request) {
+  return new URL(request.url).protocol === 'https:' ||
+    request.headers.get('x-forwarded-proto')?.split(',')[0].trim().toLowerCase() === 'https';
+}
+
+function allowedOrigin(request: Request, env: EnvLike) {
+  const origin = request.headers.get('origin');
+  if (!origin || origin === 'null') return null;
+  const allowed = env.VELOG_LOCAL_PROXY_ALLOWED_ORIGINS?.split(',').map(value => value.trim());
+  const local = new URL(request.url);
+  if (isHttps(request)) local.protocol = 'https:';
+  return origin === local.origin || allowed?.includes(origin) ? origin : null;
+}
+
+const allowedHeaders = ['content-type', 'authorization', 'accept'];
+const maxBytes = 10 * 1024 * 1024;
+
+async function readBody(request: Request) {
+  if (request.method === 'GET' || request.method === 'HEAD' || !request.body) return undefined;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      void reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks, size);
 }
 
 export async function handleLocalProxy(request: Request, options: HandleProxyOptions = {}): Promise<Response> {
+  const env = options.env ?? readRuntimeEnv();
+  if (!isServerRuntimeProxyMode(env)) return jsonError(404, 'Not Found');
   const url = new URL(request.url);
-  if (!isProxyRequestPath(url.pathname)) {
-    return jsonError(404, 'Not Found', request);
-  }
+  const origin = allowedOrigin(request, env);
+  if (request.headers.has('origin') && !origin) return jsonError(403, 'Forbidden');
+  const upstreamUrl = rewriteProxyUrl(url, options.targets ?? proxyTargetsFromEnv(env));
+  const cache = url.pathname.startsWith('/proxy/cache/');
+  const supported = /^\/proxy\/(?:v[23]\/graphql|cache\/api\/trending-posts|v2\/api\/v2\/(?:auth\/.+|files\/create-url))$/.test(url.pathname);
+  if (!upstreamUrl || !supported) return jsonError(404, 'Not Found', origin);
 
-  const targets = options.targets ?? proxyTargetsFromEnv(options.env ?? readRuntimeEnv());
-  const upstreamUrl = rewriteProxyUrl(url, targets);
-  if (!upstreamUrl) {
-    return jsonError(404, 'Not Found', request);
+  const methods = cache ? ['GET', 'HEAD'] : ['GET', 'HEAD', 'POST'];
+  if (request.method === 'OPTIONS') {
+    const method = request.headers.get('access-control-request-method') ?? '';
+    const requested = request.headers.get('access-control-request-headers');
+    if (!origin || !methods.includes(method) ||
+        requested?.split(',').some(name => !allowedHeaders.includes(name.trim().toLowerCase()))) {
+      return jsonError(403, 'Forbidden');
+    }
+    const headers = new Headers({
+      'Access-Control-Allow-Methods': methods.join(', '),
+      'Access-Control-Allow-Headers': allowedHeaders.join(', '),
+    });
+    applyCors(headers, origin);
+    return new Response(null, { status: 204, headers });
   }
-
-  if (request.method.toUpperCase() === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: buildPreflightHeaders(request) });
-  }
-
+  if (!methods.includes(request.method)) return jsonError(405, 'Method Not Allowed', origin);
+  if (Number(request.headers.get('content-length')) > maxBytes) return jsonError(413, 'Payload Too Large', origin);
+  const payload = await readBody(request).catch(() => false as const);
+  if (payload === false) return jsonError(400, 'Bad Request', origin);
+  if (payload === null) return jsonError(413, 'Payload Too Large', origin);
+  const timeout = AbortSignal.timeout(30000);
   const fetchImpl = options.fetchImpl ?? fetch;
   let upstream: Response;
   try {
     upstream = await fetchImpl(upstreamUrl, {
       method: request.method,
-      headers: buildUpstreamRequestHeaders(request.headers),
-      body: requestMayHaveBody(request.method) ? await request.arrayBuffer() : undefined,
+      headers: buildUpstreamRequestHeaders(request.headers, cache),
+      body: payload,
+      signal: AbortSignal.any([timeout, request.signal]),
       redirect: 'manual',
     });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Upstream fetch failed';
-    return jsonError(502, 'Bad Gateway', request, { message });
+  } catch {
+    return timeout.aborted ? jsonError(504, 'Gateway Timeout', origin) : jsonError(502, 'Bad Gateway', origin);
   }
-
-  await logUpstreamProblem(request, url, upstream);
-  const headers = buildProxyResponseHeaders(upstream.headers, request.headers.get('origin'));
+  if (upstream.status >= 400) {
+    console.error(`[velog-web] proxy ${request.method} ${PROXY_ROUTE.exec(url.pathname)?.[1]} -> ${upstream.status}`);
+  }
+  const headers = buildProxyResponseHeaders(upstream.headers, request, env);
   const body = responseBody(request, upstream);
   return new Response(body, {
     status: upstream.status,
@@ -207,14 +211,6 @@ function hopByHopNames(headers: Headers): Set<string> {
   return names;
 }
 
-function readSetCookies(headers: Headers): string[] {
-  if (typeof headers.getSetCookie === 'function') {
-    return headers.getSetCookie();
-  }
-  const single = headers.get('set-cookie');
-  return single ? [single] : [];
-}
-
 function applyCors(headers: Headers, origin: string | null): void {
   if (!origin) return;
   headers.set('Access-Control-Allow-Origin', origin);
@@ -231,11 +227,6 @@ function applyCors(headers: Headers, origin: string | null): void {
   if (!hasOrigin) headers.set('Vary', `${vary}, Origin`);
 }
 
-function requestMayHaveBody(method: string): boolean {
-  const upper = method.toUpperCase();
-  return upper !== 'GET' && upper !== 'HEAD';
-}
-
 function responseBody(request: Request, upstream: Response): BodyInit | null {
   const status = upstream.status;
   if (request.method.toUpperCase() === 'HEAD' || status === 204 || status === 205 || status === 304) {
@@ -244,31 +235,8 @@ function responseBody(request: Request, upstream: Response): BodyInit | null {
   return upstream.body;
 }
 
-function jsonError(
-  status: number,
-  error: string,
-  request: Request,
-  extra?: Record<string, unknown>,
-): Response {
-  const headers = new Headers({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-  applyCors(headers, request.headers.get('origin'));
-  return new Response(JSON.stringify({ error, ...extra }), { status, headers });
-}
-
-async function logUpstreamProblem(request: Request, url: URL, upstream: Response): Promise<void> {
-  const contentType = upstream.headers.get('content-type') ?? '';
-  const shouldPeek = upstream.status >= 400 || contentType.includes('json');
-  if (!shouldPeek) return;
-  try {
-    const preview = (await upstream.clone().text()).slice(0, 500);
-    if (upstream.status >= 400 || /"errors"\s*:/.test(preview)) {
-      console.error(
-        `[velog-web] proxy ${request.method} ${url.pathname} -> ${upstream.status} ${preview}`,
-      );
-    }
-  } catch {
-    if (upstream.status >= 400) {
-      console.error(`[velog-web] proxy ${request.method} ${url.pathname} -> ${upstream.status}`);
-    }
-  }
+function jsonError(status: number, error: string, origin: string | null = null): Response {
+  const headers = new Headers({ 'Cache-Control': 'no-store' });
+  applyCors(headers, origin);
+  return Response.json({ error }, { status, headers });
 }

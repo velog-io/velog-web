@@ -209,6 +209,9 @@ export const WRITE_COMMENT = `
       }
       text
       replies_count
+      level
+      created_at
+      deleted
     }
   }
 `;
@@ -448,15 +451,12 @@ export async function getPostBySlug(
   urlSlug: string,
   cookieHeader?: string,
 ): Promise<Post | null> {
-  try {
-    const data = await graphqlFetch<{ post: Post | null }>({
-      endpoint: 'v2',
-      query: READ_POST,
-      variables: { username, url_slug: urlSlug },
-      cookieHeader,
-    });
-    return data.post;
-  } catch {
-    return null;
-  }
+  const data = await graphqlFetch<{ post: Post | null }>({
+    endpoint: 'v2',
+    query: READ_POST,
+    variables: { username, url_slug: urlSlug },
+    cookieHeader,
+  });
+  if (data.post !== null && !data.post?.id) throw new Error('Invalid GraphQL post field');
+  return data.post;
 }

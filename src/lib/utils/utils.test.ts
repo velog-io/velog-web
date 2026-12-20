@@ -27,18 +27,14 @@ describe('formatDate', () => {
 
   test('uses YYYY년 M월 D일 after seven days and for future dates', () => {
     const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-    expect(formatDate(weekAgo, now)).toBe(
-      `${weekAgo.getFullYear()}년 ${weekAgo.getMonth() + 1}월 ${weekAgo.getDate()}일`,
-    );
+    expect(formatDate(weekAgo, now)).toBe('2026년 6월 8일');
 
-    const older = new Date(2024, 0, 2, 9, 0, 0);
+    const older = new Date('2024-01-02T00:00:00Z');
     const later = new Date(2024, 0, 20, 9, 0, 0);
     expect(formatDate(older, later)).toBe('2024년 1월 2일');
 
     const future = new Date(now.getTime() + 2 * 60 * 60 * 1000);
-    expect(formatDate(future, now)).toBe(
-      `${future.getFullYear()}년 ${future.getMonth() + 1}월 ${future.getDate()}일`,
-    );
+    expect(formatDate(future, now)).toBe('2026년 6월 15일');
   });
 
   test('returns an empty string for an invalid date', () => {
@@ -63,4 +59,8 @@ describe('slugify', () => {
     expect(slugify('C++ 가이드')).toBe('C-가이드');
     expect(slugify('')).toBe('');
   });
+});
+
+test('absolute dates use the Seoul calendar across UTC midnight boundaries', () => {
+  expect(formatDate('2024-12-31T15:00:00Z', new Date('2025-02-01'))).toBe('2025년 1월 1일');
 });

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { getApiCacheHost } from '@/lib/graphql/client';
 import {
   getCachedTrendingPosts,
+  getTrendingPage,
   getTrendingPostsWithCache,
   mapCachedTrendingPost,
 } from './cachedApi';
@@ -103,6 +104,7 @@ describe('getCachedTrendingPosts', () => {
     const posts = await getCachedTrendingPosts({ timeframe: 'day', limit: 3, offset: 6 }, async (input, init) => {
       seenUrl = String(input);
       seenMethod = init?.method ?? '';
+      expect(init?.credentials).toBe('omit');
       return new Response(JSON.stringify([livePost]), {
         status: 200,
         headers: { 'content-type': 'application/json' },
@@ -145,7 +147,7 @@ describe('getTrendingPostsWithCache', () => {
     expect(calls[0]).toContain('/api/trending-posts?timeframe=week&limit=20&offset=0');
   });
 
-  test('falls back to v3 trendingPosts when the cache fails or returns nothing', async () => {
+  test('falls back to v3 trendingPosts only when the cache fails, stopping on an empty page', async () => {
     const graphqlPost = { id: 'gql-post', title: 'from graphql', url_slug: 'from-graphql' };
     let cacheCalls = 0;
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -167,7 +169,34 @@ describe('getTrendingPostsWithCache', () => {
     const failed = await getTrendingPostsWithCache({ timeframe: 'month', limit: 5, offset: 0 });
     const empty = await getTrendingPostsWithCache({ timeframe: 'month', limit: 5, offset: 20 });
     expect(failed[0]?.id).toBe('gql-post');
-    expect(empty[0]?.id).toBe('gql-post');
+    expect(empty).toEqual([]);
     expect(cacheCalls).toBe(2);
   });
+});
+
+test('malformed cached rows trigger v3 and pagination stays on that source', async () => {
+  for (const invalid of [null, { id: 1 }, { id: ' ' }, { urlSlug: '' }, { user: {} }]) {
+    let calls = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      if (String(input).includes('trending-posts')) {
+        calls++;
+        return Response.json([livePost, invalid && { ...livePost, ...invalid }]);
+      }
+      return Response.json({ data: { trendingPosts: [{ id: 'v3' }, { id: 'v3' }] } });
+    }) as typeof fetch;
+    const page = await getTrendingPage({});
+    expect(page.posts.map(post => post.id)).toEqual(['v3']);
+    expect(page.count).toBe(2);
+    expect(page.source).toBe('v3');
+    await getTrendingPage({ offset: page.count }, undefined, page.source);
+    expect(calls).toBe(1);
+  }
+});
+
+test('deduplicates cached posts without losing the raw pagination offset', async () => {
+  globalThis.fetch = (async (_input: RequestInfo | URL) => Response.json([livePost, livePost])) as typeof fetch;
+  const page = await getTrendingPage({});
+  expect(page.posts).toHaveLength(1);
+  expect(page.count).toBe(2);
+  expect(page.source).toBe('cache');
 });

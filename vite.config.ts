@@ -1,3 +1,6 @@
+import { Readable } from 'node:stream';
+import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
+import { pipeline } from 'node:stream/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
 import viteReact from '@vitejs/plugin-react';
@@ -10,15 +13,19 @@ function velogDevProxy(): Plugin {
     name: 'velog-local-proxy',
     // Forwards /proxy/v2, /proxy/v3, and /proxy/cache when VELOG_LOCAL_PROXY=1.
     configureServer(server) {
-      if (!isServerRuntimeProxyMode(process.env)) return;
       server.middlewares.use((req, res, next) => {
         const pathname = (req.url ?? '').split('?')[0] ?? '';
         if (!isProxyRequestPath(pathname)) {
           next();
           return;
         }
-        void proxyNodeRequest(req, res).catch((error: unknown) => {
-          next(error instanceof Error ? error : new Error(String(error)));
+        if (!isServerRuntimeProxyMode(process.env)) {
+          res.writeHead(404).end();
+          return;
+        }
+        void proxyNodeRequest(req, res).catch(() => {
+          if (res.headersSent) res.destroy();
+          else res.writeHead(502).end();
         });
       });
     },
@@ -38,17 +45,14 @@ async function proxyNodeRequest(req: IncomingMessage, res: ServerResponse): Prom
     }
   }
   const hasBody = method !== 'GET' && method !== 'HEAD';
-  const chunks: Buffer[] = [];
-  if (hasBody) {
-    for await (const chunk of req) {
-      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-    }
-  }
-  const request = new Request(`http://${host}${req.url ?? '/'}`, {
+  const protocol = 'encrypted' in req.socket && req.socket.encrypted ? 'https' : 'http';
+  const init: RequestInit & { duplex: 'half' } = {
     method,
     headers,
-    body: hasBody ? Buffer.concat(chunks) : undefined,
-  });
+    duplex: 'half',
+    body: hasBody ? Readable.toWeb(req) as unknown as ReadableStream<Uint8Array> : undefined,
+  };
+  const request = new Request(`${protocol}://${host}${req.url ?? '/'}`, init);
   const response = await handleLocalProxy(request);
   res.statusCode = response.status;
   response.headers.forEach((value, key) => {
@@ -57,11 +61,12 @@ async function proxyNodeRequest(req: IncomingMessage, res: ServerResponse): Prom
   });
   const cookies = typeof response.headers.getSetCookie === 'function' ? response.headers.getSetCookie() : [];
   if (cookies.length > 0) res.setHeader('set-cookie', cookies);
-  if (response.status === 204 || response.status === 304 || method === 'HEAD') {
+  if (!response.body) {
     res.end();
     return;
   }
-  res.end(Buffer.from(await response.arrayBuffer()));
+  const stream = Readable.fromWeb(response.body as unknown as NodeReadableStream<Uint8Array>);
+  await pipeline(stream, res);
 }
 
 export default defineConfig({

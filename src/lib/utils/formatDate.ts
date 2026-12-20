@@ -7,8 +7,12 @@ function toDate(input: string | number | Date): Date {
   return new Date(input);
 }
 
+const seoulDate = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul', year: 'numeric', month: 'long', day: 'numeric',
+});
+
 function formatAbsolute(date: Date): string {
-  return `${date.getFullYear()}년 ${date.getMonth() + 1}월 ${date.getDate()}일`;
+  return seoulDate.format(date);
 }
 
 export function formatDate(input: string | number | Date, now: Date = new Date()): string {

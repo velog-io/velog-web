@@ -1,0 +1,34 @@
+const sessionNames = new Set(['access_token', 'refresh_token', 'is_logged_in', 'register_token']);
+
+export function appendSessionCookies(upstream: Headers, outgoing: Headers, plainHttp = false) {
+  for (const cookie of upstream.getSetCookie()) {
+    if (!sessionNames.has(cookie.split('=', 1)[0])) continue;
+    outgoing.append('Set-Cookie', sanitizeSetCookie(cookie, plainHttp));
+  }
+}
+
+export function sanitizeSetCookie(cookie: string, plainHttp = false): string {
+  const parts = cookie.split(';');
+  const kept: string[] = [];
+  for (let index = 0; index < parts.length; index += 1) {
+    const trimmed = (parts[index] ?? '').trim();
+    if (!trimmed) continue;
+    if (index === 0) {
+      kept.push(trimmed);
+      continue;
+    }
+    const eq = trimmed.indexOf('=');
+    const key = (eq === -1 ? trimmed : trimmed.slice(0, eq)).trim().toLowerCase();
+    const value = eq === -1 ? '' : trimmed.slice(eq + 1).trim();
+    if (key === 'domain' || (plainHttp && key === 'secure')) continue;
+    if (plainHttp && key === 'samesite') {
+      const normalized = value.replace(/^"|"$/g, '');
+      // SameSite=None is ignored by browsers unless Secure is set, and Secure
+      // cookies are not stored on http://localhost.
+      kept.push(normalized.toLowerCase() === 'none' ? 'SameSite=Lax' : trimmed);
+      continue;
+    }
+    kept.push(trimmed);
+  }
+  return kept.join('; ');
+}

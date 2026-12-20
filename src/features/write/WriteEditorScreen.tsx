@@ -9,7 +9,7 @@ import { PublishModal } from './PublishModal';
 import { TagInput } from './TagInput';
 import { TitleTextarea } from './TitleTextarea';
 import { Toolbar } from './Toolbar';
-import { uploadImageIfConfigured } from './imageUpload';
+import { IMAGE_UPLOAD_AUTH_MESSAGE, imagesUnresolved, uploadPostImage } from './imageUpload';
 import { createWriteSeries, savePost, type WriteLoaderData, type WriteSeries } from './writeApi';
 import { WriteFooter } from './WriteFooter';
 import styles from './WriteEditorScreen.module.css';
@@ -24,6 +24,14 @@ type SeriesSelection = {
 };
 
 export function WriteEditorScreen({ initial }: WriteEditorScreenProps) {
+  const owner = initial.user?.id ?? null;
+  return <EditorSession key={JSON.stringify([owner, initial.postId])} initial={initial} owner={owner} />;
+}
+
+const uploadNotice = '이미지 업로드가 끝난 후 다시 시도해주세요.';
+
+function EditorSession({ initial, owner }: WriteEditorScreenProps & { owner: string | null }) {
+  const [uploads, setUploads] = useState(0);
   const navigate = useNavigate();
   const router = useRouter();
   const editorRef = useRef<CodeMirrorEditorHandle>(null);
@@ -37,6 +45,8 @@ export function WriteEditorScreen({ initial }: WriteEditorScreenProps) {
   const [body, setBody] = useState(initial.post?.body ?? '');
   const [tags, setTags] = useState<string[]>(initial.post?.tags ?? []);
   const [thumbnail, setThumbnail] = useState<string | null>(initial.post?.thumbnail ?? null);
+  const [thumbnailPreview, setThumbnailPreview] = useState<string | null>(null);
+  const activePreview = useRef<string | null>(null);
   const [description, setDescription] = useState(initial.post?.short_description ?? '');
   const [isPrivate, setIsPrivate] = useState(initial.post?.is_private ?? false);
   const [urlSlug, setUrlSlug] = useState(initial.post?.url_slug ?? slugify(initial.post?.title ?? ''));
@@ -46,6 +56,7 @@ export function WriteEditorScreen({ initial }: WriteEditorScreenProps) {
   );
   const [hydrated, setHydrated] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [noticeError, setNoticeError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -53,7 +64,7 @@ export function WriteEditorScreen({ initial }: WriteEditorScreenProps) {
 
   useEffect(() => {
     if (!initial.post) {
-      const draft = loadDraft(initial.postId);
+      const draft = loadDraft(owner, initial.postId);
       if (draft) applyDraft(draft);
     }
     setHydrated(true);
@@ -83,25 +94,31 @@ export function WriteEditorScreen({ initial }: WriteEditorScreenProps) {
     };
   }, [body, description, isPrivate, postId, selectedSeries, tags, thumbnail, title, urlSlug]);
 
+  const blocked = imagesUnresolved(uploads, body, thumbnail);
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || blocked) return;
     if (!title && !body && tags.length === 0 && !thumbnail && !description) return;
-    const timer = window.setTimeout(() => saveDraft(snapshot()), 800);
+    const timer = window.setTimeout(() => saveDraft(owner, snapshot()), 800);
     return () => window.clearTimeout(timer);
-  }, [body, description, hydrated, snapshot, tags.length, thumbnail, title]);
+  }, [blocked, owner, body, description, hydrated, snapshot, tags.length, thumbnail, title]);
 
-  const showNotice = useCallback((message: string) => {
+  const showNotice = useCallback((message: string, options?: { duration?: number; error?: boolean }) => {
     setNotice(message);
+    setNoticeError(Boolean(options?.error));
     if (noticeTimer.current) window.clearTimeout(noticeTimer.current);
-    noticeTimer.current = window.setTimeout(() => setNotice(null), 1600);
+    noticeTimer.current = window.setTimeout(() => {
+      setNotice(null);
+      setNoticeError(false);
+    }, options?.duration ?? 1600);
   }, []);
 
   const tempSave = useCallback(async () => {
+    if (blocked) return showNotice(uploadNotice, { error: true });
     if (savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
     const draft = snapshot();
-    saveDraft(draft);
+    saveDraft(owner, draft);
     try {
       if (initial.user) {
         const saved = await savePost({
@@ -109,6 +126,7 @@ export function WriteEditorScreen({ initial }: WriteEditorScreenProps) {
           title,
           body,
           tags,
+          description,
           isTemp: true,
           isPrivate,
           urlSlug: slugify(urlSlug) || slugify(title) || 'untitled',
@@ -116,7 +134,8 @@ export function WriteEditorScreen({ initial }: WriteEditorScreenProps) {
           seriesId: selectedSeries?.id ?? null,
         });
         setPostId(saved.id);
-        saveDraft({ ...draft, id: saved.id, urlSlug: saved.url_slug || draft.urlSlug });
+        if (!postId) clearDraft(owner, null);
+        saveDraft(owner, { ...draft, id: saved.id, urlSlug: saved.url_slug || draft.urlSlug });
         if (saved.id && saved.id !== postId) {
           void navigate({ to: "/write", search: { id: saved.id }, replace: true });
         }
@@ -129,6 +148,9 @@ export function WriteEditorScreen({ initial }: WriteEditorScreenProps) {
       setSaving(false);
     }
   }, [
+    blocked,
+    owner,
+    description,
     body,
     initial.user,
     isPrivate,
@@ -165,6 +187,7 @@ export function WriteEditorScreen({ initial }: WriteEditorScreenProps) {
   };
 
   const publish = async () => {
+    if (blocked) return setPublishError(uploadNotice);
     if (publishing) return;
     setPublishing(true);
     setPublishError(null);
@@ -175,13 +198,14 @@ export function WriteEditorScreen({ initial }: WriteEditorScreenProps) {
         title,
         body,
         tags,
+        description,
         isTemp: false,
         isPrivate,
         urlSlug: nextSlug,
         thumbnail,
         seriesId: selectedSeries?.id ?? null,
       });
-      clearDraft(saved.id || postId);
+      clearDraft(owner, postId);
       const username = saved.user?.username || initial.user?.username;
       if (username && saved.url_slug) {
         void navigate({ to: "/$username/$urlSlug", params: { username: `@${username}`, urlSlug: saved.url_slug } });
@@ -197,10 +221,22 @@ export function WriteEditorScreen({ initial }: WriteEditorScreenProps) {
 
   const uploadThumbnail = async (file: File) => {
     const preview = URL.createObjectURL(file);
-    setThumbnail(preview);
-    const uploaded = await uploadImageIfConfigured(file, postId);
-    if (uploaded) {
-      setThumbnail(uploaded);
+    setUploads(count => count + 1);
+    activePreview.current = preview;
+    setThumbnailPreview(preview);
+    try {
+      const uploaded = await uploadPostImage(file, postId);
+      if (activePreview.current === preview) setThumbnail(uploaded);
+    } catch (cause) {
+      if (activePreview.current !== preview) return;
+      const message = cause instanceof Error && cause.message ? cause.message : IMAGE_UPLOAD_AUTH_MESSAGE;
+      showNotice(message, { error: true, duration: 6000 });
+    } finally {
+      if (activePreview.current === preview) {
+        activePreview.current = null;
+        setThumbnailPreview(null);
+      }
+      setUploads(count => count - 1);
       URL.revokeObjectURL(preview);
     }
   };
@@ -225,7 +261,7 @@ export function WriteEditorScreen({ initial }: WriteEditorScreenProps) {
   };
 
   function applyDraft(draft: WriteDraft) {
-    setPostId(draft.id);
+    setPostId(initial.postId);
     setTitle(draft.title);
     setBody(draft.body);
     setTags(draft.tags);
@@ -264,10 +300,15 @@ export function WriteEditorScreen({ initial }: WriteEditorScreenProps) {
                 onTempSave={() => {
                   void tempSave();
                 }}
+                onUploadChange={(delta) => setUploads(count => count + delta)}
+                onUploadError={(message) => {
+                  showNotice(message, { error: true, duration: 6000 });
+                }}
               />
             </div>
             <WriteFooter
               notice={notice}
+              noticeError={noticeError}
               saving={saving}
               onGoBack={() => {
                 if (window.history.length > 1) router.history.back();
@@ -286,7 +327,7 @@ export function WriteEditorScreen({ initial }: WriteEditorScreenProps) {
         open={publishOpen}
         username={username}
         title={title}
-        thumbnail={thumbnail}
+        thumbnail={thumbnailPreview ?? thumbnail}
         description={description}
         isPrivate={isPrivate}
         urlSlug={urlSlug}
@@ -294,7 +335,11 @@ export function WriteEditorScreen({ initial }: WriteEditorScreenProps) {
         selectedSeries={selectedSeries}
         publishing={publishing}
         error={publishError}
-        onChangeThumbnail={setThumbnail}
+        onChangeThumbnail={(value) => {
+          activePreview.current = null;
+          setThumbnailPreview(null);
+          setThumbnail(value);
+        }}
         onUploadThumbnail={(file) => {
           void uploadThumbnail(file);
         }}

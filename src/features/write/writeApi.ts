@@ -38,6 +38,7 @@ export type SavePostInput = {
   title: string;
   body: string;
   tags: string[];
+  description: string;
   isTemp: boolean;
   isPrivate: boolean;
   urlSlug: string;
@@ -94,7 +95,7 @@ export async function loadWritePage(request: Request): Promise<WriteLoaderData> 
     postId && user ? fetchPostForEdit(postId, cookieHeader) : Promise.resolve(null),
     user ? fetchSeriesList(user.username, cookieHeader) : Promise.resolve([]),
   ]);
-  const safePost = post && (!post.user?.id || post.user.id === user?.id) ? post : null;
+  const safePost = post && post.id === postId && post.user?.id === user?.id ? post : null;
 
   return {
     postId,
@@ -115,7 +116,7 @@ export async function savePost(input: SavePostInput): Promise<SavedPost> {
     is_private: input.isPrivate,
     url_slug: input.urlSlug,
     thumbnail: input.thumbnail,
-    meta: {},
+    meta: { short_description: input.description },
     series_id: seriesId,
     token: null,
   };

@@ -2,7 +2,7 @@ import { createFileRoute, notFound } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { Header } from '@/components/common/Header';
 import { HomeFeedView } from '@/features/home/HomeFeedView';
-import { getTrendingPostsWithCache } from '@/lib/api/cachedApi';
+import { getTrendingPage } from '@/lib/api/cachedApi';
 import { type TrendingTimeframe } from '@/lib/graphql/v3';
 
 const VALID_TIMEFRAMES = new Set<TrendingTimeframe>(['day', 'week', 'month', 'year']);
@@ -14,12 +14,8 @@ const fetchTrendingByTimeframeSSR = createServerFn({ method: 'GET' })
       return null;
     }
     const timeframe = data.timeframe as TrendingTimeframe;
-    try {
-      const posts = await getTrendingPostsWithCache({ timeframe, limit: 20, offset: 0 });
-      return { timeframe, posts };
-    } catch {
-      return { timeframe, posts: [] };
-    }
+    const page = await getTrendingPage({ timeframe, limit: 20, offset: 0 });
+    return { timeframe, ...page };
   });
 
 export const Route = createFileRoute('/trending/$timeframe')({
@@ -35,11 +31,11 @@ export const Route = createFileRoute('/trending/$timeframe')({
 });
 
 function TrendingTimeframeRoute() {
-  const { timeframe, posts } = Route.useLoaderData();
+  const { timeframe, posts, source, count } = Route.useLoaderData();
   return (
     <div>
       <Header />
-      <HomeFeedView mode="trending" timeframe={timeframe} initialPosts={posts} />
+      <HomeFeedView key={timeframe} mode="trending" timeframe={timeframe} initialPosts={posts} source={source} count={count} />
     </div>
   );
 }

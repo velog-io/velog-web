@@ -1,5 +1,16 @@
+import { insertImage } from './editorCommands';
 import { describe, expect, test } from 'bun:test';
-import { getConfiguredUploadUrl, selectUploadHost } from './imageUpload';
+import {
+  IMAGE_UPLOAD_AUTH_MESSAGE,
+  IMAGE_UPLOAD_RETRY_MESSAGE,
+  getConfiguredUploadUrl,
+  imageUploadFailureMessage,
+  imagesUnresolved,
+  pastedImageEdit,
+  selectUploadHost,
+  uploadFilename,
+  uploadPostImage,
+} from './imageUpload';
 
 describe('selectUploadHost', () => {
   test('prefers explicit hosts and otherwise uses the proxy host', () => {
@@ -21,4 +32,128 @@ describe('selectUploadHost', () => {
   test('stays unset when proxy mode is off and no host is configured', () => {
     expect(getConfiguredUploadUrl()).toBeNull();
   });
+
+  test('points create-url at the local proxy when proxy mode is on', () => {
+    const previousProxy = process.env.VELOG_LOCAL_PROXY;
+    const previousPort = process.env.PORT;
+    const previousHost = process.env.API_V2_HOST;
+    process.env.VELOG_LOCAL_PROXY = '1';
+    process.env.PORT = '3100';
+    delete process.env.API_V2_HOST;
+    try {
+      expect(getConfiguredUploadUrl()).toBe('http://127.0.0.1:3100/proxy/v2/api/v2/files/create-url');
+    } finally {
+      restoreEnv('VELOG_LOCAL_PROXY', previousProxy);
+      restoreEnv('PORT', previousPort);
+      restoreEnv('API_V2_HOST', previousHost);
+    }
+  });
+});
+
+describe('image upload helpers', () => {
+  test('maps auth, network, and other failures to Korean messages', () => {
+    expect(imageUploadFailureMessage({ status: 401 })).toBe(IMAGE_UPLOAD_AUTH_MESSAGE);
+    expect(imageUploadFailureMessage({ status: 403 })).toBe(IMAGE_UPLOAD_AUTH_MESSAGE);
+    expect(imageUploadFailureMessage({ network: true })).toBe(IMAGE_UPLOAD_AUTH_MESSAGE);
+    expect(imageUploadFailureMessage()).toBe(IMAGE_UPLOAD_AUTH_MESSAGE);
+    expect(imageUploadFailureMessage({ status: 500 })).toBe(IMAGE_UPLOAD_RETRY_MESSAGE);
+  });
+
+  test('gives clipboard images a filename the upload API can type', () => {
+    expect(uploadFilename({ name: '', type: 'image/png' })).toBe('image.png');
+    expect(uploadFilename({ name: 'shot.JPEG', type: 'image/jpeg' })).toBe('shot.JPEG');
+    expect(uploadFilename({ name: 'blob', type: 'image/webp' })).toBe('image.webp');
+  });
+
+  test('replaces a pasted placeholder and removes it when upload fails', () => {
+    const markdown = '앞\n![image](blob:preview)\n뒤';
+    expect(pastedImageEdit(markdown, 'blob:preview', 'https://cdn.example/a.png')).toEqual({
+      from: markdown.indexOf('blob:preview'),
+      to: markdown.indexOf('blob:preview') + 'blob:preview'.length,
+      insert: 'https://cdn.example/a.png',
+    });
+    expect(pastedImageEdit(markdown, 'blob:preview', null)?.insert).toBe('');
+    expect(pastedImageEdit(markdown, 'blob:missing', null)).toBeNull();
+  });
+});
+
+describe('uploadPostImage', () => {
+  test('posts to the proxy create-url and returns the image path', async () => {
+    const previousProxy = process.env.VELOG_LOCAL_PROXY;
+    const previousPort = process.env.PORT;
+    const previousHost = process.env.API_V2_HOST;
+    process.env.VELOG_LOCAL_PROXY = '1';
+    process.env.PORT = '3100';
+    delete process.env.API_V2_HOST;
+    const calls: Array<{ url: string; method: string; body: string }> = [];
+    const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      calls.push({ url, method: init?.method ?? 'GET', body: typeof init?.body === 'string' ? init.body : '' });
+      if (url.endsWith('/api/v2/files/create-url')) {
+        return new Response(
+          JSON.stringify({
+            image_path: 'https://cdn.example/a.png',
+            signed_url: 'https://upload.example/put',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(null, { status: 200 });
+    };
+
+    try {
+      const file = new File([new Uint8Array([1, 2, 3])], 'paste.png', { type: 'image/png' });
+      await expect(uploadPostImage(file, 'post-1', fetchImpl)).resolves.toBe('https://cdn.example/a.png');
+      expect(calls[0]?.url).toBe('http://127.0.0.1:3100/proxy/v2/api/v2/files/create-url');
+      expect(calls[0]?.method).toBe('POST');
+      expect(calls[0]?.body).toContain('"filename":"paste.png"');
+      expect(calls[1]?.url).toBe('https://upload.example/put');
+      expect(calls[1]?.method).toBe('PUT');
+    } finally {
+      restoreEnv('VELOG_LOCAL_PROXY', previousProxy);
+      restoreEnv('PORT', previousPort);
+      restoreEnv('API_V2_HOST', previousHost);
+    }
+  });
+
+  test('rejects 401, 403, and network errors with the login message', async () => {
+    const previousProxy = process.env.VELOG_LOCAL_PROXY;
+    const previousPort = process.env.PORT;
+    process.env.VELOG_LOCAL_PROXY = '1';
+    process.env.PORT = '3100';
+    const file = new File([new Uint8Array([1])], 'paste.png', { type: 'image/png' });
+    try {
+      const unauthorized = async () => new Response('nope', { status: 401 });
+      const forbidden = async () => new Response('nope', { status: 403 });
+      const offline = async () => {
+        throw new TypeError('Failed to fetch');
+      };
+      await expect(uploadPostImage(file, null, unauthorized)).rejects.toThrow(IMAGE_UPLOAD_AUTH_MESSAGE);
+      await expect(uploadPostImage(file, null, forbidden)).rejects.toThrow(IMAGE_UPLOAD_AUTH_MESSAGE);
+      await expect(uploadPostImage(file, null, offline)).rejects.toThrow(IMAGE_UPLOAD_AUTH_MESSAGE);
+    } finally {
+      restoreEnv('VELOG_LOCAL_PROXY', previousProxy);
+      restoreEnv('PORT', previousPort);
+    }
+  });
+});
+
+function restoreEnv(name: 'VELOG_LOCAL_PROXY' | 'PORT' | 'API_V2_HOST', value: string | undefined) {
+  if (value == null) delete process.env[name];
+  else process.env[name] = value;
+}
+
+test('replaces only the selected image URL and preserves its current alt text', () => {
+  const { text } = insertImage('my alt', { from: 0, to: 6 }, 'blob:one');
+  const markdown = '![other](blob:one-more)' + text;
+  const edit = pastedImageEdit(markdown, 'blob:one', 'https://cdn/photo.png')!;
+  expect(markdown.slice(0, edit.from) + edit.insert + markdown.slice(edit.to))
+    .toBe('![other](blob:one-more)![my alt](https://cdn/photo.png)');
+});
+
+test('prevents persistence during upload or while a blob URL remains', () => {
+  expect(imagesUnresolved(1, '', null)).toBe(true);
+  expect(imagesUnresolved(0, '![alt](blob:test)', null)).toBe(true);
+  expect(imagesUnresolved(0, '', 'blob:preview')).toBe(true);
+  expect(imagesUnresolved(0, '![alt](https://cdn/photo.png)', null)).toBe(false);
 });

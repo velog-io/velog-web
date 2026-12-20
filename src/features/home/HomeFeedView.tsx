@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { ChevronDown, Clock, MoreVertical, Rss, TrendingUp } from 'lucide-react';
 import { PostCardGrid } from '@/components/common/PostCardGrid';
-import { getTrendingPostsWithCache } from '@/lib/api/cachedApi';
+import { getTrendingPage, uniquePosts, type TrendingSource } from '@/lib/api/cachedApi';
 import type { PartialPost } from '@/lib/graphql/types';
 import { getFeedPosts, getRecentPosts, type TrendingTimeframe } from '@/lib/graphql/v3';
 import styles from './HomeFeedView.module.css';
@@ -13,6 +13,8 @@ export type HomeFeedViewProps = {
   mode: HomeTabMode;
   timeframe?: TrendingTimeframe;
   initialPosts: PartialPost[];
+  source?: TrendingSource;
+  count?: number;
 };
 
 const TIMEFRAMES: Array<{ key: TrendingTimeframe; label: string }> = [
@@ -28,38 +30,49 @@ export function HomeFeedView({
   mode,
   timeframe = 'week',
   initialPosts,
+  source,
+  count = initialPosts.length,
 }: HomeFeedViewProps) {
-  const [posts, setPosts] = useState<PartialPost[]>(initialPosts);
+  const [posts, setPosts] = useState(() => uniquePosts(initialPosts));
+  const [offset, setOffset] = useState(count);
+  const [failed, setFailed] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(initialPosts.length >= PAGE_LIMIT);
+  const [hasMore, setHasMore] = useState(count >= PAGE_LIMIT);
   const [tfOpen, setTfOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
-    setPosts(initialPosts);
-    setHasMore(initialPosts.length >= PAGE_LIMIT);
-  }, [initialPosts, mode, timeframe]);
+    setPosts(uniquePosts(initialPosts));
+    setFailed(false);
+    setOffset(count);
+    setHasMore(count >= PAGE_LIMIT);
+  }, [initialPosts, mode, timeframe, count, source]);
 
   const currentTfLabel =
     TIMEFRAMES.find((item) => item.key === timeframe)?.label ?? '이번 주';
 
   const handleLoadMore = async () => {
     if (loadingMore || !hasMore) return;
+    setFailed(false);
     setLoadingMore(true);
     try {
+      let received: number | undefined;
       let next: PartialPost[] = [];
       if (mode === 'trending') {
-        next = await getTrendingPostsWithCache({ timeframe, offset: posts.length, limit: PAGE_LIMIT });
+        const page = await getTrendingPage({ timeframe, offset, limit: PAGE_LIMIT }, undefined, source);
+        next = page.posts;
+        received = page.count;
       } else if (mode === 'recent') {
         const cursor = posts[posts.length - 1]?.id;
         next = await getRecentPosts({ cursor, limit: PAGE_LIMIT });
       } else {
-        next = await getFeedPosts({ offset: posts.length, limit: PAGE_LIMIT });
+        next = await getFeedPosts({ offset, limit: PAGE_LIMIT });
       }
-      setPosts((prev) => [...prev, ...next]);
-      setHasMore(next.length >= PAGE_LIMIT);
+      setPosts((prev) => uniquePosts([...prev, ...next]));
+      setOffset(offset + (received ?? next.length));
+      setHasMore((received ?? next.length) >= PAGE_LIMIT);
     } catch {
-      setHasMore(false);
+      setFailed(true);
     } finally {
       setLoadingMore(false);
     }
@@ -183,7 +196,7 @@ export function HomeFeedView({
                 disabled={loadingMore}
                 onClick={() => void handleLoadMore()}
               >
-                {loadingMore ? '불러오는 중...' : '더 보기'}
+                {loadingMore ? '불러오는 중...' : failed ? '불러오기 실패 · 다시 시도' : '더 보기'}
               </button>
             </div>
           )}

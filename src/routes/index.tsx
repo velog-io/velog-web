@@ -2,15 +2,10 @@ import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { Header } from '@/components/common/Header';
 import { HomeFeedView } from '@/features/home/HomeFeedView';
-import { getTrendingPostsWithCache } from '@/lib/api/cachedApi';
+import { getTrendingPage } from '@/lib/api/cachedApi';
 
 const fetchHomeTrendingSSR = createServerFn({ method: 'GET' }).handler(async () => {
-  try {
-    const posts = await getTrendingPostsWithCache({ timeframe: 'week', limit: 20, offset: 0 });
-    return { posts };
-  } catch {
-    return { posts: [] };
-  }
+  return getTrendingPage({ timeframe: 'week', limit: 20, offset: 0 });
 });
 
 export const Route = createFileRoute('/')({
@@ -30,11 +25,11 @@ export const Route = createFileRoute('/')({
 });
 
 function HomeRoute() {
-  const { posts } = Route.useLoaderData();
+  const { posts, source, count } = Route.useLoaderData();
   return (
     <div>
       <Header />
-      <HomeFeedView mode="trending" timeframe="week" initialPosts={posts} />
+      <HomeFeedView mode="trending" timeframe="week" initialPosts={posts} source={source} count={count} />
     </div>
   );
 }

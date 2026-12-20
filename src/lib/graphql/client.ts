@@ -1,3 +1,15 @@
+import { createServerOnlyFn } from '@tanstack/react-start';
+import { appendSessionCookies } from '../api/sessionCookies';
+
+// TanStack Start merges Set-Cookie per request, including expiration updates.
+export const forwardSessionCookies = createServerOnlyFn(async (headers: Headers) => {
+  const cookies = new Headers();
+  appendSessionCookies(headers, cookies);
+  if (!cookies.has('set-cookie')) return;
+  const { appendResponseHeader } = await import('@tanstack/react-start/server');
+  appendResponseHeader('Set-Cookie', cookies.getSetCookie());
+});
+
 export type GraphqlEndpoint = 'v2' | 'v3';
 export type ApiEndpoint = GraphqlEndpoint | 'cache';
 
@@ -62,7 +74,7 @@ function proxyModeEnabled(ctx: ApiHostContext): boolean {
     if (!isLocalHostname(ctx.browser.hostname)) return false;
     return isProxyFlag(ctx.browser.proxyFlag) || isProxyFlag(ctx.viteEnv?.VITE_VELOG_LOCAL_PROXY);
   }
-  return isProxyFlag(ctx.env?.VELOG_LOCAL_PROXY) || isProxyFlag(ctx.env?.VITE_VELOG_LOCAL_PROXY);
+  return ctx.env?.VELOG_LOCAL_PROXY === '1';
 }
 
 function explicitApiHost(ctx: ApiHostContext): string | undefined {
@@ -129,7 +141,7 @@ export function proxyBootstrapValue(): 0 | 1 {
     return window.__VELOG_LOCAL_PROXY__ === 1 ? 1 : 0;
   }
   const env = readRuntimeEnv();
-  return isProxyFlag(env.VELOG_LOCAL_PROXY) || isProxyFlag(env.VITE_VELOG_LOCAL_PROXY) ? 1 : 0;
+  return env.VELOG_LOCAL_PROXY === '1' ? 1 : 0;
 }
 
 function getHost(endpoint: GraphqlEndpoint): string {
@@ -177,6 +189,8 @@ export async function graphqlFetch<T>({
     credentials: isClient ? 'include' : 'omit',
     cache: 'no-store',
   });
+
+  if (!isClient && cookieHeader) await forwardSessionCookies(response.headers);
 
   const json = (await response.json().catch(() => null)) as {
     data?: T;

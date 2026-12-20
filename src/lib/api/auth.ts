@@ -1,4 +1,4 @@
-import { getApiV2Host } from '@/lib/graphql/client';
+import { forwardSessionCookies, getApiV2Host } from '@/lib/graphql/client';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -99,6 +99,8 @@ async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<
     credentials: isClient ? 'include' : 'omit',
     cache: 'no-store',
   });
+
+  if (!isClient && options.cookieHeader) await forwardSessionCookies(response.headers);
 
   const text = await response.text();
   let parsed: unknown = null;

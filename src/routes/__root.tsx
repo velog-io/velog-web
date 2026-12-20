@@ -1,3 +1,4 @@
+import { RenderTime } from '@/components/common/DisplayDate';
 import {
   createRootRoute,
   HeadContent,
@@ -49,6 +50,7 @@ function ErrorView() {
 }
 
 export const Route = createRootRoute({
+  loader: () => ({ renderedAt: Date.now() }),
   head: () => ({
     meta: [
       { charSet: 'utf-8' },
@@ -60,6 +62,12 @@ export const Route = createRootRoute({
       },
     ],
     links: [
+      { rel: 'shortcut icon', href: '/favicon.ico' },
+      { rel: 'icon', href: '/favicon.ico' },
+      { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicons/favicon-32x32.png' },
+      { rel: 'icon', type: 'image/png', sizes: '96x96', href: '/favicons/favicon-96x96.png' },
+      { rel: 'icon', type: 'image/png', sizes: '16x16', href: '/favicons/favicon-16x16.png' },
+      { rel: 'apple-touch-icon', sizes: '152x152', href: '/favicons/apple-icon-152x152.png' },
       { rel: 'stylesheet', href: tokensCss },
       { rel: 'stylesheet', href: globalCss },
       { rel: 'stylesheet', href: typographyCss },
@@ -72,6 +80,7 @@ export const Route = createRootRoute({
 });
 
 function RootComponent() {
+  const { renderedAt } = Route.useLoaderData();
   return (
     <html lang="ko" suppressHydrationWarning>
       <head>
@@ -81,7 +90,9 @@ function RootComponent() {
       </head>
       <body>
         <AppProviders>
-          <Outlet />
+          <RenderTime value={renderedAt}>
+            <Outlet />
+          </RenderTime>
         </AppProviders>
         <Scripts />
       </body>

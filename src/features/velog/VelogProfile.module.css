@@ -1,5 +1,6 @@
 .container {
   width: 768px;
+  max-width: 100%;
   margin: 0 auto;
   padding: 5.5rem 0 6rem;
 }
@@ -382,6 +383,21 @@
   .container {
     width: 100%;
     padding: 2rem 1rem 4rem;
+  }
+
+  .tabs {
+    margin: 2rem 0 2rem;
+  }
+
+  .tab {
+    width: auto;
+    flex: 1;
+    min-width: 0;
+    font-size: 1rem;
+  }
+
+  .searchInputWrap {
+    width: min(16rem, 100%);
   }
 
   .profileHead {

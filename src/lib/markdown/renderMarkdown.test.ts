@@ -50,6 +50,15 @@ describe('renderMarkdown', () => {
     expect(html).toContain('작성자');
   });
 
+  test('highlights a ts fence alias with Prism token classes', async () => {
+    const markdown = '```ts\nconst greeting: string = "hello velog";\n```\n';
+    const { html } = await renderMarkdown(markdown);
+
+    expect(html).toContain('language-typescript');
+    expect(html).toContain('class="token keyword"');
+    expect(html).toContain('const');
+  });
+
   test('highlights fenced TypeScript code with Prism', async () => {
     const markdown = `\`\`\`typescript
 const greeting: string = "hello velog";
@@ -133,4 +142,19 @@ $$
 
     expect(html).toContain('blob:http://localhost/8c1c1b3e-1c3a-4c2a-9c2a-1');
   });
+});
+
+test('author styles and active foreign attributes cannot masquerade as generated math', async () => {
+  const { html } = await renderMarkdown(`
+<span class="katex" style="position:fixed;top:-2em;width:100vw;background-color:url(bad)">A</span>
+<span style="position:absolute">B</span><span style="position:sticky">C</span>
+<svg onload=bad><path onclick=bad d="bad"></path></svg>
+<math href="bad"><mi onmouseover=bad>x</mi></math>
+
+$\\sqrt{x}$
+`);
+  expect(html).not.toMatch(/position:|100vw|bad|onload|onclick|onmouseover/);
+  expect(html).toContain('<math');
+  expect(html).toContain('<svg');
+  expect(html).toContain('<path d=');
 });

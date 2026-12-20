@@ -1,4 +1,4 @@
-import { createFileRoute, notFound } from '@tanstack/react-router';
+import { createFileRoute, notFound, redirect } from '@tanstack/react-router';
 
 export const Route = createFileRoute('/$username/')({
   server: {
@@ -17,7 +17,10 @@ export const Route = createFileRoute('/$username/')({
       },
     },
   },
-  loader: () => {
+  beforeLoad: ({ params }) => {
+    if (params.username.startsWith('@') && params.username.length > 1) {
+      throw redirect({ to: '/$username/posts', params: { username: params.username } });
+    }
     throw notFound();
   },
   component: () => null,
