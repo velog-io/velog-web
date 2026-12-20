@@ -1,44 +1,45 @@
 import { useEffect, useState } from 'react';
-import { FlatPostCard } from '@/components/common/FlatPostCard';
-import { getPostList } from '@/lib/graphql/post';
+import { PostCardGrid } from '@/components/common/PostCardGrid';
+import { getCachedTagPosts, uniquePosts } from '@/lib/api/cachedApi';
 import type { PartialPost, Tag } from '@/lib/graphql/types';
 import styles from './TagsView.module.css';
 
 export type TagDetailViewProps = {
   tagName: string;
   tagInfo: Tag | null;
+  count: number;
+  nextCursor: string | null;
   initialPosts: PartialPost[];
 };
 
 const PAGE_LIMIT = 20;
 
-export function TagDetailView({ tagName, tagInfo, initialPosts }: TagDetailViewProps) {
+export function TagDetailView({ tagName, tagInfo, count, nextCursor, initialPosts }: TagDetailViewProps) {
   const [posts, setPosts] = useState<PartialPost[]>(initialPosts);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(initialPosts.length >= PAGE_LIMIT);
+  const [cursor, setCursor] = useState(nextCursor);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     setPosts(initialPosts);
-    setHasMore(initialPosts.length >= PAGE_LIMIT);
-  }, [initialPosts, tagName]);
+    setCursor(nextCursor);
+    setFailed(false);
+  }, [initialPosts, nextCursor]);
 
   const handleLoadMore = async () => {
-    if (loadingMore || !hasMore) return;
-    const cursor = posts[posts.length - 1]?.id;
-    if (!cursor) return;
+    if (loadingMore || !cursor) return;
     setLoadingMore(true);
+    setFailed(false);
     try {
-      const next = await getPostList({ tag: tagName, cursor, limit: PAGE_LIMIT });
-      setPosts((prev) => [...prev, ...next]);
-      setHasMore(next.length >= PAGE_LIMIT);
+      const page = await getCachedTagPosts({ tag: tagName, cursor, limit: PAGE_LIMIT });
+      setPosts(prev => uniquePosts([...prev, ...page.posts]));
+      setCursor(page.nextCursor);
     } catch {
-      setHasMore(false);
+      setFailed(true);
     } finally {
       setLoadingMore(false);
     }
   };
-
-  const count = tagInfo?.posts_count ?? posts.length;
 
   return (
     <main className={styles.detailMain}>
@@ -48,19 +49,15 @@ export function TagDetailView({ tagName, tagInfo, initialPosts }: TagDetailViewP
         )}
         <h1 className={styles.detailTitle}># {tagInfo?.name || tagName}</h1>
         {tagInfo?.description && <p className={styles.detailDesc}>{tagInfo.description}</p>}
-        <div className={styles.detailCount}>총 {count.toLocaleString()}개의 포스트</div>
+        <div className={styles.detailCount}>총 {count.toLocaleString('ko-KR')}개의 포스트</div>
       </header>
 
       {posts.length === 0 ? (
         <div className={styles.empty}>이 태그로 작성된 포스트가 없습니다.</div>
       ) : (
         <>
-          <div>
-            {posts.map((post, index) => (
-              <FlatPostCard key={post.id} post={post} index={index} />
-            ))}
-          </div>
-          {hasMore && (
+          <PostCardGrid posts={posts} forHome />
+          {cursor && (
             <div className={styles.moreWrap}>
               <button
                 type="button"
@@ -68,7 +65,7 @@ export function TagDetailView({ tagName, tagInfo, initialPosts }: TagDetailViewP
                 disabled={loadingMore}
                 onClick={handleLoadMore}
               >
-                {loadingMore ? '불러오는 중...' : '더 보기'}
+                {loadingMore ? '불러오는 중...' : failed ? '불러오기 실패 · 다시 시도' : '더 보기'}
               </button>
             </div>
           )}
