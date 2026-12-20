@@ -46,3 +46,19 @@ output "execution_role_arn" {
   value = aws_iam_role.execution.arn
 }
 
+
+output "redis_mode" {
+  value = var.redis_mode
+}
+
+output "redis_endpoint" {
+  value = local.redis_endpoint
+}
+
+output "redis_port" {
+  value = var.redis_mode == "none" ? null : local.redis_port
+}
+
+output "redis_url" {
+  value = local.redis_url
+}

@@ -29,9 +29,11 @@ resource "aws_ecs_task_definition" "app" {
     essential    = true
     stopTimeout  = 30
     portMappings = [{ containerPort = 3000, protocol = "tcp" }]
-    environment = [for name, value in merge(var.environment, {
-      NODE_ENV = "production", PORT = "3000", HOST = "0.0.0.0"
-    }) : { name = name, value = value }]
+    environment = [for name, value in merge(
+      var.redis_mode != "none" && !contains(keys(var.secrets), "REDIS_URL") ? { REDIS_URL = local.redis_url } : {},
+      var.environment,
+      { NODE_ENV = "production", PORT = "3000", HOST = "0.0.0.0" }
+    ) : { name = name, value = value }]
     secrets = [for name, arn in var.secrets : { name = name, valueFrom = arn }]
     logConfiguration = {
       logDriver = "awslogs"
