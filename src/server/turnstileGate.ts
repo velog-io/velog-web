@@ -279,6 +279,7 @@ export function renderChallengePage(input: {
   returnTo: string;
   error?: string;
   reason?: Exclude<GateReason, "blocked">;
+  observation?: string;
   country?: string | null;
 }): string {
   const reason = input.reason ?? "country";
@@ -318,7 +319,7 @@ export function renderChallengePage(input: {
     [role="alert"] { color: #ff8787; }
   }
 </style>
-${gateAnalytics(reason, input.country)}
+${gateAnalytics(reason, input.country, input.observation)}
 </head>
 <body>
 <main>
@@ -624,6 +625,8 @@ export async function handleTurnstileGate(
     const challenge = api ? graphqlChallenge() : challengeResponse(renderChallengePage({
       siteKey: config.siteKey, returnTo: sanitizeReturnTo(url.pathname + url.search),
       reason: overLimit ? "rate_limit" : "country", country,
+      observation: limit?.challenge?.startsWith("observe:")
+        ? createHash("sha256").update(limit.challenge).digest("hex").slice(0, 16) : undefined,
     }));
     const headers = new Headers(overLimit?.headers);
     challenge.headers.forEach((value, name) => headers.set(name, value));

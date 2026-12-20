@@ -28,7 +28,7 @@ test.skipIf(!executable)('disposable Redis counts rolling views and serializes c
       create: (url, options) => (connection = new RedisClient(url, options)),
     });
     const store = createRedisRateLimitStore({ REDIS_URL: url }, provider)!;
-    const budget = { ip: 'test', windowSeconds: 60, max: 120, inspect: false, enforce: true };
+    const budget = { ip: 'test', windowSeconds: 60, max: 120, inspect: false, enforce: true, foreign: true };
     const replies = await Promise.all(Array.from({ length: 16 }, () => store.check(budget, Date.now())));
     expect(replies.map(({ count }) => count).sort((a, b) => a - b)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
     expect(await admin.ttl('rl:{test}:views')).toBeGreaterThan(0);
@@ -54,6 +54,18 @@ test.skipIf(!executable)('disposable Redis counts rolling views and serializes c
       }
     }
     expect((await store.check({ ...budget, ip: 'burst', inspect: true }, Date.now())).blocked).toBe(true);
+    let exemptProof: string | undefined;
+    for (let i = 1; i <= 10; i++) {
+      const exempt = { ...budget, ip: 'exempt', foreign: false, max: 1, proof: exemptProof };
+      expect((await store.check(exempt, Date.now())).count).toBe(1);
+      const result = await store.check(exempt, Date.now());
+      expect(result.blocked).toBe(false);
+      expect(result.wouldBlock).toBe(i === 3);
+      expect((await store.check(exempt, Date.now())).wouldBlock).toBe(false);
+      exemptProof = result.challenge;
+    }
+    expect(await admin.ttl('rl:{exempt}:block')).toBe(-2);
+    expect(await admin.ttl('rl:{exempt}:observed')).toBeGreaterThan(1795);
     expect((await store.check({ ...budget, ip: 'other' }, Date.now())).count).toBe(1);
   } finally {
     connection?.close();

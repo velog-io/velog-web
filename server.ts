@@ -213,7 +213,7 @@ async function dispatch(
   const pageView = isPageView(request, url.pathname);
   const challenged = verify ? null : await handleTurnstileGate(request, gateOptions);
   // Check bans even on verification and country challenges, without spending another request.
-  const limit = await applyRateLimit(request, { ...options.rateLimit, env }, {
+  const limit = await applyRateLimit(request, { ...options.rateLimit, env, lookupCountry: gateOptions.lookupCountry }, {
     proof: rateProof(request, gateOptions),
     enforce: resolveGateConfig(env).mode === 'enforce',
     inspect: verify || !!challenged || !pageView,

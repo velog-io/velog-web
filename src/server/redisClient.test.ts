@@ -38,9 +38,9 @@ test('one EVAL per increment returns the counter and remaining window, including
     create: () => ({
       ...adapter(),
       async connect() { connections++; },
-      async send(command, [script, keys, key, , , , seconds]) {
+      async send(command, [script, keys, key, , , , , seconds]) {
         expect(command).toBe('EVAL');
-        expect([keys, key, seconds]).toEqual(['4', 'rl:{192.0.2.1}:views', '60000']);
+        expect([keys, key, seconds]).toEqual(['5', 'rl:{192.0.2.1}:views', '60000']);
         expect(script).toContain("redis.call('LPUSH', views, now)");
         expect(script).toContain("redis.call('PTTL', block)");
         expect(script).toContain("redis.call('PEXPIRE', views, duration)");
