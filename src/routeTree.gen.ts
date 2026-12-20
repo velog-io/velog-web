@@ -10,7 +10,6 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as AdsDottxtRouteImport } from './routes/ads[.]txt'
 import { Route as CuratedRouteImport } from './routes/curated'
 import { Route as EmailChangeRouteImport } from './routes/email-change'
 import { Route as EmailLoginRouteImport } from './routes/email-login'
@@ -50,11 +49,6 @@ import { Route as UsernameSeriesUrlSlugRouteImport } from './routes/$username/se
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AdsDottxtRoute = AdsDottxtRouteImport.update({
-  id: '/ads.txt',
-  path: '/ads.txt',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CuratedRoute = CuratedRouteImport.update({
@@ -235,7 +229,6 @@ const UsernameSeriesUrlSlugRoute = UsernameSeriesUrlSlugRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/ads.txt': typeof AdsDottxtRoute
   '/curated': typeof CuratedRoute
   '/email-change': typeof EmailChangeRoute
   '/email-login': typeof EmailLoginRoute
@@ -274,7 +267,6 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/ads.txt': typeof AdsDottxtRoute
   '/curated': typeof CuratedRoute
   '/email-change': typeof EmailChangeRoute
   '/email-login': typeof EmailLoginRoute
@@ -314,7 +306,6 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/ads.txt': typeof AdsDottxtRoute
   '/curated': typeof CuratedRoute
   '/email-change': typeof EmailChangeRoute
   '/email-login': typeof EmailLoginRoute
@@ -355,7 +346,6 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/ads.txt'
     | '/curated'
     | '/email-change'
     | '/email-login'
@@ -394,7 +384,6 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/ads.txt'
     | '/curated'
     | '/email-change'
     | '/email-login'
@@ -433,7 +422,6 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
-    | '/ads.txt'
     | '/curated'
     | '/email-change'
     | '/email-login'
@@ -473,7 +461,6 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AdsDottxtRoute: typeof AdsDottxtRoute
   CuratedRoute: typeof CuratedRoute
   EmailChangeRoute: typeof EmailChangeRoute
   EmailLoginRoute: typeof EmailLoginRoute
@@ -518,13 +505,6 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/ads.txt': {
-      id: '/ads.txt'
-      path: '/ads.txt'
-      fullPath: '/ads.txt'
-      preLoaderRoute: typeof AdsDottxtRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/curated': {
@@ -777,7 +757,6 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AdsDottxtRoute: AdsDottxtRoute,
   CuratedRoute: CuratedRoute,
   EmailChangeRoute: EmailChangeRoute,
   EmailLoginRoute: EmailLoginRoute,

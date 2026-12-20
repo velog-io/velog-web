@@ -107,9 +107,19 @@ describe('request pipeline order', () => {
       else expect(await health.json()).toEqual({ ok: true });
     }
 
-    const ads = await handleRequest(new Request('http://localhost/ads.txt'), false, ssr);
-    expect(ads.status).toBe(200);
-    expect(await ads.text()).toBe('Sample.com, pub-5574866530496701, DIRECT, f08c47fec0942fa0');
+    const adsFile = Bun.file(new URL('../../public/ads.txt', import.meta.url));
+    for (const method of ['GET', 'HEAD']) {
+      const ads = await handleRequest(direct('/ads.txt', {
+        method, headers: { 'Accept-Encoding': 'br' },
+      }), false, ssr);
+      expect(ads.status).toBe(200);
+      expect(ads.headers.get('Content-Type')).toBe('text/plain; charset=utf-8');
+      expect(ads.headers.get('Access-Control-Allow-Origin')).toBe('*');
+      expect(ads.headers.get('Content-Encoding')).toBeNull();
+      expect(ads.headers.get('Content-Length')).toBe(String(method === 'HEAD' ? 0 : adsFile.size));
+      if (method === 'HEAD') expect(ads.body).toBeNull();
+      else expect(await ads.bytes()).toEqual(await adsFile.bytes());
+    }
 
     const icon = await handleRequest(new Request('http://localhost/favicon.ico'), false, ssr);
     expect(icon.status).toBe(200);
