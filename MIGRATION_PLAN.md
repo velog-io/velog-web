@@ -51,10 +51,15 @@ Vercel에 종속되지 않고 자체 서버(Docker/EC2/K8s + Bun/Node)에서 풀
 ### 자체 호스팅 실행 & 미들웨어 결합 방식 (`server.ts`)
 - `bun run build`(`vite build`)가 `dist/client/`(정적 에셋)와 `dist/server/server.js`(표준 Web Fetch `{ fetch(request): Promise<Response> }` SSR 핸들러)를 생성.
 - `server.ts`(`bun run start`)가 `dist/client/` 정적 에셋(`/assets/*` immutable 캐싱)을 먼저 서빙하고, 나머지 모든 요청을 `ssrHandler.fetch(request)`로 전달.
-- **기존 `velog-client` 인프라 이식 지점**: `server.ts`의 `fetch(request)` 진입점에서 `ssrHandler.fetch(request)` 앞뒤에 다음 미들웨어를 그대로 감쌀 수 있음:
-  1. **Rate Limit & Turnstile 봇 게이트** (`vl_clear` 쿠키 검증, `POST /__challenge/verify`)
-  2. **Redis SSR HTML 캐시** (비로그인 요청에 대해 `ssr:${url}` 조회/저장, 캐시 히트 시 SSR 스킵)
-  3. **헬스체크/메트릭/프록시**
+- **기존 `velog-client` 인프라 이식 지점**: `server.ts`의 `handleRequest`가 다음 순서로 처리한다. Turnstile은 Redis SSR 캐시보다 앞에 두어 챌린지 HTML이 포스트 캐시로 저장되거나 재사용되지 않게 한다.
+  1. 잘못된 URL 디코드 (`400`)
+  2. `/healthz` (`200` `{ ok: true }`), `/ads.txt`
+  3. 정적 파일 (`dist/client`, `public`)
+  4. 로컬 API 프록시 (`/proxy/*`는 `VELOG_LOCAL_PROXY=1`일 때만, 아니면 `404`)
+  5. Turnstile 봇 게이트 (`vl_clear` 쿠키, `POST /__challenge/verify`)
+  6. Rate Limit (`429`, `X-RateLimit-*`)
+  7. Redis SSR HTML 캐시 (비로그인 `GET`/`HEAD` HTML, 키 `ssr:${pathname}${search}`, `X-Velog-Cache`)
+  8. TanStack Start SSR (`ssrHandler.fetch`)
 - 리소스/리다이렉트 라우트(`/ads.txt`, `/@:username` → 302 `/@:username/posts`)는 TanStack Start 파일 라우트의 `server.handlers.GET`으로 깔끔하게 처리.
 
 ### 로컬 프로덕션 API 프록시
@@ -102,5 +107,10 @@ Vercel에 종속되지 않고 자체 서버(Docker/EC2/K8s + Bun/Node)에서 풀
    - 인증(`/register`, `/email-login`, `/email-change`, 소셜 로그인 모달) & `/policy/$type`
 3. **Milestone 3 (완료 — `velog-io/velog` 기존 포팅 페이지 전체 통합, 단일 앱 완성)**:
    - `velog/apps/web`의 홈(`/trending`, `/recent`, `/feed`), `/search`, `/@:username/*`, `/notifications`, `/setting`, `/trending-writers` CSS Modules 컴포넌트 통합.
-4. **Milestone 4 (운영 전환 준비)**:
-   - `server.ts`에 Redis SSR HTML 캐시 + Rate Limit + Turnstile 봇 게이트 미들웨어 통합, 시각적 회귀 테스트, 카나리 트래픽 전환.
+4. **Milestone 4 (완료 — Redis SSR HTML 캐시, Rate Limit, Turnstile 봇 게이트)**:
+   - `src/server/redisClient.ts`: Bun `RedisClient`. `REDIS_URL` 또는 `REDIS_HOST`가 없으면 연결하지 않는다. 장애·타임아웃은 fail-open.
+   - `src/server/ssrCache.ts`: 비로그인 `GET`/`HEAD`의 `text/html` `200`만 `ssr:${pathname}${normalizedSearch}`로 캐시. `access_token`/`refresh_token`, 비공개 경로, `Set-Cookie`, `Cache-Control: no-store|private`는 캐시하지 않는다. `X-Velog-Cache: HIT|MISS|BYPASS`.
+   - `src/server/rateLimit.ts`: 기본 off. Redis `INCR`+`EXPIRE`, 미설정 시 상한이 있는 메모리 Map. `X-Forwarded-For`의 rightmost Nth IP. 초과 시 `429` + `Retry-After`.
+   - `src/server/turnstileGate.ts`: `vl_clear` HMAC 쿠키, 기본 모드 `off`, 대상 국가 기본 `SG,CN`, `POST /__challenge/verify`, 포스트 상세·`/graphql` 게이트. 캐시보다 먼저 실행.
+   - 단위/통합 테스트: `ssrCache.test.ts`, `rateLimit.test.ts`, `turnstileGate.test.ts`, `request.test.ts`.
+   - 시각적 회귀 테스트와 카나리 트래픽 전환은 운영 배포 단계에서 진행.

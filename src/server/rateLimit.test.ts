@@ -1,0 +1,118 @@
+import { describe, expect, test } from 'bun:test';
+import {
+  applyRateLimit,
+  createMemoryRateLimitStore,
+  createRedisRateLimitStore,
+  extractClientIp,
+  isRateLimitBypassPath,
+} from './rateLimit';
+
+const enabled = {
+  RATE_LIMIT_ENABLED: 'true',
+  RATE_LIMIT_WINDOW_SECONDS: '60',
+  RATE_LIMIT_MAX_REQUESTS: '2',
+  RATE_LIMIT_TRUSTED_HOPS: '1',
+};
+
+describe('client IP', () => {
+  test('uses the rightmost Nth X-Forwarded-For hop and normalizes IPv4-mapped IPv6', () => {
+    const header = ' 1.1.1.1, ::FFFF:8.8.8.8 , 9.9.9.9 ';
+    expect(extractClientIp(header, 1)).toBe('9.9.9.9');
+    expect(extractClientIp(header, 2)).toBe('8.8.8.8');
+    expect(extractClientIp(header, 3)).toBe('1.1.1.1');
+    expect(extractClientIp(header, 0)).toBe('9.9.9.9');
+    expect(extractClientIp(header, 99)).toBe('1.1.1.1');
+    expect(extractClientIp(null, 1)).toBe('unknown');
+    expect(extractClientIp(' , ', 1)).toBe('unknown');
+    const many = Array.from({ length: 12 }, (_, index) => `ip${index}`).join(', ');
+    expect(extractClientIp(many, 10)).toBe('ip2');
+  });
+});
+
+describe('memory store', () => {
+  test('expires windows and evicts the oldest keys past capacity', async () => {
+    const store = createMemoryRateLimitStore(2);
+    expect((await store.increment('a', 60, 0)).count).toBe(1);
+    expect((await store.increment('a', 60, 59_000)).count).toBe(2);
+    expect((await store.increment('a', 60, 60_000)).count).toBe(1);
+
+    const bounded = createMemoryRateLimitStore(2);
+    await bounded.increment('a', 100, 0);
+    await bounded.increment('b', 100, 0);
+    await bounded.increment('c', 100, 0);
+    expect((await bounded.increment('c', 100, 0)).count).toBe(2);
+    expect((await bounded.increment('a', 100, 0)).count).toBe(1);
+  });
+});
+
+describe('applyRateLimit', () => {
+  test('is disabled by default and bypasses static paths without counting', async () => {
+    const store = createMemoryRateLimitStore();
+    const open = await applyRateLimit(new Request('http://localhost/'), { env: {}, store, now: () => 0 });
+    expect(open).toEqual({ limited: false });
+
+    expect(isRateLimitBypassPath('/assets/app.js')).toBe(true);
+    expect(isRateLimitBypassPath('/favicon.ico')).toBe(true);
+    expect(isRateLimitBypassPath('/favicons/favicon-32x32.png')).toBe(true);
+    expect(isRateLimitBypassPath('/ads.txt')).toBe(true);
+    expect(isRateLimitBypassPath('/healthz')).toBe(true);
+    expect(isRateLimitBypassPath('/')).toBe(false);
+
+    for (const path of ['/assets/app.js', '/favicon.ico', '/favicons/a.png', '/ads.txt', '/healthz']) {
+      const decision = await applyRateLimit(new Request(`http://localhost${path}`), { env: enabled, store, now: () => 0 });
+      expect(decision.limited).toBe(false);
+      if (!decision.limited) expect(decision.headers).toBeUndefined();
+    }
+    const counted = await applyRateLimit(new Request('http://localhost/'), { env: enabled, store, now: () => 0 });
+    expect(counted.limited).toBe(false);
+    if (!counted.limited) expect(counted.headers?.['X-RateLimit-Remaining']).toBe('1');
+  });
+
+  test('sets rate limit headers and returns 429 once the window is exhausted', async () => {
+    const store = createMemoryRateLimitStore();
+    const env = enabled;
+    const request = () => new Request('http://localhost/search', { headers: { 'x-forwarded-for': '::ffff:1.2.3.4' } });
+    const first = await applyRateLimit(request(), { env, store, now: () => 1_000 });
+    const second = await applyRateLimit(request(), { env, store, now: () => 1_000 });
+    const third = await applyRateLimit(request(), { env, store, now: () => 1_000 });
+    expect(first.limited).toBe(false);
+    if (!first.limited) {
+      expect(first.headers).toEqual({
+        'X-RateLimit-Limit': '2',
+        'X-RateLimit-Remaining': '1',
+        'X-RateLimit-Reset': '61',
+      });
+    }
+    expect(second.limited).toBe(false);
+    if (!second.limited) expect(second.headers?.['X-RateLimit-Remaining']).toBe('0');
+    expect(third.limited).toBe(true);
+    if (third.limited) {
+      expect(third.response.status).toBe(429);
+      expect(await third.response.text()).toBe('Too Many Requests');
+      expect(third.response.headers.get('Retry-After')).toBe('60');
+      expect(third.response.headers.get('X-RateLimit-Limit')).toBe('2');
+      expect(third.response.headers.get('X-RateLimit-Remaining')).toBe('0');
+      expect(third.response.headers.get('X-RateLimit-Reset')).toBe('61');
+    }
+
+    const otherHop = await applyRateLimit(new Request('http://localhost/search', {
+      headers: { 'x-forwarded-for': '5.5.5.5, 9.9.9.9' },
+    }), { env: { ...env, RATE_LIMIT_TRUSTED_HOPS: '2' }, store, now: () => 1_000 });
+    expect(otherHop.limited).toBe(false);
+    if (!otherHop.limited) expect(otherHop.headers?.['X-RateLimit-Remaining']).toBe('1');
+  });
+
+  test('fails open when the store throws and does not connect without Redis config', async () => {
+    expect(createRedisRateLimitStore({})).toBeNull();
+    const decision = await applyRateLimit(new Request('http://localhost/'), {
+      env: enabled,
+      now: () => 0,
+      store: {
+        async increment() {
+          throw new Error('redis down');
+        },
+      },
+    });
+    expect(decision).toEqual({ limited: false });
+  });
+});

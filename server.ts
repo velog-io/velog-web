@@ -6,9 +6,15 @@ import {
   isProxyRequestPath,
   isServerRuntimeProxyMode,
 } from './src/server/localProxy';
+import { applyRateLimit, type RateLimitOptions } from './src/server/rateLimit';
+import type { EnvLike } from './src/server/redisClient';
+import { applySsrCache, type SsrCacheOptions } from './src/server/ssrCache';
+import { handleTurnstileGate, type TurnstileGateOptions } from './src/server/turnstileGate';
 
 const CLIENT_DIR = path.resolve(process.cwd(), 'dist/client');
+const PUBLIC_DIR = path.resolve(process.cwd(), 'public');
 const SERVER_ENTRY = path.resolve(process.cwd(), 'dist/server/server.js');
+const ADS_TXT_BODY = 'google.com, pub-5574866530496701, DIRECT, f08c47fec0942fa0';
 
 const MIME_TYPES: Record<string, string> = {
   '.js': 'application/javascript; charset=utf-8',
@@ -29,13 +35,9 @@ const MIME_TYPES: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-function tryServeStatic(request: Request, decodedPath: string): Response | null {
-  if (request.method !== 'GET' && request.method !== 'HEAD') return null;
-
-  if (decodedPath === '/' || decodedPath.includes('..')) return null;
-
-  const filePath = path.resolve(CLIENT_DIR, '.' + decodedPath);
-  if (!filePath.startsWith(CLIENT_DIR) || !existsSync(filePath)) return null;
+function tryServeFile(request: Request, root: string, decodedPath: string): Response | null {
+  const filePath = path.resolve(root, '.' + decodedPath);
+  if (!filePath.startsWith(root) || !existsSync(filePath)) return null;
 
   const stat = statSync(filePath);
   if (!stat.isFile()) return null;
@@ -57,6 +59,12 @@ function tryServeStatic(request: Request, decodedPath: string): Response | null 
   });
 }
 
+function tryServeStatic(request: Request, decodedPath: string): Response | null {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return null;
+  if (decodedPath === '/' || decodedPath.includes('..')) return null;
+  return tryServeFile(request, CLIENT_DIR, decodedPath) ?? tryServeFile(request, PUBLIC_DIR, decodedPath);
+}
+
 export function serverConfig(env: Record<string, string | undefined>) {
   const proxyMode = isServerRuntimeProxyMode(env);
   return {
@@ -68,7 +76,36 @@ export function serverConfig(env: Record<string, string | undefined>) {
 
 type SsrHandler = { fetch: (request: Request) => Promise<Response> };
 
-export function handleRequest(request: Request, proxyMode: boolean, ssrHandler: SsrHandler) {
+export type HandleRequestOptions = {
+  env?: EnvLike;
+  turnstile?: TurnstileGateOptions;
+  rateLimit?: RateLimitOptions;
+  ssrCache?: SsrCacheOptions;
+};
+
+function withExtraHeaders(response: Response, extra: Record<string, string>): Response {
+  const headers = new Headers(response.headers);
+  for (const [name, value] of Object.entries(extra)) headers.set(name, value);
+  const reader = response.headers as Headers & { getSetCookie?: () => string[] };
+  const cookies = typeof reader.getSetCookie === "function" ? reader.getSetCookie() : [];
+  if (cookies.length > 0) {
+    headers.delete("set-cookie");
+    for (const cookie of cookies) headers.append("set-cookie", cookie);
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+export async function handleRequest(
+  request: Request,
+  proxyMode: boolean,
+  ssrHandler: SsrHandler,
+  options: HandleRequestOptions = {},
+) {
+  const env = options.env ?? process.env;
   const url = new URL(request.url);
   let decodedPath: string;
   try {
@@ -77,13 +114,38 @@ export function handleRequest(request: Request, proxyMode: boolean, ssrHandler: 
     if (error instanceof URIError) return new Response('Bad Request', { status: 400 });
     throw error;
   }
-  if (isProxyRequestPath(url.pathname)) {
-    if (!proxyMode) return new Response('Not Found', { status: 404 });
-    return handleLocalProxy(request);
+
+  if (decodedPath === '/healthz') return Response.json({ ok: true });
+  if (decodedPath === '/ads.txt') {
+    return new Response(request.method === 'HEAD' ? null : ADS_TXT_BODY, {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'public, max-age=3600',
+        'Content-Length': String(Buffer.byteLength(ADS_TXT_BODY)),
+      },
+    });
   }
+
   const staticRes = tryServeStatic(request, decodedPath);
   if (staticRes) return staticRes;
-  return ssrHandler.fetch(request);
+
+  if (isProxyRequestPath(url.pathname)) {
+    if (!proxyMode) return new Response('Not Found', { status: 404 });
+    if (!options.env) return handleLocalProxy(request);
+    return handleLocalProxy(request, { env: { ...options.env, VELOG_LOCAL_PROXY: '1' } });
+  }
+
+  // Turnstile runs before the SSR cache so a challenge can never be stored or replayed as post HTML.
+  const challenged = await handleTurnstileGate(request, { ...options.turnstile, env });
+  if (challenged) return challenged;
+
+  const limit = await applyRateLimit(request, { ...options.rateLimit, env });
+  if (limit.limited) return limit.response;
+
+  const response = await applySsrCache(request, () => ssrHandler.fetch(request), { ...options.ssrCache, env });
+  if (!limit.headers) return response;
+  return withExtraHeaders(response, limit.headers);
 }
 
 if (import.meta.main) {
