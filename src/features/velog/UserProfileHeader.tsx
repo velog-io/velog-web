@@ -1,8 +1,18 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import userThumbnail from '@/assets/user-thumbnail.png';
 import { followUser, unfollowUser, type UserFollowInfo } from '@/lib/graphql/v3';
+import { EmailIcon, FacebookSquareIcon, GithubIcon, HomeIcon, TwitterIcon } from './SocialIcons';
+import { buildSocialLinks, type SocialLinkKind } from './socialLinks';
 import styles from './VelogProfile.module.css';
+
+const socialIcons: Record<SocialLinkKind, typeof GithubIcon> = {
+  github: GithubIcon,
+  twitter: TwitterIcon,
+  facebook: FacebookSquareIcon,
+  url: HomeIcon,
+  email: EmailIcon,
+};
 
 export type UserProfileHeaderProps = {
   username: string;
@@ -37,7 +47,8 @@ export function UserProfileHeader({
     }
   };
 
-  const links = userInfo?.profile.profile_links ?? {};
+  const emailTooltipId = useId();
+  const socialLinks = buildSocialLinks(userInfo?.profile.profile_links);
   const atUsername = '@' + username;
 
   return (
@@ -62,36 +73,27 @@ export function UserProfileHeader({
 
       <div className={styles.metaRow}>
         <div className={styles.socialLinks}>
-          {links.github && (
-            <a
-              href={'https://github.com/' + links.github}
-              target="_blank"
-              rel="noreferrer"
-              className={styles.socialLink}
-            >
-              GitHub
-            </a>
-          )}
-          {links.twitter && (
-            <a
-              href={'https://twitter.com/' + links.twitter}
-              target="_blank"
-              rel="noreferrer"
-              className={styles.socialLink}
-            >
-              Twitter
-            </a>
-          )}
-          {links.url && (
-            <a href={links.url} target="_blank" rel="noreferrer" className={styles.socialLink}>
-              Website
-            </a>
-          )}
-          {links.email && (
-            <a href={'mailto:' + links.email} className={styles.socialLink}>
-              Email
-            </a>
-          )}
+          {socialLinks.map((item) => {
+            const Icon = socialIcons[item.kind];
+            return (
+              <a
+                key={item.kind}
+                href={item.href}
+                className={styles.socialLink}
+                aria-label={item.label}
+                title={item.title}
+                {...(item.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                {...(item.tooltip ? { 'aria-describedby': emailTooltipId } : {})}
+              >
+                <Icon />
+                {item.tooltip ? (
+                  <span id={emailTooltipId} className={styles.emailTooltip} role="tooltip">
+                    {item.tooltip}
+                  </span>
+                ) : null}
+              </a>
+            );
+          })}
         </div>
 
         <div className={styles.followRow}>
