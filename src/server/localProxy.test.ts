@@ -19,7 +19,7 @@ function handleLocalProxy(request: Request, options: Parameters<typeof proxy>[1]
   return proxy(request, { ...options, env: { VELOG_LOCAL_PROXY: '1', ...options.env } });
 }
 
-const targets = { v2: DEFAULT_V2_TARGET, v3: DEFAULT_V3_TARGET, cache: DEFAULT_CACHE_TARGET };
+const targets = proxyTargetsFromEnv({});
 
 describe('rewriteProxyUrl', () => {
   test('maps /proxy/v2 and /proxy/v3 onto the upstream origin', () => {
@@ -160,6 +160,30 @@ describe('proxy header builders', () => {
 });
 
 describe('handleLocalProxy', () => {
+  test('analytics only accepts view recording and preserves the 204 response', async () => {
+    const url = 'http://localhost/proxy/analytics/v1/views';
+    const body = JSON.stringify({ path: '/@user/slug', referrer: null });
+    const response = await handleLocalProxy(new Request(url, {
+      method: 'POST',
+      headers: { Origin: 'http://localhost', Cookie: 'access_token=test', 'Content-Type': 'application/json' },
+      body,
+    }), {
+      fetchImpl: async (input, init) => {
+        const upstream = new Request(input, init);
+        expect(upstream.url).toBe('https://analytics.velog.io/v1/views');
+        expect(upstream.method).toBe('POST');
+        expect(upstream.headers.get('origin')).toBe('https://velog.io');
+        expect(upstream.headers.get('cookie')).toBe('access_token=test');
+        expect(await upstream.text()).toBe(body);
+        return new Response(null, { status: 204 });
+      },
+    });
+    expect(response.status).toBe(204);
+    expect(response.body).toBeNull();
+    expect((await handleLocalProxy(new Request(url))).status).toBe(405);
+    expect((await handleLocalProxy(new Request(url + '/stats'))).status).toBe(404);
+  });
+
   test('forwards method, query, body, and selected headers', async () => {
     let seenUrl = '';
     let seenMethod = '';

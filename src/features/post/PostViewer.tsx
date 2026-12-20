@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react';
 import { useFollow } from '@/components/common/FollowButton';
-import { postView } from '@/lib/graphql/post';
 import type { Post } from '@/lib/graphql/types';
 import type { TocHeading } from '@/lib/markdown';
 import { useViewer } from '@/lib/currentViewer';
@@ -13,6 +12,7 @@ import { PostAuthorProfile } from './PostAuthorProfile';
 import { PostComments } from './PostComments';
 import { PostHead } from './PostHead';
 import { RelatedPosts } from './RelatedPosts';
+import { recordPostView } from './recordPostView';
 import styles from './PostViewer.module.css';
 
 export type PostViewerProps = {
@@ -38,9 +38,7 @@ export function PostViewer({ enableAds = false, post, html, headings, renderedAt
   useEffect(() => {
     if (demo || lastViewedId.current === post.id) return;
     lastViewedId.current = post.id;
-    void postView(post.id).catch(() => {
-      // A failed view count should never interrupt reading.
-    });
+    void recordPostView(post.id, window.location.pathname, document.referrer);
   }, [demo, post.id]);
 
   return (

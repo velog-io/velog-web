@@ -4,6 +4,7 @@ export { sanitizeSetCookie } from '../lib/api/sessionCookies';
 export const DEFAULT_V2_TARGET = 'https://v2.velog.io';
 export const DEFAULT_V3_TARGET = 'https://v3.velog.io';
 export const DEFAULT_CACHE_TARGET = 'https://cache.velcdn.com';
+export const DEFAULT_ANALYTICS_TARGET = 'https://analytics.velog.io';
 export const PROXY_ORIGIN = 'https://velog.io';
 export const PROXY_REFERER = 'https://velog.io/';
 export const PROXY_USER_AGENT =
@@ -25,7 +26,7 @@ const HOP_BY_HOP = new Set([
   'accept-encoding',
 ]);
 
-const PROXY_ROUTE = /^\/proxy\/(v2|v3|cache)(?=\/|$)/;
+const PROXY_ROUTE = /^\/proxy\/(v2|v3|cache|analytics)(?=\/|$)/;
 
 const CACHE_PATHS = new Set([
   '/proxy/cache/api/trending-posts',
@@ -35,7 +36,7 @@ const CACHE_PATHS = new Set([
   '/proxy/cache/api/sponsored-feeds',
 ]);
 
-export type ProxyVersion = 'v2' | 'v3' | 'cache';
+export type ProxyVersion = 'v2' | 'v3' | 'cache' | 'analytics';
 
 export type ProxyTargetConfig = Record<ProxyVersion, string>;
 
@@ -62,6 +63,7 @@ export function proxyTargetsFromEnv(env: EnvLike): ProxyTargetConfig {
     v2: stripTrailingSlash(env.VELOG_PROXY_V2_TARGET || DEFAULT_V2_TARGET),
     v3: stripTrailingSlash(env.VELOG_PROXY_V3_TARGET || DEFAULT_V3_TARGET),
     cache: stripTrailingSlash(env.VELOG_PROXY_CACHE_TARGET || DEFAULT_CACHE_TARGET),
+    analytics: stripTrailingSlash(env.VELOG_PROXY_ANALYTICS_TARGET || DEFAULT_ANALYTICS_TARGET),
   };
 }
 
@@ -149,12 +151,13 @@ export async function handleLocalProxy(request: Request, options: HandleProxyOpt
   const upstreamUrl = rewriteProxyUrl(url, options.targets ?? proxyTargetsFromEnv(env));
   const cache = url.pathname.startsWith('/proxy/cache/');
   const upload = url.pathname === '/proxy/v3/api/files/v3/upload';
+  const view = url.pathname === '/proxy/analytics/v1/views';
   const supported = cache
     ? CACHE_PATHS.has(url.pathname)
-    : upload || /^\/proxy\/(?:v[23]\/graphql|v2\/api\/v2\/(?:auth\/.+|files\/create-url))$/.test(url.pathname);
+    : upload || view || /^\/proxy\/(?:v[23]\/graphql|v2\/api\/v2\/(?:auth\/.+|files\/create-url))$/.test(url.pathname);
   if (!upstreamUrl || !supported) return jsonError(404, 'Not Found', origin);
 
-  const methods = upload ? ['POST'] : cache ? ['GET', 'HEAD'] : ['GET', 'HEAD', 'POST'];
+  const methods = upload || view ? ['POST'] : cache ? ['GET', 'HEAD'] : ['GET', 'HEAD', 'POST'];
   if (request.method === 'OPTIONS') {
     const method = request.headers.get('access-control-request-method') ?? '';
     const requested = request.headers.get('access-control-request-headers');
@@ -171,7 +174,7 @@ export async function handleLocalProxy(request: Request, options: HandleProxyOpt
   }
   if (!methods.includes(request.method)) return jsonError(405, 'Method Not Allowed', origin);
   // Allow a 15 MiB editor image plus multipart headers and fields.
-  const maxBytes = (upload ? 16 : 10) * 1024 * 1024;
+  const maxBytes = view ? 16 * 1024 : (upload ? 16 : 10) * 1024 * 1024;
   if (Number(request.headers.get('content-length')) > maxBytes) return jsonError(413, 'Payload Too Large', origin);
   const payload = await readBody(request, maxBytes).catch(() => false as const);
   if (payload === false) return jsonError(400, 'Bad Request', origin);

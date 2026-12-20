@@ -2,6 +2,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { createServerEntry, getResponseHeaders } from '@tanstack/react-start/server';
 import { logoutSession } from '@/components/common/Header';
 import { submitComment } from '@/features/post/PostComments';
+import { recordPostView } from '@/features/post/recordPostView';
 import { savePost } from '@/features/write/writeApi';
 import { getSocialProfile } from '@/lib/api/auth';
 import { requestViewer, viewerForPublicCache } from '@/server/requestViewer';
@@ -54,6 +55,30 @@ test('only an explicit null post indicates absence', async () => {
   ]) {
     mockFetch(response);
     await expect(getPostBySlug('user', 'slug')).rejects.toThrow();
+  }
+});
+
+test('each view sends v2 the ID and analytics only the encoded path and referrer, even if one fails', async () => {
+  for (const [pathname, referrer, failV2] of [
+    ['/%40name/%ED%95%9C%2520', 'https://example.com/article', true],
+    ['/@name/%ED%95%9C%2520', '', false],
+  ] as const) {
+    const calls = new Map<string, RequestInit>();
+    mockFetch((url, init) => {
+      calls.set(url, init!);
+      const v2 = url.endsWith('/graphql');
+      if (v2 === failV2) throw new Error('offline');
+      return v2 ? Response.json({ data: { postView: true } }) : new Response(null, { status: 204 });
+    });
+    await recordPostView('post-1', pathname, referrer);
+    const graphql = calls.get('https://v2.velog.io/graphql');
+    expect(JSON.parse(String(graphql?.body)).variables).toEqual({ id: 'post-1' });
+    const analytics = calls.get('https://analytics.velog.io/v1/views');
+    expect(analytics).toMatchObject({ method: 'POST', credentials: 'include', keepalive: true });
+    expect(new Headers(analytics?.headers).get('content-type')).toBe('application/json');
+    expect(JSON.parse(String(analytics?.body))).toEqual({
+      path: '/@name/%ED%95%9C%2520', referrer: referrer || null,
+    });
   }
 });
 

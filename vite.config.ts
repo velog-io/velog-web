@@ -11,7 +11,7 @@ import { handleLocalProxy, isProxyRequestPath, isServerRuntimeProxyMode } from '
 function velogDevProxy(): Plugin {
   return {
     name: 'velog-local-proxy',
-    // Forwards /proxy/v2, /proxy/v3, and /proxy/cache when VELOG_LOCAL_PROXY=1.
+    // Forward allowed /proxy/* routes only when VELOG_LOCAL_PROXY=1.
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const pathname = (req.url ?? '').split('?')[0] ?? '';
