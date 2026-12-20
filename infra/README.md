@@ -29,7 +29,7 @@ terraform apply ecr.tfplan
 terraform output -raw ecr_repository_url
 ```
 
-승인된 빌드 환경에서 저장소 루트를 컨텍스트로 `linux/amd64` 이미지를 빌드하고 위 ECR 주소에 `image_tag`와 같은 태그로 게시한다(기본 latest). 첫 배포에는 롤백할 이전 버전이 없으므로 이미지가 준비된 뒤 진행한다.
+승인된 빌드 환경에서 저장소 루트를 컨텍스트로 `linux/arm64` 이미지를 빌드하고 위 ECR 주소에 `image_tag`와 같은 태그로 게시한다(기본 latest). 첫 배포에는 롤백할 이전 버전이 없으므로 이미지가 준비된 뒤 진행한다.
 
 ```sh
 terraform plan -out=initial.tfplan
@@ -45,6 +45,7 @@ Settings → Secrets and variables → Actions → Variables에 다음 값을 �
 
 | 저장소 변수 | 값 또는 Terraform 출력 |
 |---|---|
+| DOCKER_PLATFORM | 기본 `linux/arm64`. `cpu_architecture = "X86_64"`이면 `linux/amd64` |
 | AWS_REGION | aws_region 입력값 |
 | AWS_DEPLOY_ROLE_ARN | deploy_role_arn |
 | ECR_REPOSITORY | ecr_repository (이름만) |
@@ -64,6 +65,22 @@ CI가 서비스의 현재 태스크 정의에서 이미지를 교체해 롤링 �
 기본적으로 태스크 2~10개를 유지한다. 두 AZ에 분산할 수 있도록 태스크 서브넷도 서로 다른 AZ에서 선택한다. 최초 태스크 수는 `desired_count`를 생략하면 `min_capacity`와 같다.
 
 평균 CPU 65%, 평균 메모리 75%, ALB 대상당 분당 요청 1,000건을 목표로 한다. 한 정책이라도 증설이 필요하면 늘리고, 모든 정책이 축소에 동의하면 줄인다. 대기 시간은 증설 60초, 축소 300초다. 부하 테스트로 `requests_per_target`을 조정하거나 `enable_request_scaling = false`로 요청 수 정책만 끌 수 있다.
+
+## 비용과 가용성
+
+- 기본 태스크는 0.5 vCPU, 메모리 1 GiB다. [Graviton ARM64의 Fargate 요금](https://aws.amazon.com/about-aws/whats-new/2021/11/aws-fargate-amazon-ecs-aws-graviton2-processors/)은 같은 사양의 x86보다 약 20% 낮다. 기존 amd64 서비스는 **먼저 ARM64 이미지를 새 태그로 빌드해 게시**한 뒤 `image_tag`와 `cpu_architecture`를 바꾸고 새 리비전을 서비스에 반영한다. 다음 CI 배포 전에 `DOCKER_PLATFORM`도 맞춘다.
+- 온디맨드 1개를 먼저 배치하고 추가 태스크는 온디맨드 1, Spot 3의 가중치로 분배한다. [Spot 중단](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/fargate-capacity-providers.html) 시 앱은 SIGTERM을 받아 진행 중인 요청을 마무리한다. Spot 부족 시 온디맨드로 자동 대체되지 않는다. 온디맨드 2개가 필요하면 `fargate_base_count = 2`, 전부 온디맨드로 운영하려면 `fargate_spot_weight = 0`으로 설정한다.
+- [AWS 프로바이더 6.75.0](https://github.com/hashicorp/terraform-provider-aws/blob/v6.75.0/internal/service/ecs/service.go)에서 전략 변경을 반영하도록 `force_new_deployment = true`를 설정했다. 가중치 변경은 기존 서비스에서 재배포한다. 기존 `launch_type` 방식에서 전환할 때는 계획에서 서비스 교체 여부를 확인한다.
+- Container Insights는 기본 비활성화하며 로그는 14일 보관한다. ECR은 태그가 있는 최신 이미지 10개를 유지하고 태그가 없는 이미지는 푸시 후 1일이 지나면 만료시킨다.
+- 프라이빗 서브넷에서는 NAT Gateway의 시간당·처리량 요금과 ECR API/DKR 및 CloudWatch Logs 인터페이스 엔드포인트의 AZ별 시간당·처리량 요금을 비교한다. S3 게이트웨이 엔드포인트로 이미지 레이어의 NAT 경유 비용을 줄일 수 있다. 외부 API에는 별도 인터넷 출구가 필요하다.
+
+저비용 스테이징에서는 다음 값으로 시작하고 메모리 사용량과 응답 시간을 확인한다. 태스크 1개로는 AZ 장애에 대비할 수 없다.
+
+```hcl
+min_capacity = 1
+cpu          = 256
+memory       = 512
+```
 
 ## 단계적 전환
 
