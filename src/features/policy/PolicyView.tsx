@@ -12,6 +12,7 @@ export type PolicyViewProps = {
 export function PolicyView({ type, html }: PolicyViewProps) {
   return (
     <main className={styles.main}>
+      <div data-fuse-privacy-tool="" />
       <nav className={styles.tabs} aria-label="약관 종류">
         <Link
           to="/policy/$type"
