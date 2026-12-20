@@ -44,6 +44,21 @@
   font-family: inherit;
 }
 
+/* Font is set on the line so nested highlight spans inherit it.
+   The second inline-code selector beats `.cm-line span`. */
+.host :global(.cm-line.cm-velog-code-line),
+.host :global(.cm-velog-inline-code),
+.host :global(.cm-line) :global(.cm-velog-inline-code) {
+  font-family: 'Fira Mono', 'Source Code Pro', 'JetBrains Mono', 'DejaVu Sans Mono', 'Liberation Mono',
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.host :global(.cm-line.cm-velog-code-line) {
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  font-variant-ligatures: none;
+}
+
 .fallback {
   position: absolute;
   top: 0;
@@ -64,5 +79,9 @@
     padding-right: 1rem;
     padding-left: 1rem;
     font-size: 0.875rem;
+  }
+
+  .host :global(.cm-line.cm-velog-code-line) {
+    font-size: 0.8125rem;
   }
 }
