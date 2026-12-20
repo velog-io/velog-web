@@ -32,7 +32,7 @@ Disallow: /proxy/
 Disallow: /demo/
 Disallow: /success
 
-Sitemap: https://velog.io/sitemaps/sitemap-index.xml
+Sitemap: https://velog.io/sitemap/sitemap.xml
 # llms.txt: https://velog.io/llms.txt
 `;
 
