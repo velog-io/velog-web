@@ -140,8 +140,7 @@ async function dispatch(request: Request, proxyMode: boolean, ssrHandler: SsrHan
 
   if (isProxyRequestPath(url.pathname)) {
     if (!proxyMode) return new Response('Not Found', { status: 404 });
-    if (!options.env || options.env === process.env) return handleLocalProxy(request);
-    return handleLocalProxy(request, { env: { ...options.env, VELOG_LOCAL_PROXY: '1' } });
+    return handleLocalProxy(request, { env });
   }
 
   // Turnstile runs before the SSR cache so a challenge can never be stored or replayed as post HTML.

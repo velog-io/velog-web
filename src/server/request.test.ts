@@ -244,3 +244,19 @@ test('HEAD consistently drops bodies and retains status and representation heade
     if (header) expect(response.headers.has(header), path).toBe(true);
   }
 });
+
+test('proxy preflight honors the supplied environment and the server mode', async () => {
+  const origin = 'https://frontend.example';
+  const request = direct('/proxy/v3/graphql', {
+    method: 'OPTIONS', headers: { origin, 'Access-Control-Request-Method': 'POST' },
+  });
+  const ssr = { fetch: async () => { throw Error('unexpected SSR'); } };
+  const preflight = (mode: boolean, enabled: string) => handleRequest(request, mode, ssr, {
+    env: { VELOG_LOCAL_PROXY: enabled, VELOG_LOCAL_PROXY_ALLOWED_ORIGINS: origin },
+  });
+  expect((await preflight(false, '1')).status).toBe(404);
+  expect((await preflight(true, '0')).status).toBe(404);
+  const allowed = await preflight(true, '1');
+  expect(allowed.status).toBe(204);
+  expect(allowed.headers.get('Access-Control-Allow-Origin')).toBe(origin);
+});

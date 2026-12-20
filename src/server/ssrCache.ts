@@ -85,12 +85,14 @@ function cacheTtl(env: EnvLike): number {
 
 const MAX_ENTRY_BYTES = 1024 * 1024;
 
-// Only replay invariant metadata. Decline unfamiliar headers instead of dropping them.
+// Unknown headers may signal personalization or carry required security policy.
+// Refuse the entry rather than silently dropping them on HIT.
 const CACHE_HEADERS = new Set([
   "content-type", "content-language", "cache-control", "vary", "etag", "last-modified",
   "link", "content-security-policy", "content-security-policy-report-only", "referrer-policy",
   "strict-transport-security", "x-content-type-options", "x-frame-options", "permissions-policy",
   "cross-origin-opener-policy", "cross-origin-resource-policy", "cross-origin-embedder-policy",
+  "cross-origin-opener-policy-report-only", "cross-origin-embedder-policy-report-only",
   "x-robots-tag",
 ]);
 
@@ -137,14 +139,21 @@ function readHit(value: string, head: boolean, env: EnvLike): Response | null {
   }
 }
 
-function streamAndCache(response: Response, store: SsrCacheStore, key: string, env: EnvLike): Response {
-  const headers = new Headers(response.headers);
-  const length = headers.has("content-length") ? Number(headers.get("content-length")) : null;
-  headers.delete("content-length");
-  const ttl = freshness(headers, cacheTtl(env));
-  if (!response.body || response.status !== 200 || !ttl || !supportedHeaders(headers) ||
-      (length !== null && length > MAX_ENTRY_BYTES) || response.headers.has("set-cookie")) return response;
-
+function streamAndCache(request: Request, response: Response, store: SsrCacheStore, key: string, env: EnvLike): Response {
+  const length = response.headers.has("content-length") ? Number(response.headers.get("content-length")) : null;
+  if (length !== null && length > MAX_ENTRY_BYTES) {
+    return withCacheHeader(request, response, "BYPASS");
+  }
+  // Strip only from stored metadata. The HTTP runtime supplies fresh transport
+  // headers and readHit computes Content-Length from the actual bytes.
+  const storedHeaders = new Headers(response.headers);
+  storedHeaders.delete("date");
+  storedHeaders.delete("transfer-encoding");
+  storedHeaders.delete("content-length");
+  const ttl = freshness(storedHeaders, cacheTtl(env));
+  if (request.method === "HEAD" || !response.body || response.status !== 200 || !ttl || !supportedHeaders(storedHeaders)) {
+    return withCacheHeader(request, response, "MISS");
+  }
   const created = Date.now();
   // Tap the downstream stream so backpressure and cancellation reach SSR. Only
   // a successful flush can publish an entry. Redis never delays the last byte.
@@ -169,17 +178,27 @@ function streamAndCache(response: Response, store: SsrCacheStore, key: string, e
       const remaining = ttl - Math.floor((Date.now() - created) / 1000);
       if (remaining <= 0) return;
       const body = buffer.subarray(0, size).toString("base64");
-      const entry = JSON.stringify({ version: 1, headers: [...headers], created, body });
+      const entry = JSON.stringify({ version: 1, headers: [...storedHeaders], created, body });
       if (Buffer.byteLength(entry) > MAX_ENTRY_BYTES) return;
       void Promise.resolve().then(() => store.set(key, entry, remaining)).catch((error) => {
         console.warn("[velog-web] SSR cache write failed", error instanceof Error ? error.message : error);
       });
     },
   }));
-  return new Response(stream, response);
+  const miss = new Response(stream, response);
+  miss.headers.set("X-Velog-Cache", "MISS");
+  return miss;
 }
 
 function withCacheHeader(request: Request, response: Response, value: CacheHeader): Response {
+  if (request.method !== "HEAD") {
+    try {
+      response.headers.set("X-Velog-Cache", value);
+      return response;
+    } catch {
+      // Fetch and redirect responses can have immutable headers.
+    }
+  }
   const headers = new Headers(response.headers);
   headers.set("X-Velog-Cache", value);
   const cookies = readSetCookies(response.headers);
@@ -207,6 +226,7 @@ function requestEligible(request: Request, url: URL): boolean {
   const method = request.method.toUpperCase();
   if (method !== "GET" && method !== "HEAD") return false;
   if (!freshness(request.headers, 86400)) return false;
+  if (request.headers.has("authorization") || request.headers.has("proxy-authorization")) return false;
   if (hasSessionCookie(request.headers.get("cookie"))) return false;
   if (isSsrBypassPath(url.pathname)) return false;
   return true;
@@ -241,7 +261,5 @@ export async function applySsrCache(
     const hit = readHit(cached, request.method === "HEAD", env);
     if (hit) return hit;
   }
-  const response = await next();
-  const miss = request.method === "GET" ? streamAndCache(response, store, key, env) : response;
-  return withCacheHeader(request, miss, "MISS");
+  return streamAndCache(request, await next(), store, key, env);
 }

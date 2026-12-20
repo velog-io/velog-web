@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, test } from 'bun:test';
 import {
   applySsrCache,
@@ -116,6 +117,7 @@ describe('applySsrCache', () => {
     const cases = [
       new Request('http://localhost/', { headers: { cookie: 'refresh_token=secret' } }),
       new Request('http://localhost/', { method: 'POST' }),
+      new Request('http://localhost/', { headers: { Authorization: 'Bearer private' } }),
       new Request('http://localhost/write'),
       new Request('http://localhost/api/trending-posts'),
     ];
@@ -181,6 +183,10 @@ test('HIT replays invariant headers and exact bytes in an isolated namespace', a
   const env = { SSR_CACHE_NAMESPACE: 'canary' };
   const headers = {
     'Content-Type': 'text/html; charset=UTF-8', 'Content-Language': 'ko',
+    ETag: '"v1"', 'Last-Modified': 'Wed, 21 Oct 2015 07:28:00 GMT', Link: '</style.css>; rel=preload; as=style',
+    'Referrer-Policy': 'same-origin', 'X-Content-Type-Options': 'nosniff',
+    'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Resource-Policy': 'same-site',
+    'Cross-Origin-Embedder-Policy': 'require-corp',
     'Content-Security-Policy': "default-src 'self'", 'X-Frame-Options': 'DENY',
     'Cache-Control': 'public, max-age=40, s-maxage=15', Vary: 'Accept-Encoding',
   };
@@ -199,6 +205,8 @@ test('HIT replays invariant headers and exact bytes in an isolated namespace', a
 test('skips revalidation, unsafe variants and per-request metadata, caps origin freshness', async () => {
   for (const [name, value] of [
     ['cache-control', 'No-Cache'], ['cache-control', 'max-age=0'], ['cache-control', 's-maxage="0"'],
+    ['authorization', 'Bearer private'], ['www-authenticate', 'Basic'], ['x-ratelimit-remaining', '42'],
+    ['content-security-policy-report-only', "script-src 'nonce-secret'"],
     ['vary', '*'], ['vary', 'Cookie'], ['vary', 'Accept-Encoding, Accept-Language'],
     ['content-security-policy', "script-src 'nonce-123'"], ['x-request-id', 'unique'],
   ]) {
@@ -273,4 +281,81 @@ test('request revalidation bypasses the cache and malformed or expired entries a
     expect(response.headers.get('x-velog-cache')).toBe('MISS');
     expect(await response.text()).toBe('fresh');
   }
+});
+
+test('known oversized GET bypasses on a cold cache without replacing the response or stream', async () => {
+  const cache = memoryStore();
+  const bytes = Buffer.alloc(1024 * 1024 + 1, 65);
+  const origin = new Response(bytes, { headers: {
+    'Content-Type': 'text/html', 'Content-Length': String(bytes.length),
+  } });
+  const body = origin.body;
+  const response = await applySsrCache(new Request('https://example.com/'), async () => origin, { store: cache.store, env: {} });
+  expect(response).toBe(origin);
+  expect(response.body).toBe(body);
+  expect(response.headers.get('X-Velog-Cache')).toBe('BYPASS');
+  expect(response.headers.get('Content-Length')).toBe(String(bytes.length));
+  expect(Buffer.from(await response.arrayBuffer()).equals(bytes)).toBe(true);
+  expect(cache.stats()).toEqual({ gets: 1, sets: 0 });
+});
+
+test('MISS retains known length and forwards chunks after crossing the cap without a length', async () => {
+  for (const known of [true, false]) {
+    const cache = memoryStore();
+    const chunks = [Buffer.alloc(known ? 5 : 1024 * 1024, 65), Buffer.from('b'), Buffer.from('end')];
+    const stream = new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(chunk);
+        controller.close();
+      },
+    });
+    const headers = new Headers({ 'Content-Type': 'text/html' });
+    if (known) headers.set('Content-Length', '9');
+    const response = await applySsrCache(new Request('https://example.com/'), async () =>
+      new Response(stream, { headers }), { store: cache.store, env: {} });
+    expect(response.headers.get('X-Velog-Cache')).toBe('MISS');
+    expect(response.headers.get('Content-Length')).toBe(known ? '9' : null);
+    expect(Buffer.from(await response.arrayBuffer()).equals(Buffer.concat(chunks))).toBe(true);
+    expect(cache.stats().sets).toBe(known ? 1 : 0);
+  }
+});
+
+test('built /search headers cache with or without runtime framing', async () => {
+  for (const framed of [false, true]) {
+    const cache = memoryStore();
+    const headers = new Headers({ 'Content-Type': 'text/html; charset=utf-8' });
+    if (framed) {
+      headers.set('Date', 'Wed, 21 Oct 2015 07:28:00 GMT');
+      headers.set('Transfer-Encoding', 'chunked');
+    }
+    const render = () => applySsrCache(new Request('https://example.com/search'), async () =>
+      html('<p>search</p>', headers), { store: cache.store, env: {} });
+    const miss = await render();
+    expect(miss.headers.get('X-Velog-Cache')).toBe('MISS');
+    for (const [name, value] of headers) expect(miss.headers.get(name)).toBe(value);
+    expect(await miss.text()).toBe('<p>search</p>');
+    const hit = await render();
+    expect(hit.headers.get('X-Velog-Cache')).toBe('HIT');
+    expect(hit.headers.get('Content-Type')).toBe('text/html; charset=utf-8');
+    expect(hit.headers.has('Date')).toBe(false);
+    expect(hit.headers.has('Transfer-Encoding')).toBe(false);
+    expect(await hit.text()).toBe('<p>search</p>');
+  }
+});
+
+const serverEntry = import.meta.dir + '/../../dist/server/server.js';
+test.skipIf(!existsSync(serverEntry))('built TanStack /search HTML round-trips through the SSR cache', async () => {
+  const { default: handler } = await import(serverEntry);
+  const cache = memoryStore();
+  const request = new Request('http://localhost/search');
+  const render = () => applySsrCache(request, () => handler.fetch(request), { store: cache.store, env: {} });
+  const miss = await render();
+  expect(miss.status).toBe(200);
+  expect(miss.headers.get('X-Velog-Cache')).toBe('MISS');
+  const body = await miss.text();
+  expect(body).toContain('<html');
+  const hit = await render();
+  expect(hit.headers.get('X-Velog-Cache')).toBe('HIT');
+  expect(hit.headers.get('Content-Type')).toBe(miss.headers.get('Content-Type'));
+  expect(await hit.text()).toBe(body);
 });
