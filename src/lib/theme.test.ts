@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
 import {
   applyResolvedTheme,
@@ -209,5 +211,53 @@ describe('applyResolvedTheme', () => {
       if (original) Object.defineProperty(globalThis, 'document', original);
       else Reflect.deleteProperty(globalThis, 'document');
     }
+  });
+});
+
+function cssRuleBody(source: string, selector: string): string {
+  const idx = source.indexOf(selector);
+  expect(idx, `selector ${selector}`).toBeGreaterThanOrEqual(0);
+  const open = source.indexOf('{', idx + selector.length);
+  expect(open, `block for ${selector}`).toBeGreaterThan(idx);
+  let depth = 0;
+  for (let i = open; i < source.length; i++) {
+    if (source[i] === '{') depth++;
+    else if (source[i] === '}') {
+      depth--;
+      if (depth === 0) return source.slice(open + 1, i);
+    }
+  }
+  throw new Error(`unclosed block for ${selector}`);
+}
+
+function cssDeclarations(block: string): Record<string, string> {
+  const props: Record<string, string> = {};
+  for (const match of block.matchAll(/^\s*([a-zA-Z-][a-zA-Z0-9-]*)\s*:\s*([^;]+);/gm)) {
+    props[match[1]] = match[2].trim();
+  }
+  return props;
+}
+
+function customProperties(props: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(props).filter(([name]) => name.startsWith('--')));
+}
+
+describe('tokens.css prefers-color-scheme fallback', () => {
+  test('mirrors [data-theme=dark] tokens for SSR before the boot script sets data-theme', () => {
+    const css = readFileSync(join(import.meta.dir, '../styles/tokens.css'), 'utf8');
+
+    expect(css).toContain('@media (prefers-color-scheme: dark)');
+    expect(css).toContain(":root:not([data-theme='light'])");
+
+    const lightProps = cssDeclarations(cssRuleBody(css, "[data-theme='light']"));
+    const darkProps = cssDeclarations(cssRuleBody(css, "[data-theme='dark']"));
+    const fallbackProps = cssDeclarations(
+      cssRuleBody(cssRuleBody(css, '@media (prefers-color-scheme: dark)'), ":root:not([data-theme='light'])"),
+    );
+
+    expect(lightProps['color-scheme']).toBe('light');
+    expect(darkProps['color-scheme']).toBe('dark');
+    expect(fallbackProps['color-scheme']).toBe('dark');
+    expect(customProperties(fallbackProps)).toEqual(customProperties(darkProps));
   });
 });
