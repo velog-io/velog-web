@@ -107,10 +107,11 @@ resource "aws_appautoscaling_target" "app" {
 }
 
 resource "aws_appautoscaling_policy" "app" {
-  for_each = var.enable_autoscaling ? merge({
-    CPU    = var.cpu_target
-    Memory = var.memory_target
-  }, var.enable_request_scaling ? { Requests = var.requests_per_target } : {}) : {}
+  for_each = var.enable_autoscaling ? merge(
+    { CPU = var.cpu_target },
+    var.memory_target != null ? { Memory = var.memory_target } : {},
+    var.enable_request_scaling ? { Requests = var.requests_per_target } : {}
+  ) : {}
   name               = "${var.name_prefix}-${lower(each.key)}"
   policy_type        = "TargetTrackingScaling"
   resource_id        = aws_appautoscaling_target.app[0].resource_id

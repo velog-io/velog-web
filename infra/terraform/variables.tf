@@ -72,12 +72,12 @@ variable "cpu_architecture" {
 
 variable "cpu" {
   type    = number
-  default = 512
+  default = 1024
 }
 
 variable "memory" {
   type    = number
-  default = 1024
+  default = 2048
 }
 
 variable "desired_count" {
@@ -128,17 +128,18 @@ variable "max_capacity" {
 
 variable "cpu_target" {
   type    = number
-  default = 65
+  default = 60
 }
 
 variable "memory_target" {
-  type    = number
-  default = 75
+  description = "Optional memory scaling target. Leave unset unless memory scales with concurrency."
+  type        = number
+  default     = null
 }
 
 variable "enable_request_scaling" {
   type    = bool
-  default = true
+  default = false
 }
 
 variable "requests_per_target" {
