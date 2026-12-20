@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
+import { graphqlFetch } from './client';
 import { getPostList, getPostStats, getReadingList, getRecommendedPosts, GET_POST_LIST, GET_STATS } from './post';
 import { getSeriesDetail, getTagInfo, getTags, GET_SERIES, GET_TAG } from './index';
 import { getCurrentUser, logoutUser, GET_CURRENT_USER, LOGOUT } from './user';
@@ -28,6 +29,42 @@ function mockGraphql(data: unknown) {
 }
 
 describe('graphql helpers', () => {
+  test('v2 and v3 enforce the 30s deadline even with a caller signal', async () => {
+    const deadline = new AbortController();
+    const timeout = spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
+    globalThis.fetch = (async (_url, init) => {
+      const signal = init!.signal!;
+      return new Response(new ReadableStream({
+        start(controller) {
+          signal.addEventListener('abort', () => controller.error(signal.reason));
+        },
+      }));
+    }) as typeof fetch;
+    try {
+      const results = Promise.allSettled([
+        graphqlFetch({ query: 'query { post { id } }' }),
+        graphqlFetch({ endpoint: 'v3', query: 'query { post { id } }', signal: new AbortController().signal }),
+      ]);
+      expect(timeout.mock.calls).toEqual([[30_000], [30_000]]);
+      const reason = new DOMException('Timed out', 'TimeoutError');
+      await Promise.resolve();
+      deadline.abort(reason);
+      expect(await results).toEqual([{ status: 'rejected', reason }, { status: 'rejected', reason }]);
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
+  test('caller cancellation takes effect before the GraphQL deadline', async () => {
+    const caller = new AbortController();
+    globalThis.fetch = (async (_url, init) => {
+      caller.abort();
+      init!.signal!.throwIfAborted();
+      return Response.json({ data: {} });
+    }) as typeof fetch;
+    await expect(graphqlFetch({ query: 'query { post { id } }', signal: caller.signal })).rejects.toBe(caller.signal.reason);
+  });
+
   test('post recommendations preserve ranking and exclude duplicates and unpublished cards', async () => {
     const card = { id: 'first', user: { username: 'someone' }, url_slug: 'post', is_temp: false, is_private: false };
     const calls = mockGraphql({ post: { recommended_posts: [

@@ -183,10 +183,12 @@ export async function graphqlFetch<T>({
   }
 
   const isClient = typeof window !== 'undefined';
+  const timeout = AbortSignal.timeout(30_000);
+  const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
 
   const response = await fetch(url, {
     method: 'POST',
-    signal,
+    signal: requestSignal,
     headers,
     body: JSON.stringify({ query, variables }),
     credentials: isClient ? 'include' : 'omit',
@@ -195,7 +197,10 @@ export async function graphqlFetch<T>({
 
   if (!isClient && cookieHeader) await forwardSessionCookies(response.headers);
 
-  const json = (await response.json().catch(() => null)) as {
+  const json = (await response.json().catch(() => {
+    requestSignal.throwIfAborted();
+    return null;
+  })) as {
     data?: T;
     errors?: Array<{ message?: string }>;
   } | null;
