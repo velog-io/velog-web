@@ -61,6 +61,46 @@ variable "alb_ingress_cidrs" {
   default = ["0.0.0.0/0"]
 }
 
+variable "cpu_architecture" {
+  type    = string
+  default = "ARM64"
+  validation {
+    condition     = contains(["ARM64", "X86_64"], var.cpu_architecture)
+    error_message = "cpu_architecture must be ARM64 or X86_64."
+  }
+}
+
+variable "fargate_base_count" {
+  type    = number
+  default = 1
+  validation {
+    condition     = var.fargate_base_count >= 0 && var.fargate_base_count <= 100000 && floor(var.fargate_base_count) == var.fargate_base_count
+    error_message = "fargate_base_count must be an integer from 0 to 100000."
+  }
+}
+
+variable "fargate_weight" {
+  type    = number
+  default = 1
+  validation {
+    condition     = var.fargate_weight >= 0 && var.fargate_weight <= 1000 && floor(var.fargate_weight) == var.fargate_weight
+    error_message = "fargate_weight must be an integer from 0 to 1000."
+  }
+}
+
+variable "fargate_spot_weight" {
+  type    = number
+  default = 3
+  validation {
+    condition     = var.fargate_spot_weight >= 0 && var.fargate_spot_weight <= 1000 && floor(var.fargate_spot_weight) == var.fargate_spot_weight
+    error_message = "fargate_spot_weight must be an integer from 0 to 1000."
+  }
+  validation {
+    condition     = var.fargate_weight > 0 || var.fargate_spot_weight > 0
+    error_message = "At least one Fargate capacity provider weight must be positive."
+  }
+}
+
 variable "cpu" {
   type    = number
   default = 512
