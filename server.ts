@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { handleCachePurge, type CachePurgeOptions } from './src/server/cachePurge';
 import { compressResponse } from './src/server/compression';
 import { createCrawlerLookup } from './src/server/crawlerLookup';
 import { discoveryResponse, markdownResponse, type GeoOptions } from './src/server/geoEndpoints';
@@ -83,6 +84,7 @@ type SsrHandler = { fetch: (request: Request) => Promise<Response> };
 
 export type HandleRequestOptions = {
   env?: EnvLike;
+  cachePurge?: CachePurgeOptions;
   geo?: GeoOptions;
   turnstile?: TurnstileGateOptions;
   rateLimit?: RateLimitOptions;
@@ -118,6 +120,10 @@ export async function handleRequest(
   } catch (error) {
     if (error instanceof URIError) return new Response('Bad Request', { status: 400 });
     throw error;
+  }
+
+  if (decodedPath === '/api/cache/purge') {
+    return handleCachePurge(request, { ...options.cachePurge, env: options.env ?? process.env });
   }
 
   if (decodedPath === '/healthz') {

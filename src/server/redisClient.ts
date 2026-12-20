@@ -3,6 +3,7 @@ import { RedisClient } from "bun";
 export type EnvLike = Record<string, string | undefined>;
 
 export type RedisCommandClient = {
+  send(command: "SCAN" | "DEL", args: string[]): Promise<unknown>;
   get(key: string): Promise<string | null>;
   set(key: string, value: string, ttlSeconds: number): Promise<void>;
   incrementWindow(key: string, seconds: number): Promise<[number, number]>;
@@ -99,6 +100,7 @@ export function createRedisProvider({
       }
     }
     return {
+      send: (command, args) => run(() => client.send(command, args)),
       get: (key) => run(() => client.get(key)),
       async set(key, value, ttl) {
         await run(() => client.set(key, value, "EX", Math.max(1, Math.trunc(ttl))));

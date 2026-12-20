@@ -46,11 +46,15 @@ export function createRedisSsrStore(env: EnvLike): SsrCacheStore | null {
   };
 }
 
+export function ssrCachePrefix(env: EnvLike): string {
+  const namespace = env.SSR_CACHE_NAMESPACE?.trim() || env.NODE_ENV?.trim() || "development";
+  return `velog-web:${namespace}:ssr:v1:`;
+}
+
 export function ssrCacheKey(url: URL, env: EnvLike = {}): string {
   const params = new URLSearchParams(url.search);
   params.sort(); // Stable for repeated names.
-  const namespace = env.SSR_CACHE_NAMESPACE?.trim() || env.NODE_ENV?.trim() || "development";
-  return `velog-web:${namespace}:ssr:v1:${url.pathname}${params.size ? "?" + params : ""}`;
+  return `${ssrCachePrefix(env)}${url.pathname}${params.size ? "?" + params : ""}`;
 }
 
 export function isSsrBypassPath(pathname: string): boolean {
