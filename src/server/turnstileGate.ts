@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { extractClientIp, normalizeIp, type EnvLike } from "./rateLimit";
+import { resolveClientIp, type EnvLike } from "./rateLimit";
 
 export const PASS_COOKIE_NAME = "vl_clear";
 export const CHALLENGE_VERIFY_PATH = "/__challenge/verify";
@@ -13,6 +13,7 @@ const MAX_BODY_BYTES = 8 * 1024;
 const MIN_TTL_SECONDS = 300;
 const MAX_TTL_SECONDS = 604_800;
 const DEFAULT_TTL_SECONDS = 21_600;
+const DEFAULT_TURNSTILE_SITE_KEY = "0x4AAAAAAARRng9sFKpsJomI";
 
 export type GateMode = "off" | "log" | "enforce";
 export type VerifyFailureReason =
@@ -41,7 +42,7 @@ export type TurnstileGateOptions = {
   now?: () => number;
   verifier?: TurnstileVerifier;
   lookupCountry?: (request: Request) => string | null;
-  isVerifiedCrawler?: (request: Request) => boolean;
+  isVerifiedCrawler?: (request: Request, ip: string) => boolean | Promise<boolean>;
   fetchImpl?: FetchLike;
 };
 
@@ -126,9 +127,9 @@ export function resolveGateConfig(env: EnvLike): GateConfig {
     countries: resolveCountries(env.TURNSTILE_GATE_COUNTRIES),
     gateSecret: env.TURNSTILE_GATE_SECRET ?? "",
     turnstileSecret: env.TURNSTILE_SECRET_KEY ?? "",
-    siteKey: env.TURNSTILE_SITE_KEY ?? "",
+    siteKey: env.TURNSTILE_SITE_KEY?.trim() || env.VITE_TURNSTILE_SITE_KEY?.trim() || DEFAULT_TURNSTILE_SITE_KEY,
     ttlSeconds: clampInt(env.TURNSTILE_GATE_TTL_SECONDS, DEFAULT_TTL_SECONDS, MIN_TTL_SECONDS, MAX_TTL_SECONDS),
-    trustedHops: clampInt(env.TURNSTILE_GATE_TRUSTED_HOPS, 1, 1, 10),
+    trustedHops: clampInt(env.TURNSTILE_GATE_TRUSTED_HOPS, 1, 0, 10),
     bindIp: parseBool(env.TURNSTILE_GATE_BIND_IP, true),
     allowLoggedIn: parseBool(env.TURNSTILE_GATE_ALLOW_LOGGED_IN, false),
     protectGraphqlProxy: parseBool(env.TURNSTILE_GATE_PROTECT_GRAPHQL_PROXY, true),
@@ -163,73 +164,36 @@ export function sanitizeReturnTo(value: unknown): string {
   return value;
 }
 
-function isIpv4(ip: string): boolean {
-  const parts = ip.split(".");
-  if (parts.length !== 4) return false;
-  return parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255);
+function expandIPv6(ip: string): string[] | null {
+  const [head, tail, ...rest] = ip.split("::");
+  if (rest.length > 0) return null;
+  const headParts = head ? head.split(":") : [];
+  const tailParts = tail !== undefined && tail !== "" ? tail.split(":") : [];
+  const missing = 8 - headParts.length - tailParts.length;
+  if (tail === undefined && missing !== 0) return null;
+  if (missing < 0) return null;
+  const parts = [
+    ...headParts,
+    ...new Array(tail === undefined ? 0 : missing).fill("0"),
+    ...tailParts,
+  ];
+  if (parts.length !== 8) return null;
+  if (!parts.every((p) => /^[0-9a-f]{1,4}$/i.test(p))) return null;
+  return parts.map((p) => parseInt(p, 16).toString(16));
 }
 
-function expandIpv6(input: string): string[] | null {
-  const value = input.toLowerCase();
-  if (value.includes(".")) return null;
-  const first = value.indexOf("::");
-  if (first !== -1 && first !== value.lastIndexOf("::")) return null;
-  const [leftRaw, rightRaw] = value.split("::");
-  const left = leftRaw ? leftRaw.split(":") : [];
-  const right = value.includes("::") && rightRaw ? rightRaw.split(":") : value.includes("::") ? [] : [];
-  const groups = value.includes("::") ? left.concat(right) : left;
-  if (groups.some((group) => !/^[0-9a-f]{1,4}$/.test(group))) return null;
-  if (!value.includes("::")) {
-    if (left.length !== 8) return null;
-    return left.map((group) => parseInt(group, 16).toString(16));
+/** The signed vl_clear payload uses exactly three IPv6 groups, even when zero. */
+export function toIpNetwork(rawIp: string): string {
+  let ip = (rawIp || "").trim().toLowerCase();
+  const mapped = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+  if (mapped) ip = mapped[1];
+  const v4 = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (v4) return `${v4[1]}.${v4[2]}.${v4[3]}.0/24`;
+  if (ip.includes(":")) {
+    const parts = expandIPv6(ip.split("%")[0]);
+    if (parts) return `${parts.slice(0, 3).join(":")}::/48`;
   }
-  const missing = 8 - (left.length + right.length);
-  if (missing < 1) return null;
-  const full = [...left, ...Array(missing).fill("0"), ...right];
-  if (full.length !== 8) return null;
-  return full.map((group) => parseInt(group, 16).toString(16));
-}
-
-function compressIpv6(groups: string[]): string {
-  let bestStart = -1;
-  let bestLength = 0;
-  let index = 0;
-  while (index < groups.length) {
-    if (groups[index] !== "0") {
-      index += 1;
-      continue;
-    }
-    const start = index;
-    while (index < groups.length && groups[index] === "0") index += 1;
-    const length = index - start;
-    if (length > bestLength) {
-      bestStart = start;
-      bestLength = length;
-    }
-  }
-  if (bestLength < 2) return groups.join(":");
-  const left = groups.slice(0, bestStart).join(":");
-  const right = groups.slice(bestStart + bestLength).join(":");
-  if (!left && !right) return "::";
-  if (!left) return `::${right}`;
-  if (!right) return `${left}::`;
-  return `${left}::${right}`;
-}
-
-/** IPv4 /24 or IPv6 /48 binding label stored in the pass cookie. */
-export function toIpNetwork(ip: string): string {
-  const normalized = normalizeIp(ip);
-  if (isIpv4(normalized)) {
-    const [a, b, c] = normalized.split(".").map((part) => String(Number(part)));
-    return `${a}.${b}.${c}.0/24`;
-  }
-  if (normalized.includes(":")) {
-    const groups = expandIpv6(normalized);
-    if (!groups) return normalized;
-    const network = [...groups.slice(0, 3), "0", "0", "0", "0", "0"];
-    return `${compressIpv6(network)}/48`;
-  }
-  return normalized;
+  return ip;
 }
 
 export function userAgentFingerprint(userAgent: string | null | undefined): string {
@@ -395,7 +359,7 @@ export function countryIsTargeted(country: string | null, countries: string[]): 
 }
 
 function clientContext(request: Request, config: GateConfig, nowMs: number) {
-  const ip = extractClientIp(request.headers.get("x-forwarded-for"), config.trustedHops);
+  const ip = resolveClientIp(request, config.trustedHops);
   return {
     ip,
     network: toIpNetwork(ip),
@@ -409,11 +373,12 @@ export async function verifyTurnstileWithCloudflare(
   secret: string,
   ip: string,
   fetchImpl: FetchLike = fetch,
+  timeoutMs = 10_000,
 ): Promise<TurnstileVerifyResult> {
   const body = new URLSearchParams({ secret, response: token });
   if (ip && ip !== "unknown") body.set("remoteip", ip);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 10_000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetchImpl(SITEVERIFY_URL, {
       method: "POST",
@@ -421,7 +386,6 @@ export async function verifyTurnstileWithCloudflare(
       body,
       signal: controller.signal,
     });
-    clearTimeout(timer);
     if (!response.ok) return { success: false };
     const payload = await response.json() as { success?: boolean; action?: string | null };
     return { success: payload.success === true, action: payload.action };
@@ -451,7 +415,7 @@ async function readBody(request: Request): Promise<{ ok: true; text: string } | 
     if (!value) continue;
     size += value.byteLength;
     if (size > MAX_BODY_BYTES) {
-      await reader.cancel().catch(() => {});
+      void reader.cancel().catch(() => {});
       return { ok: false };
     }
     chunks.push(value);
@@ -473,14 +437,14 @@ function parseVerifyBody(contentType: string, raw: string): { token: string; ret
       const data = JSON.parse(trimmed) as { token?: unknown; returnTo?: unknown };
       if (!data || typeof data !== "object" || Array.isArray(data)) return null;
       return {
-        token: typeof data.token === "string" ? data.token.trim() : "",
+        token: typeof data.token === "string" ? data.token : "",
         returnTo: typeof data.returnTo === "string" ? data.returnTo : "",
         json: true,
       };
     }
     const params = new URLSearchParams(raw);
     return {
-      token: (params.get("token") ?? "").trim(),
+      token: params.get("token") ?? "",
       returnTo: params.get("returnTo") ?? "",
       json: false,
     };
@@ -509,18 +473,21 @@ async function handleVerify(request: Request, options: TurnstileGateOptions): Pr
   if (config.mode === "off" || !config.gateSecret || !config.turnstileSecret) {
     return new Response("Not Found", { status: 404, headers: privateHeaders() });
   }
-  const body = await readBody(request);
+  const body = await readBody(request).catch(() => null);
   const contentType = request.headers.get("content-type")?.toLowerCase() ?? "";
-  if (!body.ok) return verifyFailure(contentType.includes("json"), config, "/");
-  const parsed = parseVerifyBody(contentType, body.text);
-  if (!parsed || !parsed.token) return verifyFailure(parsed?.json ?? contentType.includes("json"), config, sanitizeReturnTo(parsed?.returnTo));
+  const parsed = body?.ok ? parseVerifyBody(contentType, body.text) : null;
+  if (!parsed || parsed.token.length > 4096) {
+    return new Response(null, { status: 400, headers: privateHeaders() });
+  }
   const returnTo = sanitizeReturnTo(parsed.returnTo);
+  const token = parsed.token.trim();
+  if (!token) return verifyFailure(parsed.json, config, returnTo);
   const nowMs = options.now?.() ?? Date.now();
   const context = clientContext(request, config, nowMs);
   const verifier = options.verifier ?? ((input) => verifyTurnstileWithCloudflare(input.token, input.secret, input.ip, options.fetchImpl));
   let result: TurnstileVerifyResult;
   try {
-    result = await verifier({ token: parsed.token, secret: config.turnstileSecret, ip: context.ip });
+    result = await verifier({ token, secret: config.turnstileSecret, ip: context.ip });
   } catch {
     result = { success: false };
   }
@@ -561,12 +528,18 @@ export async function handleTurnstileGate(request: Request, options: TurnstileGa
     if (config.mode === "off") return null;
     if (!isProtectedRequest(request, url.pathname, config)) return null;
     if (isSafeBypassPath(url.pathname)) return null;
-    if (options.isVerifiedCrawler?.(request)) return null;
     if (config.allowLoggedIn && hasSessionCookie(request.headers.get("cookie"))) return null;
-    const country = options.lookupCountry ? options.lookupCountry(request) : lookupCountryHeader(request);
+    const country = options.lookupCountry
+      ? options.lookupCountry(request)
+      : config.trustedHops > 0 ? lookupCountryHeader(request) : null;
     if (!countryIsTargeted(country, config.countries)) return null;
     const nowMs = options.now?.() ?? Date.now();
     const context = clientContext(request, config, nowMs);
+    try {
+      if (await options.isVerifiedCrawler?.(request, context.ip)) return null;
+    } catch {
+      // An unavailable crawler service cannot grant an exemption.
+    }
     const verdict = verifyPassCookie(readCookie(request.headers.get("cookie"), PASS_COOKIE_NAME), config.gateSecret, {
       ip: context.network,
       ua: context.ua,
@@ -578,7 +551,10 @@ export async function handleTurnstileGate(request: Request, options: TurnstileGa
       console.info(`[velog-web] turnstile gate shadow ${url.pathname} reason=${verdict.reason} country=${country ?? "unknown"}`);
       return null;
     }
-    if (isGraphqlPath(url.pathname)) return graphqlChallenge();
+    if (isGraphqlPath(url.pathname)) {
+      const challenge = graphqlChallenge();
+      return request.method === "HEAD" ? new Response(null, challenge) : challenge;
+    }
     const html = renderChallengePage({ siteKey: config.siteKey, returnTo: sanitizeReturnTo(`${url.pathname}${url.search}`) });
     if (request.method.toUpperCase() === "HEAD") {
       return new Response(null, { status: 403, headers: challengeResponse(html).headers });

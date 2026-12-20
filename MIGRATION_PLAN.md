@@ -58,7 +58,7 @@ Vercel에 종속되지 않고 자체 서버(Docker/EC2/K8s + Bun/Node)에서 풀
   4. 로컬 API 프록시 (`/proxy/*`는 `VELOG_LOCAL_PROXY=1`일 때만, 아니면 `404`)
   5. Turnstile 봇 게이트 (`vl_clear` 쿠키, `POST /__challenge/verify`)
   6. Rate Limit (`429`, `X-RateLimit-*`)
-  7. Redis SSR HTML 캐시 (비로그인 `GET`/`HEAD` HTML, 키 `ssr:${pathname}${search}`, `X-Velog-Cache`)
+  7. Redis SSR HTML 캐시 (비로그인 `GET`/`HEAD` HTML, 키 `velog-web:${namespace}:ssr:v1:${pathname}${search}`, `X-Velog-Cache`)
   8. TanStack Start SSR (`ssrHandler.fetch`)
 - 리소스/리다이렉트 라우트(`/ads.txt`, `/@:username` → 302 `/@:username/posts`)는 TanStack Start 파일 라우트의 `server.handlers.GET`으로 깔끔하게 처리.
 
@@ -108,9 +108,13 @@ Vercel에 종속되지 않고 자체 서버(Docker/EC2/K8s + Bun/Node)에서 풀
 3. **Milestone 3 (완료 — `velog-io/velog` 기존 포팅 페이지 전체 통합, 단일 앱 완성)**:
    - `velog/apps/web`의 홈(`/trending`, `/recent`, `/feed`), `/search`, `/@:username/*`, `/notifications`, `/setting`, `/trending-writers` CSS Modules 컴포넌트 통합.
 4. **Milestone 4 (완료 — Redis SSR HTML 캐시, Rate Limit, Turnstile 봇 게이트)**:
-   - `src/server/redisClient.ts`: Bun `RedisClient`. `REDIS_URL` 또는 `REDIS_HOST`가 없으면 연결하지 않는다. 장애·타임아웃은 fail-open.
-   - `src/server/ssrCache.ts`: 비로그인 `GET`/`HEAD`의 `text/html` `200`만 `ssr:${pathname}${normalizedSearch}`로 캐시. `access_token`/`refresh_token`, 비공개 경로, `Set-Cookie`, `Cache-Control: no-store|private`는 캐시하지 않는다. `X-Velog-Cache: HIT|MISS|BYPASS`.
-   - `src/server/rateLimit.ts`: 기본 off. Redis `INCR`+`EXPIRE`, 미설정 시 상한이 있는 메모리 Map. `X-Forwarded-For`의 rightmost Nth IP. 초과 시 `429` + `Retry-After`.
-   - `src/server/turnstileGate.ts`: `vl_clear` HMAC 쿠키, 기본 모드 `off`, 대상 국가 기본 `SG,CN`, `POST /__challenge/verify`, 포스트 상세·`/graphql` 게이트. 캐시보다 먼저 실행.
-   - 단위/통합 테스트: `ssrCache.test.ts`, `rateLimit.test.ts`, `turnstileGate.test.ts`, `request.test.ts`.
+   - `src/server/redisClient.ts`는 `REDIS_URL` 또는 `REDIS_HOST`가 없으면 연결하지 않는다. 자동 재연결과 오프라인 큐를 끄고 대기 작업을 최대 128개로 제한한다. 800ms 타임아웃이나 연결 오류 시 클라이언트를 폐기하고 5초간 연결을 중단한다. 이미 전송된 명령은 실행될 수 있어 재시도하지 않는다.
+   - `src/server/ssrCache.ts`는 Redis 설정 시 기본 활성화한다. 비로그인 GET으로 받은 200 HTML과 재사용 가능한 헤더를 스트리밍 완료 시 비동기로 저장한다. HEAD는 조회만 한다. 직렬화 후 1 MiB를 넘는 응답, 중단된 스트림, 세션 쿠키, 비공개 경로, Set-Cookie, 요청별 헤더, Accept-Encoding 이외의 Vary, private/no-store/no-cache는 제외한다. TTL은 `SSR_CACHE_TTL_SECONDS`(기본 60초), max-age, s-maxage 중 최솟값으로 제한하며 0이면 저장하지 않는다.
+   - 캐시 키는 `velog-web:${namespace}:ssr:v1:${pathname}${normalizedSearch}`이다. `SSR_CACHE_NAMESPACE`는 기본적으로 `NODE_ENV` 또는 `development`이며, 빌드별 정적 파일이 다르면 환경과 배포 ID를 함께 지정한다. 같은 이름의 쿼리 값 순서는 유지한다. 응답 헤더는 `X-Velog-Cache`로 HIT, MISS, BYPASS를 구분한다.
+   - `src/server/rateLimit.ts`는 기본 off다. Redis의 EVAL로 INCR, TTL, 필요 시 EXPIRE를 원자적으로 실행한다. Redis 미설정 시에만 프로세스별 메모리 카운터를 쓴다. 설정된 Redis의 장애 및 복구 대기 중에는 제한 헤더 없이 통과시킨다. 한도 초과 시 429와 Retry-After를 반환한다.
+   - `RATE_LIMIT_TRUSTED_HOPS`, `TURNSTILE_GATE_TRUSTED_HOPS`는 각각 X-Forwarded-For의 오른쪽 N번째 주소를 선택한다(기본 1). 주소가 없거나 유효하지 않으면 srvx의 연결 주소를 사용하고, 둘 다 없으면 요청 제한을 건너뛴다. 직접 연결 환경에서는 두 설정 모두 0으로 지정한다.
+   - `src/server/turnstileGate.ts`는 기본 off이며 포스트 상세와 /graphql에서 캐시보다 먼저 실행한다. 기본 대상은 SG,CN이다. `POST /__challenge/verify`로 검증 후 기존 서비스와 호환되는 vl_clear 쿠키를 발급한다. 비어 있지 않은 `TURNSTILE_SITE_KEY`, `VITE_TURNSTILE_SITE_KEY`, 기존 공개 키 `0x4AAAAAAARRng9sFKpsJomI` 순으로 선택하며 운영 시 비밀 키와 짝이 맞아야 한다.
+   - 기존 클라이언트의 geoip-country DB 대신 신뢰하는 프록시의 CF-IPCountry, CloudFront-Viewer-Country, X-Country-Code 순으로 국가를 결정한다. 프록시에서 세 헤더의 외부 입력을 모두 제거하고 국가를 설정해야 한다. 홉 수 0은 국가 헤더를 무시한다. 국가 미상은 `*` 설정에서만 차단 대상이다. 운영 전 log 모드에서 분류를 확인한다.
+   - `TURNSTILE_GATE_VERIFY_CRAWLERS=true`로 설정하면 Google의 googlebot 및 user-triggered-fetchers-google CIDR 목록을 HTTPS로 받아 1시간 캐시한다. 기본값은 false다. 조회 실패 시 예외를 허용하지 않고 1분 후 다시 조회한다. User-Agent만으로 통과시키지 않는다.
+   - 서버 테스트는 `bun test src/server`로 실행한다. redis-server가 PATH에 있으면 임시 로컬 Redis로 동시 증가, 만료 복구, 윈도 경계도 검증한다.
    - 시각적 회귀 테스트와 카나리 트래픽 전환은 운영 배포 단계에서 진행.

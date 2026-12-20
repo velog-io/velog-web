@@ -36,9 +36,10 @@ describe('ssr cache key and eligibility', () => {
   test('sorts query parameters and keeps the pathname', () => {
     const left = ssrCacheKey(new URL('http://localhost/search?b=2&a=1&a=0'));
     const right = ssrCacheKey(new URL('http://localhost/search?a=0&a=1&b=2'));
-    expect(left).toBe('ssr:/search?a=0&a=1&b=2');
-    expect(right).toBe(left);
-    expect(ssrCacheKey(new URL('http://localhost/'))).toBe('ssr:/');
+    expect(left).toBe('velog-web:development:ssr:v1:/search?a=1&a=0&b=2');
+    expect(right).not.toBe(left);
+    expect(ssrCacheKey(new URL('http://localhost/search?a=1&a=0&b=2'))).toBe(left);
+    expect(ssrCacheKey(new URL('http://localhost/'))).toBe('velog-web:development:ssr:v1:/');
   });
 
   test('session cookies and private routes bypass', () => {
@@ -67,7 +68,7 @@ describe('applySsrCache', () => {
     expect(first.headers.get('X-Velog-Cache')).toBe('MISS');
     expect(await first.text()).toBe('<p>public</p>');
     expect(cache.stats().sets).toBe(1);
-    expect(cache.values.get('ssr:/@user/hello?a=1&b=2')?.ttl).toBe(60);
+    expect(cache.values.get('velog-web:development:ssr:v1:/@user/hello?a=1&b=2')?.ttl).toBe(60);
 
     const second = await applySsrCache(new Request('http://localhost/@user/hello?a=1&b=2'), next, { store: cache.store, env: {} });
     expect(second.headers.get('X-Velog-Cache')).toBe('HIT');
@@ -87,8 +88,9 @@ describe('applySsrCache', () => {
   test('uses SSR_CACHE_TTL_SECONDS and skips the store when disabled or unconfigured', async () => {
     const cache = memoryStore();
     const next = async () => html('<p>x</p>');
-    await applySsrCache(new Request('http://localhost/recent'), next, { store: cache.store, env: { SSR_CACHE_TTL_SECONDS: '15' } });
-    expect(cache.values.get('ssr:/recent')?.ttl).toBe(15);
+    const miss = await applySsrCache(new Request('http://localhost/recent'), next, { store: cache.store, env: { SSR_CACHE_TTL_SECONDS: '15' } });
+    await miss.text();
+    expect(cache.values.get('velog-web:development:ssr:v1:/recent')?.ttl).toBe(15);
     const reads = cache.stats().gets;
 
     const disabled = await applySsrCache(new Request('http://localhost/recent'), next, {
@@ -110,7 +112,7 @@ describe('applySsrCache', () => {
 
   test('never stores or serves cache for session cookies, unsafe methods, or private routes', async () => {
     const cache = memoryStore();
-    cache.values.set('ssr:/', { value: '<p>cached</p>', ttl: 60 });
+    cache.values.set('velog-web:development:ssr:v1:/', { value: '<p>cached</p>', ttl: 60 });
     const cases = [
       new Request('http://localhost/', { headers: { cookie: 'refresh_token=secret' } }),
       new Request('http://localhost/', { method: 'POST' }),
@@ -122,7 +124,7 @@ describe('applySsrCache', () => {
       expect(response.headers.get('X-Velog-Cache')).toBe('BYPASS');
       expect(await response.text()).toBe('<p>live</p>');
     }
-    expect(cache.values.get('ssr:/')?.value).toBe('<p>cached</p>');
+    expect(cache.values.get('velog-web:development:ssr:v1:/')?.value).toBe('<p>cached</p>');
     expect(cache.stats().sets).toBe(0);
   });
 
@@ -138,6 +140,7 @@ describe('applySsrCache', () => {
     for (const sample of responses) {
       const response = await applySsrCache(new Request('http://localhost/post'), async () => sample, { store: cache.store, env: {} });
       expect(response.headers.get('X-Velog-Cache')).toBe('MISS');
+      await response.text();
     }
     expect(cache.stats().sets).toBe(0);
   });
@@ -150,6 +153,7 @@ describe('applySsrCache', () => {
       return html('<p>should-not-stick</p>');
     }, { store: cache.store, env: {} });
     expect(head.headers.get('X-Velog-Cache')).toBe('MISS');
+    expect(head.body).toBeNull();
     expect(cache.stats().sets).toBe(0);
 
     const broken: SsrCacheStore = {
@@ -169,4 +173,104 @@ describe('applySsrCache', () => {
     expect(await response.text()).toBe('<p>origin</p>');
     expect(calls).toBe(2);
   });
+});
+
+test('HIT replays invariant headers and exact bytes in an isolated namespace', async () => {
+  const cache = memoryStore();
+  const request = new Request('https://example.com/recent');
+  const env = { SSR_CACHE_NAMESPACE: 'canary' };
+  const headers = {
+    'Content-Type': 'text/html; charset=UTF-8', 'Content-Language': 'ko',
+    'Content-Security-Policy': "default-src 'self'", 'X-Frame-Options': 'DENY',
+    'Cache-Control': 'public, max-age=40, s-maxage=15', Vary: 'Accept-Encoding',
+  };
+  const render = () => applySsrCache(request, async () => html('안녕', headers), { env, store: cache.store });
+  cache.values.set('ssr:/recent', { value: 'legacy', ttl: 60 });
+  expect(await (await render()).text()).toBe('안녕');
+  expect(cache.values.get('velog-web:canary:ssr:v1:/recent')?.ttl).toBe(15);
+  const hit = await render();
+  expect(hit.headers.get('X-Velog-Cache')).toBe('HIT');
+  for (const [name, value] of Object.entries(headers)) expect(hit.headers.get(name)).toBe(value);
+  expect(hit.headers.get('Content-Length')).toBe('6');
+  expect(await hit.text()).toBe('안녕');
+  expect(ssrCacheKey(new URL(request.url), { NODE_ENV: 'production' })).toContain(':production:');
+});
+
+test('skips revalidation, unsafe variants and per-request metadata, caps origin freshness', async () => {
+  for (const [name, value] of [
+    ['cache-control', 'No-Cache'], ['cache-control', 'max-age=0'], ['cache-control', 's-maxage="0"'],
+    ['vary', '*'], ['vary', 'Cookie'], ['vary', 'Accept-Encoding, Accept-Language'],
+    ['content-security-policy', "script-src 'nonce-123'"], ['x-request-id', 'unique'],
+  ]) {
+    const cache = memoryStore();
+    const response = await applySsrCache(new Request('https://example.com/'), async () =>
+      html('live', { 'Content-Type': 'text/html', [name]: value }), { store: cache.store, env: {} });
+    expect(await response.text()).toBe('live');
+    expect(cache.stats().sets).toBe(0);
+  }
+  const cache = memoryStore();
+  const response = await applySsrCache(new Request('https://example.com/'), async () =>
+    html('live', { 'Content-Type': 'text/html', 'cache-control': 'max-age=12' }), { store: cache.store, env: {} });
+  await response.text();
+  expect([...cache.values.values()][0].ttl).toBe(12);
+});
+
+test('streams the first byte before EOF and finishes before Redis writes resolve', async () => {
+  let source!: ReadableStreamDefaultController<Uint8Array>;
+  let finish!: () => void;
+  let writing = false;
+  const stream = new ReadableStream<Uint8Array>({ start(c) { source = c; c.enqueue(Buffer.from('a')); } });
+  const response = await applySsrCache(new Request('https://example.com'), async () =>
+    new Response(stream, { headers: { 'content-type': 'text/html' } }), {
+      env: {}, store: { get: async () => null, set: async () => {
+        writing = true;
+        await new Promise<void>(resolve => { finish = resolve; });
+      } },
+    });
+  const reader = response.body!.getReader();
+  expect((await reader.read()).value?.[0]).toBe(97);
+  expect(writing).toBe(false);
+  source.close();
+  expect((await reader.read()).done).toBe(true);
+  expect(writing).toBe(true);
+  finish();
+});
+
+test('oversize, interrupted and cancelled streams never publish partial entries', async () => {
+  const cache = memoryStore();
+  const render = (body: BodyInit) => applySsrCache(new Request('https://example.com/'), async () =>
+    new Response(body, { headers: { 'content-type': 'text/html' } }), { store: cache.store, env: {} });
+  const large = '한'.repeat(400000);
+  expect(await (await render(large)).text()).toBe(large);
+  for (const cancel of [true, false]) {
+    let source!: ReadableStreamDefaultController<Uint8Array>;
+    const response = await render(new ReadableStream({ start(c) { source = c; c.enqueue(Buffer.from('a')); } }));
+    const reader = response.body!.getReader();
+    await reader.read();
+    if (cancel) await reader.cancel();
+    else {
+      source.error(new Error('interrupted'));
+      await expect(reader.read()).rejects.toThrow('interrupted');
+    }
+  }
+  expect(cache.stats().sets).toBe(0);
+});
+
+test('request revalidation bypasses the cache and malformed or expired entries are misses', async () => {
+  const cache = memoryStore();
+  const url = new URL('https://example.com/');
+  const render = (headers?: HeadersInit) => applySsrCache(new Request(url, { headers }),
+    async () => html('fresh'), { env: {}, store: cache.store });
+  await (await render()).text();
+  for (const directive of ['no-cache', 'max-age=0']) {
+    expect((await render({ 'cache-control': directive })).headers.get('x-velog-cache')).toBe('BYPASS');
+  }
+  const key = ssrCacheKey(url);
+  const entry = JSON.parse(cache.values.get(key)!.value);
+  for (const value of ['legacy', JSON.stringify({ ...entry, created: Date.now() - 61000 })]) {
+    cache.values.set(key, { ttl: 60, value });
+    const response = await render();
+    expect(response.headers.get('x-velog-cache')).toBe('MISS');
+    expect(await response.text()).toBe('fresh');
+  }
 });

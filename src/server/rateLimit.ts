@@ -1,4 +1,5 @@
-import { getSharedRedis, type EnvLike } from "./redisClient";
+import { isIP } from "node:net";
+import { getSharedRedis, resolveRedisUrl, type EnvLike } from "./redisClient";
 
 export type { EnvLike };
 
@@ -18,6 +19,7 @@ export type RateLimitDecision =
 export type RateLimitOptions = {
   env?: EnvLike;
   store?: RateLimitStore;
+  redisProvider?: typeof getSharedRedis;
   now?: () => number;
 };
 
@@ -70,6 +72,15 @@ export function extractClientIp(forwardedFor: string | null | undefined, trusted
   return normalizeIp(parts[index] ?? "unknown");
 }
 
+export function resolveClientIp(request: Request & { ip?: string }, trustedHops: number): string {
+  if (trustedHops > 0) {
+    const forwarded = extractClientIp(request.headers.get("x-forwarded-for"), trustedHops);
+    if (isIP(forwarded)) return forwarded;
+  }
+  const peer = normalizeIp(request.ip ?? "");
+  return isIP(peer) ? peer : "unknown";
+}
+
 export function isRateLimitBypassPath(pathname: string): boolean {
   if (pathname === "/healthz" || pathname === "/ads.txt") return true;
   if (pathname === "/assets" || pathname.startsWith("/assets/")) return true;
@@ -88,17 +99,12 @@ export function createMemoryRateLimitStore(maxKeys = MEMORY_MAX_KEYS): RateLimit
         current.count += 1;
         return { count: current.count, resetAt: current.resetAt };
       }
-      if (entries.size >= maxKeys) {
-        for (const [entryKey, entry] of entries) {
-          if (entry.resetAt <= nowSec) entries.delete(entryKey);
-        }
-        while (entries.size >= maxKeys) {
-          const oldest = entries.keys().next().value;
-          if (oldest === undefined) break;
-          entries.delete(oldest);
-        }
-      }
       if (current) entries.delete(key);
+      // Fixed windows expire in insertion order. Only one slot is needed.
+      if (entries.size >= maxKeys) {
+        const oldest = entries.keys().next().value;
+        if (oldest !== undefined) entries.delete(oldest);
+      }
       const resetAt = nowSec + windowSeconds;
       entries.set(key, { count: 1, resetAt });
       return { count: 1, resetAt };
@@ -106,17 +112,12 @@ export function createMemoryRateLimitStore(maxKeys = MEMORY_MAX_KEYS): RateLimit
   };
 }
 
-export function createRedisRateLimitStore(env: EnvLike): RateLimitStore | null {
-  const redis = getSharedRedis(env);
+export function createRedisRateLimitStore(env: EnvLike, provider = getSharedRedis): RateLimitStore | null {
+  const redis = provider(env);
   if (!redis) return null;
   return {
     async increment(key, windowSeconds, nowMs) {
-      const count = await redis.incr(key);
-      let ttl = await redis.ttl(key);
-      if (ttl < 0) {
-        await redis.expire(key, windowSeconds);
-        ttl = windowSeconds;
-      }
+      const [count, ttl] = await redis.incrementWindow(key, windowSeconds);
       const resetAt = Math.floor(nowMs / 1000) + Math.max(1, ttl);
       return { count, resetAt };
     },
@@ -125,8 +126,9 @@ export function createRedisRateLimitStore(env: EnvLike): RateLimitStore | null {
 
 let memoryFallback: RateLimitStore | null = null;
 
-function defaultStore(env: EnvLike): RateLimitStore {
-  return createRedisRateLimitStore(env) ?? (memoryFallback ??= createMemoryRateLimitStore());
+function defaultStore(env: EnvLike, provider = getSharedRedis): RateLimitStore | null {
+  if (resolveRedisUrl(env)) return createRedisRateLimitStore(env, provider);
+  return memoryFallback ??= createMemoryRateLimitStore();
 }
 
 function rateLimitHeaders(max: number, count: number, resetAt: number): Record<string, string> {
@@ -145,10 +147,12 @@ export async function applyRateLimit(request: Request, options: RateLimitOptions
 
   const windowSeconds = parsePositiveInt(env.RATE_LIMIT_WINDOW_SECONDS, 60);
   const max = parsePositiveInt(env.RATE_LIMIT_MAX_REQUESTS, 120);
-  const trustedHops = parsePositiveInt(env.RATE_LIMIT_TRUSTED_HOPS, 1);
+  const trustedHops = env.RATE_LIMIT_TRUSTED_HOPS?.trim() === "0" ? 0 : parsePositiveInt(env.RATE_LIMIT_TRUSTED_HOPS, 1);
   const nowMs = options.now?.() ?? Date.now();
-  const ip = extractClientIp(request.headers.get("x-forwarded-for"), trustedHops);
-  const store = options.store ?? defaultStore(env);
+  const ip = resolveClientIp(request, trustedHops);
+  if (ip === "unknown") return { limited: false };
+  const store = options.store ?? defaultStore(env, options.redisProvider);
+  if (!store) return { limited: false };
   let result: RateLimitResult;
   try {
     result = await store.increment(`rl:${ip}`, windowSeconds, nowMs);
@@ -163,7 +167,7 @@ export async function applyRateLimit(request: Request, options: RateLimitOptions
   const retryAfter = Math.max(1, result.resetAt - Math.floor(nowMs / 1000));
   return {
     limited: true,
-    response: new Response("Too Many Requests", {
+    response: new Response(request.method === "HEAD" ? null : "Too Many Requests", {
       status: 429,
       headers: {
         ...headers,

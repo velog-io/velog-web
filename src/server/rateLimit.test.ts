@@ -48,7 +48,7 @@ describe('memory store', () => {
 describe('applyRateLimit', () => {
   test('is disabled by default and bypasses static paths without counting', async () => {
     const store = createMemoryRateLimitStore();
-    const open = await applyRateLimit(new Request('http://localhost/'), { env: {}, store, now: () => 0 });
+    const open = await applyRateLimit(Object.assign(new Request('http://localhost/'), { ip: '127.0.0.1' }), { env: {}, store, now: () => 0 });
     expect(open).toEqual({ limited: false });
 
     expect(isRateLimitBypassPath('/assets/app.js')).toBe(true);
@@ -63,7 +63,7 @@ describe('applyRateLimit', () => {
       expect(decision.limited).toBe(false);
       if (!decision.limited) expect(decision.headers).toBeUndefined();
     }
-    const counted = await applyRateLimit(new Request('http://localhost/'), { env: enabled, store, now: () => 0 });
+    const counted = await applyRateLimit(Object.assign(new Request('http://localhost/'), { ip: '127.0.0.1' }), { env: enabled, store, now: () => 0 });
     expect(counted.limited).toBe(false);
     if (!counted.limited) expect(counted.headers?.['X-RateLimit-Remaining']).toBe('1');
   });
@@ -104,7 +104,7 @@ describe('applyRateLimit', () => {
 
   test('fails open when the store throws and does not connect without Redis config', async () => {
     expect(createRedisRateLimitStore({})).toBeNull();
-    const decision = await applyRateLimit(new Request('http://localhost/'), {
+    const decision = await applyRateLimit(Object.assign(new Request('http://localhost/'), { ip: '127.0.0.1' }), {
       env: enabled,
       now: () => 0,
       store: {
@@ -115,4 +115,25 @@ describe('applyRateLimit', () => {
     });
     expect(decision).toEqual({ limited: false });
   });
+});
+
+test('direct peers have separate budgets, absent addresses do not share a bucket', async () => {
+  const env = { ...enabled, RATE_LIMIT_MAX_REQUESTS: '1' };
+  const store = createMemoryRateLimitStore();
+  const check = (ip: string, forwarded = ' , ', hops = '1') =>
+    applyRateLimit(Object.assign(new Request('https://example.com', {
+      headers: { 'x-forwarded-for': forwarded },
+    }), { ip }), { env: { ...env, RATE_LIMIT_TRUSTED_HOPS: hops }, store });
+  expect(await check('')).toEqual({ limited: false });
+  expect((await check('::ffff:192.0.2.1')).limited).toBe(false);
+  expect((await check('192.0.2.2')).limited).toBe(false);
+  expect((await check('192.0.2.1', '192.0.2.99', '0')).limited).toBe(true);
+});
+
+test('at capacity a renewed expired key keeps its slot and FIFO eviction stays bounded', async () => {
+  const store = createMemoryRateLimitStore();
+  for (let i = 0; i < 20000; i++) await store.increment(String(i), 60, 0);
+  expect((await store.increment('10000', 60, 1)).count).toBe(2);
+  expect((await store.increment('9999', 60, 1)).count).toBe(1);
+  expect((await store.increment('19999', 60, 60000)).count).toBe(1);
 });

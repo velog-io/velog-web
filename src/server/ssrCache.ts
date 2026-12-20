@@ -45,19 +45,11 @@ export function createRedisSsrStore(env: EnvLike): SsrCacheStore | null {
   };
 }
 
-export function ssrCacheKey(url: URL): string {
-  const pairs = [...url.searchParams.entries()];
-  pairs.sort((left, right) => {
-    if (left[0] === right[0]) {
-      if (left[1] === right[1]) return 0;
-      return left[1] < right[1] ? -1 : 1;
-    }
-    return left[0] < right[0] ? -1 : 1;
-  });
-  const search = pairs.length
-    ? `?${pairs.map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join("&")}`
-    : "";
-  return `ssr:${url.pathname}${search}`;
+export function ssrCacheKey(url: URL, env: EnvLike = {}): string {
+  const params = new URLSearchParams(url.search);
+  params.sort(); // Stable for repeated names.
+  const namespace = env.SSR_CACHE_NAMESPACE?.trim() || env.NODE_ENV?.trim() || "development";
+  return `velog-web:${namespace}:ssr:v1:${url.pathname}${params.size ? "?" + params : ""}`;
 }
 
 export function isSsrBypassPath(pathname: string): boolean {
@@ -91,26 +83,103 @@ function cacheTtl(env: EnvLike): number {
   return Math.min(86_400, Math.max(1, Math.trunc(parsed)));
 }
 
-function cacheControlBlocksStore(value: string | null): boolean {
-  if (!value) return false;
-  return /\bno-store\b/i.test(value) || /\bprivate\b/i.test(value);
+const MAX_ENTRY_BYTES = 1024 * 1024;
+
+// Only replay invariant metadata. Decline unfamiliar headers instead of dropping them.
+const CACHE_HEADERS = new Set([
+  "content-type", "content-language", "cache-control", "vary", "etag", "last-modified",
+  "link", "content-security-policy", "content-security-policy-report-only", "referrer-policy",
+  "strict-transport-security", "x-content-type-options", "x-frame-options", "permissions-policy",
+  "cross-origin-opener-policy", "cross-origin-resource-policy", "cross-origin-embedder-policy",
+  "x-robots-tag",
+]);
+
+function freshness(headers: Headers, limit: number): number {
+  const control = headers.get("cache-control") ?? "";
+  if (/\b(?:no-store|private|no-cache)\b/i.test(control)) return 0;
+  for (const directive of control.split(",")) {
+    if (!/^\s*(?:s-maxage|max-age)\b/i.test(directive)) continue;
+    const match = directive.match(/=\s*"?(\d+)"?\s*$/);
+    if (!match) return 0;
+    limit = Math.min(limit, Number(match[1]));
+  }
+  return limit;
 }
 
-function hasSetCookie(headers: Headers): boolean {
-  if (typeof headers.getSetCookie === "function" && headers.getSetCookie().length > 0) return true;
-  return headers.has("set-cookie");
+function supportedHeaders(headers: Headers): boolean {
+  if (!/^text\/html(?:\s*;|$)/i.test(headers.get("content-type") ?? "")) return false;
+  for (const [name, value] of headers) {
+    if (!CACHE_HEADERS.has(name)) return false;
+    if (name.startsWith("content-security-policy") && /'nonce-/i.test(value)) return false;
+  }
+  // The cached representation is always unencoded. Other variants need separate keys.
+  const vary = headers.get("vary");
+  return !vary || vary.trim().toLowerCase() === "accept-encoding";
 }
 
-function isCacheableResponse(response: Response): boolean {
-  if (response.status !== 200) return false;
-  const contentType = response.headers.get("content-type") ?? "";
-  if (!contentType.toLowerCase().includes("text/html")) return false;
-  if (hasSetCookie(response.headers)) return false;
-  if (cacheControlBlocksStore(response.headers.get("cache-control"))) return false;
-  return true;
+function readHit(value: string, head: boolean, env: EnvLike): Response | null {
+  if (Buffer.byteLength(value) > MAX_ENTRY_BYTES) return null;
+  try {
+    const entry = JSON.parse(value);
+    if (entry.version !== 1 || typeof entry.body !== "string" || !Array.isArray(entry.headers)) return null;
+    const headers = new Headers(entry.headers);
+    if (!supportedHeaders(headers) || !Number.isFinite(entry.created)) return null;
+    const age = Math.floor((Date.now() - entry.created) / 1000);
+    if (age < 0 || age >= freshness(headers, cacheTtl(env))) return null;
+    const bytes = Buffer.from(entry.body, "base64");
+    if (!bytes.length || bytes.toString("base64") !== entry.body) return null;
+    headers.set("Age", String(age));
+    headers.set("Content-Length", String(bytes.length));
+    headers.set("X-Velog-Cache", "HIT");
+    return new Response(head ? null : bytes, { headers });
+  } catch {
+    return null;
+  }
 }
 
-function withCacheHeader(response: Response, value: CacheHeader): Response {
+function streamAndCache(response: Response, store: SsrCacheStore, key: string, env: EnvLike): Response {
+  const headers = new Headers(response.headers);
+  const length = headers.has("content-length") ? Number(headers.get("content-length")) : null;
+  headers.delete("content-length");
+  const ttl = freshness(headers, cacheTtl(env));
+  if (!response.body || response.status !== 200 || !ttl || !supportedHeaders(headers) ||
+      (length !== null && length > MAX_ENTRY_BYTES) || response.headers.has("set-cookie")) return response;
+
+  const created = Date.now();
+  // Tap the downstream stream so backpressure and cancellation reach SSR. Only
+  // a successful flush can publish an entry. Redis never delays the last byte.
+  let buffer: Buffer | null = Buffer.alloc(0);
+  let size = 0;
+  const stream = response.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+    transform(chunk, controller) {
+      size += chunk.byteLength;
+      if (size > MAX_ENTRY_BYTES) buffer = null;
+      if (buffer) {
+        if (size > buffer.length) {
+          const larger = Buffer.allocUnsafe(Math.min(MAX_ENTRY_BYTES, Math.max(size, buffer.length * 2, 4096)));
+          buffer.copy(larger, 0, 0, size - chunk.byteLength);
+          buffer = larger;
+        }
+        buffer.set(chunk, size - chunk.byteLength);
+      }
+      controller.enqueue(chunk);
+    },
+    flush() {
+      if (!buffer || !size || (length !== null && size !== length)) return;
+      const remaining = ttl - Math.floor((Date.now() - created) / 1000);
+      if (remaining <= 0) return;
+      const body = buffer.subarray(0, size).toString("base64");
+      const entry = JSON.stringify({ version: 1, headers: [...headers], created, body });
+      if (Buffer.byteLength(entry) > MAX_ENTRY_BYTES) return;
+      void Promise.resolve().then(() => store.set(key, entry, remaining)).catch((error) => {
+        console.warn("[velog-web] SSR cache write failed", error instanceof Error ? error.message : error);
+      });
+    },
+  }));
+  return new Response(stream, response);
+}
+
+function withCacheHeader(request: Request, response: Response, value: CacheHeader): Response {
   const headers = new Headers(response.headers);
   headers.set("X-Velog-Cache", value);
   const cookies = readSetCookies(response.headers);
@@ -118,7 +187,9 @@ function withCacheHeader(response: Response, value: CacheHeader): Response {
     headers.delete("set-cookie");
     for (const cookie of cookies) headers.append("set-cookie", cookie);
   }
-  return new Response(response.body, {
+  const head = request.method === "HEAD";
+  if (head) void response.body?.cancel().catch(() => {});
+  return new Response(head ? null : response.body, {
     status: response.status,
     statusText: response.statusText,
     headers,
@@ -135,6 +206,7 @@ function readSetCookies(headers: Headers): string[] {
 function requestEligible(request: Request, url: URL): boolean {
   const method = request.method.toUpperCase();
   if (method !== "GET" && method !== "HEAD") return false;
+  if (!freshness(request.headers, 86400)) return false;
   if (hasSessionCookie(request.headers.get("cookie"))) return false;
   if (isSsrBypassPath(url.pathname)) return false;
   return true;
@@ -149,15 +221,15 @@ export async function applySsrCache(
   const store = options.store !== undefined ? options.store : createRedisSsrStore(env);
   const enabled = Boolean(store) && parseBool(env.SSR_CACHE_ENABLED, true);
   if (!enabled || !store) {
-    return withCacheHeader(await next(), "BYPASS");
+    return withCacheHeader(request, await next(), "BYPASS");
   }
 
   const url = new URL(request.url);
   if (!requestEligible(request, url)) {
-    return withCacheHeader(await next(), "BYPASS");
+    return withCacheHeader(request, await next(), "BYPASS");
   }
 
-  const key = ssrCacheKey(url);
+  const key = ssrCacheKey(url, env);
   let cached: string | null = null;
   try {
     cached = await store.get(key);
@@ -166,31 +238,10 @@ export async function applySsrCache(
     cached = null;
   }
   if (cached != null) {
-    const headers = new Headers({
-      "Content-Type": "text/html; charset=utf-8",
-      "Content-Length": String(Buffer.byteLength(cached)),
-      "X-Velog-Cache": "HIT",
-    });
-    return new Response(request.method.toUpperCase() === "HEAD" ? null : cached, { status: 200, headers });
+    const hit = readHit(cached, request.method === "HEAD", env);
+    if (hit) return hit;
   }
-
   const response = await next();
-  if (request.method.toUpperCase() !== "GET" || !isCacheableResponse(response)) {
-    return withCacheHeader(response, "MISS");
-  }
-
-  let body = "";
-  try {
-    body = await response.clone().text();
-  } catch {
-    return withCacheHeader(response, "MISS");
-  }
-  if (body.length > 0) {
-    try {
-      await store.set(key, body, cacheTtl(env));
-    } catch (error) {
-      console.warn("[velog-web] SSR cache write failed; failing open", error instanceof Error ? error.message : error);
-    }
-  }
-  return withCacheHeader(response, "MISS");
+  const miss = request.method === "GET" ? streamAndCache(response, store, key, env) : response;
+  return withCacheHeader(request, miss, "MISS");
 }
