@@ -1,0 +1,48 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun test
+      - run: bun run build
+      - name: Check production health and graceful shutdown
+        timeout-minutes: 1
+        env:
+          NODE_ENV: production
+          HOST: 127.0.0.1
+          PORT: 3000
+        run: |
+          bun run server.ts &
+          pid=$!
+          url="http://$HOST:$PORT/healthz"
+          curl -fsS --retry 5 --retry-connrefused -H 'Accept-Encoding: br' "$url" | jq -e '. == {"ok":true}'
+          curl -fsSI "$url" | grep -i '^cache-control: no-store'
+          kill -TERM "$pid"
+          wait "$pid"
+
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+      - run: terraform fmt -check
+      - run: terraform init -backend=false
+      - run: terraform validate
