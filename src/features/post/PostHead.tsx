@@ -80,7 +80,16 @@ export function PostHead({ post, headings, renderedAt, followed, onToggleFollow 
         )}
       </div>
       {showThumbnail && post.thumbnail && (
-        <img className={styles.thumbnail} src={post.thumbnail} alt={post.title} />
+        <img
+          className={styles.thumbnail}
+          src={post.thumbnail}
+          alt={post.title}
+          width={768}
+          height={432}
+          loading="eager"
+          fetchPriority="high"
+          decoding="async"
+        />
       )}
     </header>
   );

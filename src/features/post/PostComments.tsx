@@ -100,7 +100,9 @@ function useComposer(onSubmit: (value: string) => Promise<void>) {
 }
 
 function Avatar({ src, name }: { src: string | null | undefined; name: string }) {
-  if (src) return <img src={src} alt={name} />;
+  if (src) {
+    return <img src={src} alt={name} width={54} height={54} loading="lazy" decoding="async" />;
+  }
   const letter = name.trim().charAt(0).toUpperCase() || '?';
   return <span aria-hidden="true">{letter}</span>;
 }
@@ -147,7 +149,7 @@ function CommentBody({
       <div className={styles.itemHead}>
         <div className={styles.person}>
           {user ? (
-            <Link rel="author" to={`/@${user.username}/posts` as string} className={styles.avatar} aria-label={`${name} 프로필`}>
+            <Link rel="author" to={`/@${user.username}/posts` as string} className={styles.avatar} aria-label={`${user.username} 프로필`}>
               <Avatar src={user.profile.thumbnail} name={name} />
             </Link>
           ) : (

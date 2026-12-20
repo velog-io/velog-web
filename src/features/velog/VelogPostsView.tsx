@@ -118,8 +118,8 @@ export function VelogPostsView({
       ) : (
         <>
           <div>
-            {posts.map((post) => (
-              <FlatPostCard key={post.id} post={post} hideUser />
+            {posts.map((post, index) => (
+              <FlatPostCard key={post.id} post={post} index={index} hideUser />
             ))}
           </div>
           {hasMore && (

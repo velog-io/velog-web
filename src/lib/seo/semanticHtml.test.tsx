@@ -5,6 +5,8 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { DisplayDate } from '@/components/common/DisplayDate';
 import { FlatPostCard } from '@/components/common/FlatPostCard';
 import { PostCard } from '@/components/common/PostCard';
+import { PostCardGrid } from '@/components/common/PostCardGrid';
+import { VelogPostsView } from '@/features/velog/VelogPostsView';
 import { HomeFeedView } from '@/features/home/HomeFeedView';
 import { PostViewer } from '@/features/post/PostViewer';
 import { SeriesDetailView } from '@/features/series/SeriesDetailView';
@@ -26,6 +28,15 @@ async function renderView(view: ReactElement) {
   const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ['/'] }) });
   await router.load();
   return renderToString(<RouterProvider router={router} />);
+}
+
+function expectImage(html: string, src: string, width: number, height: number, loading: 'lazy' | 'eager', high = false) {
+  const image = html.match(/<img\b[^>]*>/g)?.find((tag) => tag.includes(`src="${src}"`));
+  expect(image).toContain(`width="${width}"`);
+  expect(image).toContain(`height="${height}"`);
+  expect(image).toContain(`loading="${loading}"`);
+  expect(image).toContain('decoding="async"');
+  expect(image?.includes('fetchPriority="high"')).toBe(high);
 }
 
 function expectPage(html: string, title: string) {
@@ -60,6 +71,35 @@ describe('semantic HTML in server-rendered views', () => {
     }
   });
 
+  test('post reserves the hero and avatar sizes and names comment links and mobile likes', async () => {
+    const commenter = { ...user, username: 'reader', profile: { ...user.profile, thumbnail: '/reader.png' } };
+    const comments = [{ ...post.comments[0], user: commenter }];
+    const html = await renderView(
+      <PostViewer post={{ ...post, comments }} html="" headings={[]} renderedAt={post.released_at} />,
+    );
+    expectImage(html, '/cover.png', 768, 432, 'eager', true);
+    expectImage(html, '/avatar.png', 128, 128, 'lazy');
+    expectImage(html, '/reader.png', 54, 54, 'lazy');
+    expect(html).toContain('aria-label="reader 프로필"');
+    expect(html).toContain(`aria-label="좋아요 ${post.likes}"`);
+  });
+
+  test('grid eagerly loads two covers and profile only one, prioritizing the first', async () => {
+    const posts = ['a', 'b', 'c'].map((id) => ({ ...post, id, thumbnail: `/${id}.png` }));
+    const grid = await renderView(<PostCardGrid posts={posts} forHome />);
+    expectImage(grid, '/a.png', 320, 167, 'eager', true);
+    expectImage(grid, '/b.png', 320, 167, 'eager');
+    expectImage(grid, '/c.png', 320, 167, 'lazy');
+    expectImage(grid, '/avatar.png', 24, 24, 'lazy');
+
+    const profile = await renderView(
+      <VelogPostsView username={user.username} userTags={{ tags: [], posts_count: 3 }} initialPosts={posts} />,
+    );
+    expectImage(profile, '/a.png', 768, 402, 'eager', true);
+    expectImage(profile, '/b.png', 768, 402, 'lazy');
+    expectImage(profile, '/c.png', 768, 402, 'lazy');
+  });
+
   for (const Card of [PostCard, FlatPostCard]) {
     test(`${Card.name} exposes a titled article with author and publication time`, async () => {
       const html = await renderView(<Card post={post} />);
@@ -67,7 +107,8 @@ describe('semantic HTML in server-rendered views', () => {
       expect(html).toContain(`>${post.title}</h2>`);
       expect(html).toContain(`<time dateTime="${post.released_at}">`);
       expect(html).toContain('rel="author"');
-      expect(html).toContain(`src="/cover.png" alt="${post.title}"`);
+      expect(html).toContain(`aria-label="${post.title}"`);
+      expect(html).toContain('src="/cover.png" alt=""');
     });
   }
 
@@ -97,6 +138,7 @@ describe('semantic HTML in server-rendered views', () => {
       </main>,
     );
     expectPage(html, user.profile.display_name);
+    expectImage(html, '/avatar.png', 128, 128, 'lazy');
     expect(html).toMatch(/<nav[^>]*aria-label="블로그 메뉴"/);
   });
 

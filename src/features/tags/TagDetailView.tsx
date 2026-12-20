@@ -56,8 +56,8 @@ export function TagDetailView({ tagName, tagInfo, initialPosts }: TagDetailViewP
       ) : (
         <>
           <div>
-            {posts.map((post) => (
-              <FlatPostCard key={post.id} post={post} />
+            {posts.map((post, index) => (
+              <FlatPostCard key={post.id} post={post} index={index} />
             ))}
           </div>
           {hasMore && (
