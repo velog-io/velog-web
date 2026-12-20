@@ -25,8 +25,8 @@ secrets     = {}
 # redis_ec2_instance_type = "t4g.micro"
 
 cpu_architecture = "ARM64"
-cpu              = 1024
-memory           = 2048
+cpu              = 2048
+memory           = 4096
 # container_insights = false
 # log_retention_days = 14
 

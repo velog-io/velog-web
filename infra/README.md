@@ -127,6 +127,8 @@ Settings → Secrets and variables → Actions → Variables에 다음 값을 �
 
 CI가 서비스의 현재 태스크 정의에서 이미지를 교체해 롤링 배포한다. Terraform은 생성 후 `task_definition`과 `desired_count` 변경을 무시한다. CPU, 메모리, 환경 변수 등을 바꾸면 새 정의의 이미지까지 확인하고 해당 리비전을 서비스에 별도로 반영해야 다음 CI 배포에도 유지된다. 자동 확장을 끄면 ECS에서 태스크 수를 관리한다.
 
+운영 서비스가 `velog-web:12`(1 vCPU, 2 GiB)에서 배포될 때는 워크플로가 이미지와 함께 태스크 사양을 2 vCPU, 4 GiB로 변경한다. 이후 리비전에서는 서비스에 설정된 사양을 유지한다.
+
 ### 정적 파일 배포
 
 Deploy는 Vite의 `--base`에 `ASSET_BASE_URL`을 전달한다. 로컬 빌드와 별도 인수 없이 빌드한 Docker 이미지는 `/`를 쓴다. 모든 이미지에 `dist/client/assets`가 포함된다.
@@ -178,7 +180,7 @@ curl -fsS -X POST "${APP_BASE_URL%/}/api/cache/purge" \
 
 ## 비용과 가용성
 
-- 기본 태스크는 1 vCPU, 메모리 2 GiB다. [Graviton ARM64의 Fargate 요금](https://aws.amazon.com/about-aws/whats-new/2021/11/aws-fargate-amazon-ecs-aws-graviton2-processors/)은 같은 사양의 x86보다 약 20% 낮다. 기존 amd64 서비스는 **먼저 ARM64 이미지를 새 태그로 빌드해 게시**한 뒤 `image_tag`와 `cpu_architecture`를 바꾸고 새 리비전을 서비스에 반영한다. 다음 CI 배포 전에 `DOCKER_PLATFORM`도 맞춘다.
+- 기본 태스크는 2 vCPU, 메모리 4 GiB다. [Graviton ARM64의 Fargate 요금](https://aws.amazon.com/about-aws/whats-new/2021/11/aws-fargate-amazon-ecs-aws-graviton2-processors/)은 같은 사양의 x86보다 약 20% 낮다. 기존 amd64 서비스는 **먼저 ARM64 이미지를 새 태그로 빌드해 게시**한 뒤 `image_tag`와 `cpu_architecture`를 바꾸고 새 리비전을 서비스에 반영한다. 다음 CI 배포 전에 `DOCKER_PLATFORM`도 맞춘다.
 - 모든 태스크는 온디맨드 Fargate로 실행한다. 현재 Fargate Spot은 구성하지 않는다. 향후 중단을 허용할 수 있는 워크로드에 한해 비용 절감 방안으로 검토할 수 있다.
 - Container Insights는 기본 비활성화하며 로그는 14일 보관한다. ECR은 태그가 있는 최신 이미지 10개를 유지하고 태그가 없는 이미지는 푸시 후 1일이 지나면 만료시킨다.
 - 프라이빗 서브넷에서는 NAT Gateway의 시간당·처리량 요금과 ECR API/DKR 및 CloudWatch Logs 인터페이스 엔드포인트의 AZ별 시간당·처리량 요금을 비교한다. S3 게이트웨이 엔드포인트로 이미지 레이어의 NAT 경유 비용을 줄일 수 있다. 외부 API에는 별도 인터넷 출구가 필요하다.

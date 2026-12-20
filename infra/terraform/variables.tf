@@ -72,12 +72,12 @@ variable "cpu_architecture" {
 
 variable "cpu" {
   type    = number
-  default = 1024
+  default = 2048
 }
 
 variable "memory" {
   type    = number
-  default = 2048
+  default = 4096
 }
 
 variable "desired_count" {
