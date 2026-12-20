@@ -21,10 +21,6 @@ memory           = 1024
 # container_insights = false
 # log_retention_days = 14
 
-fargate_base_count  = 1
-fargate_weight      = 1
-fargate_spot_weight = 3 # 0 for on-demand only
-
 enable_autoscaling = true
 min_capacity       = 2
 max_capacity       = 10

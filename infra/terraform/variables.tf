@@ -70,37 +70,6 @@ variable "cpu_architecture" {
   }
 }
 
-variable "fargate_base_count" {
-  type    = number
-  default = 1
-  validation {
-    condition     = var.fargate_base_count >= 0 && var.fargate_base_count <= 100000 && floor(var.fargate_base_count) == var.fargate_base_count
-    error_message = "fargate_base_count must be an integer from 0 to 100000."
-  }
-}
-
-variable "fargate_weight" {
-  type    = number
-  default = 1
-  validation {
-    condition     = var.fargate_weight >= 0 && var.fargate_weight <= 1000 && floor(var.fargate_weight) == var.fargate_weight
-    error_message = "fargate_weight must be an integer from 0 to 1000."
-  }
-}
-
-variable "fargate_spot_weight" {
-  type    = number
-  default = 3
-  validation {
-    condition     = var.fargate_spot_weight >= 0 && var.fargate_spot_weight <= 1000 && floor(var.fargate_spot_weight) == var.fargate_spot_weight
-    error_message = "fargate_spot_weight must be an integer from 0 to 1000."
-  }
-  validation {
-    condition     = var.fargate_weight > 0 || var.fargate_spot_weight > 0
-    error_message = "At least one Fargate capacity provider weight must be positive."
-  }
-}
-
 variable "cpu" {
   type    = number
   default = 512
