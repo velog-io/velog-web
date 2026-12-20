@@ -71,7 +71,7 @@ test('alternate links and negotiated posts round-trip encoded slugs and YAML', a
       expect(res.headers.get('content-type')).toBe('text/markdown; charset=utf-8');
       expect(res.headers.get('cache-control')).toBe('public, max-age=60, s-maxage=300');
       expect(res.headers.get('link')).toBe('<' + url + '>; rel="canonical"');
-      expect(res.headers.get('vary')).toBe('Accept');
+      expect(res.headers.get('vary')).toBe('Accept, Accept-Encoding');
       expect(res.headers.get('x-robots-tag')).toBe('noindex');
       expect(res.headers.get('x-velog-cache')).toBe('BYPASS');
       if (method === 'HEAD') {
