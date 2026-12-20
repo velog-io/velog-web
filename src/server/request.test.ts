@@ -48,10 +48,18 @@ describe('request pipeline order', () => {
       calls += 1;
       return new Response('unexpected');
     } };
-    const health = await handleRequest(new Request('http://localhost/healthz'), false, ssr);
-    expect(health.status).toBe(200);
-    expect(await health.json()).toEqual({ ok: true });
-    expect(health.headers.get('X-Velog-Cache')).toBeNull();
+    for (const method of ['GET', 'HEAD']) {
+      const health = await handleRequest(direct('/healthz', {
+        method, headers: { 'Accept-Encoding': 'br' },
+      }), false, ssr);
+      expect(health.status).toBe(200);
+      expect(health.headers.get('Cache-Control')).toBe('no-store');
+      expect(health.headers.get('Content-Encoding')).toBeNull();
+      expect(health.headers.get('Vary')).toBeNull();
+      expect(health.headers.get('X-Velog-Cache')).toBeNull();
+      if (method === 'HEAD') expect(health.body).toBeNull();
+      else expect(await health.json()).toEqual({ ok: true });
+    }
 
     const ads = await handleRequest(new Request('http://localhost/ads.txt'), false, ssr);
     expect(ads.status).toBe(200);
