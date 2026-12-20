@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { compressResponse } from './src/server/compression';
 import { createCrawlerLookup } from './src/server/crawlerLookup';
 import { discoveryResponse, markdownResponse, type GeoOptions } from './src/server/geoEndpoints';
 import { serve } from 'srvx';
@@ -34,6 +35,8 @@ const MIME_TYPES: Record<string, string> = {
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
   '.ttf': 'font/ttf',
+  '.xml': 'application/xml; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
 };
 
@@ -109,9 +112,7 @@ export async function handleRequest(
   options: HandleRequestOptions = {},
 ) {
   const response = await dispatch(request, proxyMode, ssrHandler, options);
-  if (request.method !== 'HEAD' || !response.body) return response;
-  void response.body.cancel().catch(() => {});
-  return new Response(null, response);
+  return compressResponse(request, response);
 }
 
 async function dispatch(request: Request, proxyMode: boolean, ssrHandler: SsrHandler, options: HandleRequestOptions) {
@@ -157,6 +158,9 @@ async function dispatch(request: Request, proxyMode: boolean, ssrHandler: SsrHan
 
   const markdown = await markdownResponse(request, url.pathname, options.geo);
   const response = markdown ?? await applySsrCache(request, () => ssrHandler.fetch(request), { ...options.ssrCache, env });
+
+  const cacheStatus = response.headers.get('X-Velog-Cache');
+  if (!markdown && cacheStatus) response.headers.set('X-Velog-SSR-Cache', cacheStatus);
 
   // Add Vary after HTML cache processing, including on hits from older entries.
   if (!markdown && isPostDetailPath(url.pathname) && /^text\/html\b/i.test(response.headers.get('content-type') ?? '')) {
