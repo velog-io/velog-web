@@ -1,10 +1,11 @@
 import { RedisClient } from 'bun';
 import { expect, test } from 'bun:test';
+import { createRedisRateLimitStore } from './rateLimitStore';
 import { createRedisProvider } from './redisClient';
 
 const executable = Bun.which('redis-server');
 
-test.skipIf(!executable)('disposable Redis initializes, repairs and expires fixed windows atomically', async () => {
+test.skipIf(!executable)('disposable Redis counts rolling views and serializes concurrent challenges and bans', async () => {
   const port = String(20000 + Math.floor(Math.random() * 30000));
   const password = crypto.randomUUID();
   const server = Bun.spawn([
@@ -26,15 +27,34 @@ test.skipIf(!executable)('disposable Redis initializes, repairs and expires fixe
     const provider = createRedisProvider({
       create: (url, options) => (connection = new RedisClient(url, options)),
     });
-    const redis = provider({ REDIS_URL: url })!;
-    const replies = await Promise.all(Array.from({ length: 16 }, () => redis.incrementWindow('rl:test', 60)));
-    expect(replies.map(([count]) => count).sort((a, b) => a - b)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
-    expect(await admin.ttl('rl:test')).toBeGreaterThan(0);
-    await admin.set('rl:test', '20');
-    expect(await redis.incrementWindow('rl:test', 1)).toEqual([21, 1]);
-    expect(await redis.incrementWindow('rl:test', 60)).toEqual([22, 1]);
+    const store = createRedisRateLimitStore({ REDIS_URL: url }, provider)!;
+    const budget = { ip: 'test', windowSeconds: 60, max: 120, inspect: false, enforce: true };
+    const replies = await Promise.all(Array.from({ length: 16 }, () => store.check(budget, Date.now())));
+    expect(replies.map(({ count }) => count).sort((a, b) => a - b)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+    expect(await admin.ttl('rl:{test}:views')).toBeGreaterThan(0);
+    const short = { ...budget, ip: 'short', windowSeconds: 1 };
+    expect((await store.check(short, Date.now())).count).toBe(1);
     await Bun.sleep(1100);
-    expect(await redis.incrementWindow('rl:test', 60)).toEqual([1, 60]);
+    expect((await store.check(short, Date.now())).count).toBe(1);
+
+    let proof: string | undefined;
+    for (let strike = 1; strike <= 3; strike++) {
+      const run = () => store.check({ ...budget, ip: 'burst', max: 1, proof }, Date.now());
+      expect((await run()).count).toBe(1);
+      const burst = await Promise.all(Array.from({ length: 20 }, run));
+      if (strike === 3) {
+        expect(burst.every(result => result.blocked)).toBe(true);
+        expect(await admin.ttl('rl:{burst}:block')).toBeGreaterThan(1795);
+      } else {
+        proof = burst[0].challenge;
+        expect(proof).toBeTruthy();
+        expect(burst.every(result => result.challenge === proof)).toBe(true);
+        expect(await admin.ttl('rl:{burst}:gate')).toBe(-1);
+        expect(await admin.llen('rl:{burst}:strikes')).toBe(strike);
+      }
+    }
+    expect((await store.check({ ...budget, ip: 'burst', inspect: true }, Date.now())).blocked).toBe(true);
+    expect((await store.check({ ...budget, ip: 'other' }, Date.now())).count).toBe(1);
   } finally {
     connection?.close();
     admin.close();

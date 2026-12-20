@@ -29,19 +29,23 @@ describe('client IP', () => {
   });
 });
 
+function budget(ip: string, windowSeconds: number) {
+  return { ip, windowSeconds, max: 120, inspect: false, enforce: true };
+}
+
 describe('memory store', () => {
   test('expires windows and evicts the oldest keys past capacity', async () => {
     const store = createMemoryRateLimitStore(2);
-    expect((await store.increment('a', 60, 0)).count).toBe(1);
-    expect((await store.increment('a', 60, 59_000)).count).toBe(2);
-    expect((await store.increment('a', 60, 60_000)).count).toBe(1);
+    expect((await store.check(budget('a', 60), 0)).count).toBe(1);
+    expect((await store.check(budget('a', 60), 59_000)).count).toBe(2);
+    expect((await store.check(budget('a', 60), 60_000)).count).toBe(2);
 
     const bounded = createMemoryRateLimitStore(2);
-    await bounded.increment('a', 100, 0);
-    await bounded.increment('b', 100, 0);
-    await bounded.increment('c', 100, 0);
-    expect((await bounded.increment('c', 100, 0)).count).toBe(2);
-    expect((await bounded.increment('a', 100, 0)).count).toBe(1);
+    await bounded.check(budget('a', 100), 0);
+    await bounded.check(budget('b', 100), 0);
+    await bounded.check(budget('c', 100), 0);
+    expect((await bounded.check(budget('c', 100), 0)).count).toBe(2);
+    expect((await bounded.check(budget('a', 100), 0)).count).toBe(1);
   });
 });
 
@@ -108,7 +112,7 @@ describe('applyRateLimit', () => {
       env: enabled,
       now: () => 0,
       store: {
-        async increment() {
+        async check() {
           throw new Error('redis down');
         },
       },
@@ -132,8 +136,8 @@ test('direct peers have separate budgets, absent addresses do not share a bucket
 
 test('at capacity a renewed expired key keeps its slot and FIFO eviction stays bounded', async () => {
   const store = createMemoryRateLimitStore();
-  for (let i = 0; i < 20000; i++) await store.increment(String(i), 60, 0);
-  expect((await store.increment('10000', 60, 1)).count).toBe(2);
-  expect((await store.increment('9999', 60, 1)).count).toBe(1);
-  expect((await store.increment('19999', 60, 60000)).count).toBe(1);
+  for (let i = 0; i < 20000; i++) await store.check(budget(String(i), 60), 0);
+  expect((await store.check(budget('10000', 60), 1)).count).toBe(2);
+  expect((await store.check(budget('9999', 60), 1)).count).toBe(1);
+  expect((await store.check(budget('19999', 60), 60000)).count).toBe(1);
 });

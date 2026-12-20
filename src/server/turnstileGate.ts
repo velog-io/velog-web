@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import { resolveClientIp, type EnvLike } from "./rateLimit";
+import { gateAnalytics, type GateReason } from "./gateAnalytics";
+import { resolveClientIp, type EnvLike, type RateLimitDecision } from "./rateLimit";
 
 export const PASS_COOKIE_NAME = "vl_clear";
 export const CHALLENGE_VERIFY_PATH = "/__challenge/verify";
@@ -12,7 +13,7 @@ const GRAPHQL_PATH = /^\/graphql\/?$/;
 const MAX_BODY_BYTES = 8 * 1024;
 const MIN_TTL_SECONDS = 300;
 const MAX_TTL_SECONDS = 604_800;
-const DEFAULT_TTL_SECONDS = 21_600;
+const DEFAULT_TTL_SECONDS = 900;
 const DEFAULT_COUNTRIES = ["XA", "CN", "XB", "XF", "XE"];
 const REQUIRED_GATE_KEYS = ["TURNSTILE_GATE_SECRET", "TURNSTILE_GATE_SITE_KEY", "TURNSTILE_GATE_SECRET_KEY"];
 
@@ -26,7 +27,7 @@ export type VerifyFailureReason =
   | "ip_mismatch"
   | "ua_mismatch";
 
-export type PassPayload = { exp: number; ip: string; ua: string };
+export type PassPayload = { exp: number; ip: string; ua: string; iat?: number; proof?: string };
 
 export type TurnstileVerifyResult = { success: boolean; action?: string | null };
 
@@ -205,6 +206,8 @@ export function signPassCookie(payload: PassPayload, secret: string): string {
     exp: payload.exp,
     ip: payload.ip,
     ua: payload.ua,
+    iat: payload.iat,
+    proof: payload.proof,
   }), "utf8").toString("base64url");
   const signature = createHmac("sha256", secret).update(`v1.${encoded}`).digest().toString("base64url");
   return `v1.${encoded}.${signature}`;
@@ -238,6 +241,8 @@ export function verifyPassCookie(
     if (!parsed || typeof parsed.exp !== "number" || !Number.isFinite(parsed.exp)) return { ok: false, reason: "malformed" };
     if (typeof parsed.ip !== "string" || typeof parsed.ua !== "string") return { ok: false, reason: "malformed" };
     payload = { exp: parsed.exp, ip: parsed.ip, ua: parsed.ua };
+    if (typeof parsed.iat === "number") payload.iat = parsed.iat;
+    if (typeof parsed.proof === "string") payload.proof = parsed.proof;
   } catch {
     return { ok: false, reason: "malformed" };
   }
@@ -269,17 +274,25 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;");
 }
 
-export function renderChallengePage(input: { siteKey: string; returnTo: string; error?: string }): string {
+export function renderChallengePage(input: {
+  siteKey: string;
+  returnTo: string;
+  error?: string;
+  reason?: Exclude<GateReason, "blocked">;
+  country?: string | null;
+}): string {
+  const reason = input.reason ?? "country";
+  const korean = reason === "rate_limit" && input.country === "KR";
   const siteKeyLiteral = JSON.stringify(input.siteKey).replace(/</g, "\\u003c");
   const returnTo = escapeHtml(input.returnTo);
   const error = input.error ? `<p role="alert">${escapeHtml(input.error)}</p>` : "";
   return `<!doctype html>
-<html lang="en">
+<html lang="${korean ? "ko" : "en"}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Verify you are human · Velog</title>
+<title>${korean ? "접속 확인" : "Verify you are human"} · Velog</title>
 <style>
   body {
     box-sizing: border-box;
@@ -305,16 +318,17 @@ export function renderChallengePage(input: { siteKey: string; returnTo: string; 
     [role="alert"] { color: #ff8787; }
   }
 </style>
+${gateAnalytics(reason, input.country)}
 </head>
 <body>
 <main>
 <img src="/favicons/favicon-96x96.png" width="48" height="48" alt="Velog">
-<h1>Verify you are human</h1>
-<p>This check helps protect Velog from bots.</p>
+<h1>${korean ? "잠시 접속을 확인할게요" : "Verify you are human"}</h1>
+<p>${korean ? "당신이 봇으로 의심됩니다.<br>아래 인증을 마치면 원래 페이지로 돌아갑니다." : "This check helps protect Velog from bots."}</p>
 ${error}
+<p id="verify-error" role="alert" hidden>${korean ? "인증에 실패했습니다. 다시 시도해 주세요." : VERIFY_FAILED_MESSAGE}</p>
 <form id="gate-form" method="POST" action="${CHALLENGE_VERIFY_PATH}">
 <input type="hidden" name="returnTo" value="${returnTo}">
-<input type="hidden" name="token" id="token" value="">
 <div id="cf-widget"></div>
 </form>
 </main>
@@ -324,9 +338,25 @@ window.onVelogTurnstile = function () {
     sitekey: ${siteKeyLiteral},
     action: "${TURNSTILE_GATE_ACTION}",
     size: window.innerWidth < 300 ? "compact" : "normal",
-    callback: function (token) {
-      document.getElementById("token").value = token;
-      document.getElementById("gate-form").submit();
+    callback: async function (token) {
+      const form = document.getElementById("gate-form");
+      try {
+        const response = await fetch(form.action, {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({token, returnTo: form.elements.returnTo.value})
+        });
+        if (response.status === 429) return location.reload();
+        const result = await response.json();
+        if (!response.ok || !result.ok) throw Error();
+        const go = () => { clearTimeout(fallback); location.replace(result.returnTo); };
+        const fallback = setTimeout(go, 500);
+        if (typeof gtag === "function") {
+          gtag("event", "${reason}_challenge_passed", {gate_country: gateCountry, event_callback: go});
+        }
+      } catch {
+        document.getElementById("verify-error").hidden = false;
+        turnstile.reset();
+      }
     }
   });
 };
@@ -476,7 +506,25 @@ function verifyFailure(json: boolean, config: GateConfig, returnTo: string): Res
   }));
 }
 
-async function handleVerify(request: Request, options: TurnstileGateOptions): Promise<Response> {
+function checkPass(request: Request, config: GateConfig, context: ReturnType<typeof clientContext>) {
+  return verifyPassCookie(readCookie(request.headers.get("cookie"), PASS_COOKIE_NAME), config.gateSecret, {
+    ip: context.network, ua: context.ua, nowSec: context.nowSec, bindIp: config.bindIp,
+  });
+}
+
+// Only a proof for the current IP challenge can resume the counter.
+export function rateProof(request: Request, options: TurnstileGateOptions): string | undefined {
+  if (!request.headers.get("cookie")?.includes(PASS_COOKIE_NAME + "=")) return;
+  const config = resolveGateConfig(options.env ?? process.env);
+  if (config.mode !== "enforce") return;
+  const ip = resolveClientIp(request, config.trustedHops);
+  const now = options.now?.() ?? Date.now();
+  const pass = checkPass(request, config, clientContext(request, ip, now));
+  if (!pass.ok) return;
+  return pass.payload.proof;
+}
+
+async function handleVerify(request: Request, options: TurnstileGateOptions, challenge?: string): Promise<Response> {
   if (request.method.toUpperCase() !== "POST") {
     return new Response("Method Not Allowed", { status: 405, headers: privateHeaders({ Allow: "POST" }) });
   }
@@ -507,6 +555,8 @@ async function handleVerify(request: Request, options: TurnstileGateOptions): Pr
     return verifyFailure(parsed.json, config, returnTo);
   }
   const cookieValue = signPassCookie({
+    iat: context.nowSec,
+    proof: challenge ?? rateProof(request, options),
     exp: context.nowSec + config.ttlSeconds,
     ip: context.network,
     ua: context.ua,
@@ -531,16 +581,27 @@ function isProtectedRequest(request: Request, pathname: string, config: GateConf
   return false;
 }
 
-export async function handleTurnstileGate(request: Request, options: TurnstileGateOptions = {}, overLimit: Response | null = null): Promise<Response | null> {
+export function isApiRequest(request: Request, pathname: string): boolean {
+  return isGraphqlPath(pathname) || pathname.startsWith("/api/") ||
+    pathname.startsWith("/_serverFn/") || !["GET", "HEAD"].includes(request.method);
+}
+
+export async function handleTurnstileGate(
+  request: Request, options: TurnstileGateOptions = {}, limit?: Extract<RateLimitDecision, { limited: true }>,
+): Promise<Response | null> {
+  const overLimit = limit?.response ?? null;
   const url = new URL(request.url);
-  if (url.pathname === CHALLENGE_VERIFY_PATH) return handleVerify(request, options);
+  if (url.pathname === CHALLENGE_VERIFY_PATH) {
+    if (limit?.blocked) return limit.response;
+    return handleVerify(request, options, limit?.challenge);
+  }
   try {
     const env = options.env ?? process.env;
     const config = resolveGateConfig(env);
     if (!overLimit && (config.mode === "off" || !isProtectedRequest(request, url.pathname, config))) return null;
     if (isSafeBypassPath(url.pathname)) return overLimit;
     const ip = resolveClientIp(request, config.trustedHops);
-    const country = overLimit ? null : options.lookupCountry?.(ip) ?? null;
+    const country = options.lookupCountry?.(ip) ?? null;
     if (!overLimit && !countryIsTargeted(country, config.countries)) return null;
     const nowMs = options.now?.() ?? Date.now();
     const context = clientContext(request, ip, nowMs);
@@ -549,22 +610,20 @@ export async function handleTurnstileGate(request: Request, options: TurnstileGa
     } catch {
       // An unavailable crawler service cannot grant an exemption.
     }
-    if (config.mode === "off") return overLimit;
-    const verdict = verifyPassCookie(readCookie(request.headers.get("cookie"), PASS_COOKIE_NAME), config.gateSecret, {
-      ip: context.network,
-      ua: context.ua,
-      nowSec: context.nowSec,
-      bindIp: config.bindIp,
-    });
-    if (verdict.ok) return config.mode === "enforce" ? null : overLimit;
-    if (config.mode === "log") {
-      console.info(`[velog-web] turnstile gate shadow ${url.pathname} reason=${verdict.reason} country=${country ?? "unknown"}`);
-      return overLimit;
+    if (limit?.blocked || config.mode === "off") return overLimit;
+    if (!overLimit) {
+      const verdict = checkPass(request, config, context);
+      if (verdict.ok && verdict.payload.iat !== undefined && verdict.payload.iat + config.ttlSeconds > context.nowSec) return null;
+      if (config.mode === "log") {
+        console.info(`[velog-web] turnstile gate shadow ${url.pathname} reason=${verdict.ok ? "ttl" : verdict.reason} country=${country ?? "unknown"}`);
+        return null;
+      }
     }
-    const api = isGraphqlPath(url.pathname) || url.pathname.startsWith("/api/") ||
-      url.pathname.startsWith("/_serverFn/") || !["GET", "HEAD"].includes(request.method);
+    if (config.mode !== "enforce") return overLimit;
+    const api = isApiRequest(request, url.pathname);
     const challenge = api ? graphqlChallenge() : challengeResponse(renderChallengePage({
       siteKey: config.siteKey, returnTo: sanitizeReturnTo(url.pathname + url.search),
+      reason: overLimit ? "rate_limit" : "country", country,
     }));
     const headers = new Headers(overLimit?.headers);
     challenge.headers.forEach((value, name) => headers.set(name, value));
