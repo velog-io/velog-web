@@ -62,6 +62,9 @@ export const Route = createRootRoute({
       ...OG_DEFAULTS,
     ],
     links: [
+      { rel: 'preconnect', href: 'https://velog.velcdn.com', crossOrigin: 'anonymous' },
+      { rel: 'dns-prefetch', href: 'https://images.velog.io' },
+      { rel: 'dns-prefetch', href: 'https://media.vlpt.us' },
       { rel: 'shortcut icon', href: '/favicon.ico' },
       { rel: 'icon', href: '/favicon.ico' },
       { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicons/favicon-32x32.png' },

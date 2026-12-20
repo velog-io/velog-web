@@ -22,7 +22,7 @@ const fetchDemoPostSSR = createServerFn({ method: 'GET' }).handler(async () => {
 
 export const Route = createFileRoute('/demo/post')({
   loader: () => fetchDemoPostSSR(),
-  head: () => noIndexHead(DEMO_POST.title + ' - velog 데모'),
+  head: ({ loaderData }) => noIndexHead(loaderData ? loaderData.post.title + ' - velog 데모' : 'velog 데모'),
   component: DemoPostRoute,
 });
 
