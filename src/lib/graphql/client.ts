@@ -18,6 +18,7 @@ type GraphqlFetchOptions = {
   query: string;
   variables?: Record<string, unknown>;
   cookieHeader?: string;
+  signal?: AbortSignal;
 };
 
 const DEFAULT_HOSTS: Record<ApiEndpoint, string> = {
@@ -169,6 +170,7 @@ export async function graphqlFetch<T>({
   query,
   variables,
   cookieHeader,
+  signal,
 }: GraphqlFetchOptions): Promise<T> {
   const host = getHost(endpoint).replace(/\/$/, '');
   const url = `${host}/graphql`;
@@ -184,6 +186,7 @@ export async function graphqlFetch<T>({
 
   const response = await fetch(url, {
     method: 'POST',
+    signal,
     headers,
     body: JSON.stringify({ query, variables }),
     credentials: isClient ? 'include' : 'omit',

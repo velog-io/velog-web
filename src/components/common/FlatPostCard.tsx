@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import userThumbnail from '@/assets/user-thumbnail.png';
 import type { PartialPost } from '@/lib/graphql/types';
 import { DisplayDate } from '@/components/common/DisplayDate';
+import { LikeIcon } from './PostIcons';
 import styles from './FlatPostCard.module.css';
 
 export type FlatPostCardProps = {
@@ -9,14 +10,6 @@ export type FlatPostCardProps = {
   index?: number;
   hideUser?: boolean;
 };
-
-function LikeIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path fill="currentColor" d="M18 1l-6 4-6-4-6 5v7l12 10 12-10v-7z" />
-    </svg>
-  );
-}
 
 function LockIcon() {
   return (
@@ -36,7 +29,7 @@ export function FlatPostCard({ post, index = 0, hideUser = false }: FlatPostCard
   const userUrl = `/@${username}/posts`;
 
   return (
-    <article className={styles.card}>
+    <article className={index === 0 ? `${styles.card} ${styles.first}` : styles.card}>
       {hideUser ? null : (
         <div className={styles.user}>
           <Link rel="author" to={userUrl as string}>

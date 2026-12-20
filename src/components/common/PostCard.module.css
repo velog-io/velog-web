@@ -31,18 +31,13 @@
   background: var(--bg-element3);
 }
 
-.thumbnail img,
-.skeletonThumb {
+.thumbnail img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   display: block;
   object-fit: cover;
-}
-
-.skeletonThumb {
-  background: var(--bg-element3);
 }
 
 .content {
@@ -156,27 +151,69 @@
   margin-right: 0.5rem;
 }
 
-.skeletonLine,
-.skeletonLineShort {
-  height: 0.875rem;
-  margin-bottom: 0.5rem;
-  border-radius: 4px;
+.skeleton {
+  pointer-events: none;
+}
+
+.skeleton .avatar,
+.skeletonAuthor,
+.skeletonLines > div {
   background: var(--bg-element3);
 }
 
-.skeletonLineShort {
+.skeletonAuthor,
+.skeletonLines > div {
+  height: 0.8125rem;
+  border-radius: 4px;
+}
+
+.skeletonAuthor {
+  width: 30%;
+  margin-right: auto;
+}
+
+.skeletonLines {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.skeletonLines > :first-child {
+  width: 72%;
+  height: 1.125rem;
+  margin: 0.1875rem 0 0.5rem;
+}
+
+.skeletonLines > :nth-child(3) {
+  width: 85%;
+}
+
+.skeletonLines > :last-child {
   width: 40%;
+  height: 0.6875rem;
+  margin: 1.75rem 0 0.25rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .skeletonLines,
+  .skeleton .thumbnail,
+  .skeleton .footer {
+    animation: pulse 1.2s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes pulse {
+  to { opacity: 0.5; }
 }
 
 @media (max-width: 1440px) {
-  .card:not(.home):not(.post) {
+  .card:where(:not(.home, .post)) {
     width: calc(25% - 2rem);
   }
 }
 
 @media (max-width: 1312px) {
-  .card:not(.home):not(.post) {
-    width: calc(33% - 1.8125rem);
+  .card:where(:not(.home, .post)) {
+    width: calc(100% / 3 - 2rem);
   }
 }
 

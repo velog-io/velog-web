@@ -1,16 +1,16 @@
+import { requestViewer } from '@/server/requestViewer';
 import { noIndexHead } from '@/lib/seo/geo';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
-import { getRequestHeader } from '@tanstack/react-start/server';
+import { getRequest, getRequestHeader } from '@tanstack/react-start/server';
 import { Header } from '@/components/common/Header';
 import { SavesView } from '@/features/saves/SavesView';
 import { getPostList } from '@/lib/graphql/post';
-import { getCurrentUser } from '@/lib/graphql/user';
 
 const fetchSavesSSR = createServerFn({ method: 'GET' }).handler(async () => {
   const cookie = getRequestHeader('cookie') ?? undefined;
   try {
-    const user = await getCurrentUser(cookie);
+    const user = await requestViewer(getRequest());
     if (!user) {
       return { posts: [], authenticated: false, username: null as string | null };
     }

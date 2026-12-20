@@ -1,5 +1,10 @@
 import { graphqlFetch } from '@/lib/graphql/client';
-import { CREATE_SERIES, EDIT_POST, GET_USER_SERIES_LIST, WRITE_POST } from '@/lib/graphql/post';
+import {
+  CREATE_POST_HISTORY, CREATE_SERIES, EDIT_POST, GET_LAST_POST_HISTORY,
+  GET_PUBLISH_SETTINGS, GET_WRITE_SERIES_LIST, WRITE_POST,
+} from '@/lib/graphql/post';
+
+const draftTimeoutMs = 12_000;
 
 export type WriteUser = {
   id: string;
@@ -14,6 +19,7 @@ export type WriteSeries = {
 
 export type EditablePost = {
   id: string;
+  updated_at: string;
   title: string;
   body: string;
   tags: string[];
@@ -26,11 +32,19 @@ export type EditablePost = {
   user: { id: string; username: string } | null;
 };
 
+export type PostHistory = {
+  title: string;
+  body: string;
+  created_at: string;
+};
+
 export type WriteLoaderData = {
   postId: string | null;
   user: WriteUser | null;
   post: EditablePost | null;
+  history: PostHistory | null;
   seriesList: WriteSeries[];
+  requiresTurnstile: boolean;
 };
 
 export type SavePostInput = {
@@ -44,6 +58,7 @@ export type SavePostInput = {
   urlSlug: string;
   thumbnail: string | null;
   seriesId: string | null;
+  token?: string | null;
 };
 
 export type SavedPost = {
@@ -52,19 +67,11 @@ export type SavedPost = {
   user: { id: string; username: string } | null;
 };
 
-const CURRENT_USER = `
-  query CurrentUser {
-    auth {
-      id
-      username
-    }
-  }
-`;
-
 const READ_POST_FOR_EDIT = `
   query ReadPostForEdit($id: ID) {
     post(id: $id) {
       id
+      updated_at
       title
       tags
       body
@@ -86,14 +93,14 @@ const READ_POST_FOR_EDIT = `
   }
 `;
 
-export async function loadWritePage(request: Request): Promise<WriteLoaderData> {
-  const url = new URL(request.url);
-  const postId = url.searchParams.get('id');
-  const cookieHeader = request.headers.get('cookie') ?? undefined;
-  const user = await fetchCurrentUser(cookieHeader);
-  const [post, seriesList] = await Promise.all([
+export async function loadWritePage(
+  postId: string | null,
+  user: WriteUser | null,
+  cookieHeader?: string,
+): Promise<WriteLoaderData> {
+  const [post, settings] = await Promise.all([
     postId && user ? fetchPostForEdit(postId, cookieHeader) : Promise.resolve(null),
-    user ? fetchSeriesList(user.username, cookieHeader) : Promise.resolve([]),
+    user ? fetchPublishSettings(user.username, cookieHeader) : null,
   ]);
   const safePost = post && post.id === postId && post.user?.id === user?.id ? post : null;
 
@@ -101,13 +108,42 @@ export async function loadWritePage(request: Request): Promise<WriteLoaderData> 
     postId,
     user,
     post: safePost,
-    seriesList,
+    history: safePost && !safePost.is_temp ? await fetchPostHistory(safePost.id, cookieHeader) : null,
+    seriesList: validSeries(settings?.seriesList ?? []),
+    requiresTurnstile: !!user && !(settings?.auth?.id === user.id && settings.auth.is_trusted === true),
   };
 }
 
+async function fetchPostHistory(postId: string, cookieHeader?: string): Promise<PostHistory | null> {
+  try {
+    const { lastPostHistory } = await graphqlFetch<{ lastPostHistory: PostHistory | null }>({
+      query: GET_LAST_POST_HISTORY,
+      signal: AbortSignal.timeout(4000),
+      variables: { post_id: postId },
+      cookieHeader,
+    });
+    if (typeof lastPostHistory?.title !== 'string' || typeof lastPostHistory.body !== 'string') return null;
+    return lastPostHistory;
+  } catch {
+    // A failed history lookup must not prevent editing the published post.
+    return null;
+  }
+}
+
+export async function savePostHistory(postId: string, title: string, body: string): Promise<void> {
+  const { createPostHistory } = await graphqlFetch<{ createPostHistory: { id: string } | null }>({
+    query: CREATE_POST_HISTORY,
+    signal: AbortSignal.timeout(draftTimeoutMs),
+    variables: { post_id: postId, title, body, is_markdown: true },
+  });
+  if (!createPostHistory?.id) throw new Error('임시저장 결과를 확인하지 못했습니다.');
+}
+
 export async function savePost(input: SavePostInput): Promise<SavedPost> {
+  if (!input.title.trim()) throw new Error('제목을 입력해주세요.');
   const seriesId = input.seriesId && !input.seriesId.startsWith('local:') ? input.seriesId : null;
   const variables = {
+    ...(input.id ? { id: input.id } : {}),
     title: input.title,
     body: input.body,
     tags: input.tags,
@@ -118,22 +154,36 @@ export async function savePost(input: SavePostInput): Promise<SavedPost> {
     thumbnail: input.thumbnail,
     meta: { short_description: input.description },
     series_id: seriesId,
-    token: null,
+    token: input.isTemp || input.isPrivate ? null : input.token ?? null,
   };
 
-  if (input.id) {
-    const data = await graphqlFetch<{ editPost: SavedPost }>({
-      query: EDIT_POST,
-      variables: { id: input.id, ...variables },
-    });
-    return data.editPost;
-  }
-
-  const data = await graphqlFetch<{ writePost: SavedPost }>({
-    query: WRITE_POST,
-    variables,
+  // v2 forwards just the access token and can swallow errors returned by v3.
+  const operation = input.id ? 'editPost' : 'writePost';
+  const data = await graphqlFetch<Partial<Record<typeof operation, SavedPost | null>>>({
+    endpoint: 'v3',
+    query: input.id ? EDIT_POST : WRITE_POST,
+    signal: input.isTemp ? AbortSignal.timeout(draftTimeoutMs) : undefined,
+    variables: { input: variables },
   });
-  return data.writePost;
+  const saved = data[operation];
+  if (!saved?.id) {
+    throw new Error('저장 결과를 확인하지 못했습니다. 다시 시도하기 전에 내 글 목록을 확인해주세요.');
+  }
+  return saved;
+}
+
+function validSeries(items: WriteSeries[]) {
+  return items.filter((series) => series?.id && series.name);
+}
+
+export async function fetchWriteSeriesList(username: string, signal?: AbortSignal): Promise<WriteSeries[]> {
+  const { seriesList } = await graphqlFetch<{ seriesList: WriteSeries[] | null }>({
+    query: GET_WRITE_SERIES_LIST,
+    variables: { username },
+    signal,
+  });
+  if (!Array.isArray(seriesList)) throw new Error('시리즈 목록을 불러오지 못했습니다.');
+  return validSeries(seriesList);
 }
 
 export async function createWriteSeries(name: string, urlSlug: string): Promise<WriteSeries> {
@@ -144,24 +194,11 @@ export async function createWriteSeries(name: string, urlSlug: string): Promise<
   return data.createSeries;
 }
 
-async function fetchCurrentUser(cookieHeader?: string): Promise<WriteUser | null> {
-  try {
-    const data = await graphqlFetch<{ auth: WriteUser | null }>({
-      query: CURRENT_USER,
-      variables: {},
-      cookieHeader,
-    });
-    if (!data.auth?.id || !data.auth.username) return null;
-    return data.auth;
-  } catch {
-    return null;
-  }
-}
-
 async function fetchPostForEdit(id: string, cookieHeader?: string): Promise<EditablePost | null> {
   try {
     const data = await graphqlFetch<{ post: EditablePost | null }>({
       query: READ_POST_FOR_EDIT,
+      signal: AbortSignal.timeout(8000),
       variables: { id },
       cookieHeader,
     });
@@ -184,15 +221,18 @@ async function fetchPostForEdit(id: string, cookieHeader?: string): Promise<Edit
   }
 }
 
-async function fetchSeriesList(username: string, cookieHeader?: string): Promise<WriteSeries[]> {
+async function fetchPublishSettings(username: string, cookieHeader?: string) {
   try {
-    const data = await graphqlFetch<{ seriesList: WriteSeries[] | null }>({
-      query: GET_USER_SERIES_LIST,
+    return await graphqlFetch<{
+      auth: { id: string; is_trusted: boolean } | null;
+      seriesList: WriteSeries[] | null;
+    }>({
+      query: GET_PUBLISH_SETTINGS,
+      signal: AbortSignal.timeout(8000),
       variables: { username },
       cookieHeader,
     });
-    return (data.seriesList ?? []).filter((series) => series?.id && series.name);
   } catch {
-    return [];
+    return null;
   }
 }

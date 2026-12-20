@@ -1,3 +1,5 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { viewerKey } from '@/lib/currentViewer';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import userThumbnail from '@/assets/user-thumbnail.png';
@@ -78,6 +80,7 @@ function SettingRow({
 
 export function SettingView({ initialUser, initialVelogTitle }: SettingViewProps) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<V3CurrentUser | null>(initialUser);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -129,6 +132,7 @@ export function SettingView({ initialUser, initialVelogTitle }: SettingViewProps
   const handleRemoveThumbnail = async () => {
     try {
       await updateThumbnail(null);
+      void queryClient.invalidateQueries({ queryKey: viewerKey });
       setUser({ ...user, profile: { ...user.profile, thumbnail: null } });
       setNotice('프로필 이미지가 제거되었습니다.');
     } catch {
@@ -190,6 +194,8 @@ export function SettingView({ initialUser, initialVelogTitle }: SettingViewProps
     try {
       const token = await getUnregisterToken();
       await unregisterUser(token);
+      await queryClient.cancelQueries({ queryKey: viewerKey });
+      queryClient.setQueryData(viewerKey, null);
       void navigate({ to: '/' });
     } catch {
       setNotice('회원 탈퇴 처리에 실패했습니다.');

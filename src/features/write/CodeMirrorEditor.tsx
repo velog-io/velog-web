@@ -19,19 +19,17 @@ type CodeMirrorEditorProps = {
   value: string;
   postId?: string | null;
   onChange: (value: string) => void;
-  onTempSave: () => void;
   onUploadChange: (delta: number) => void;
   onUploadError?: (message: string) => void;
   ref?: Ref<CodeMirrorEditorHandle>;
 };
 
-export function CodeMirrorEditor({ value, postId, onChange, onTempSave, onUploadError, onUploadChange, ref }: CodeMirrorEditorProps) {
+export function CodeMirrorEditor({ value, postId, onChange, onUploadError, onUploadChange, ref }: CodeMirrorEditorProps) {
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const valueRef = useRef(value);
   const postIdRef = useRef(postId ?? null);
   const onChangeRef = useRef(onChange);
-  const onTempSaveRef = useRef(onTempSave);
   const onUploadErrorRef = useRef(onUploadError);
   const applyingExternal = useRef(false);
   const insertFilesRef = useRef<(view: EditorView, files: File[], coords?: { x: number; y: number }) => void>(
@@ -42,7 +40,6 @@ export function CodeMirrorEditor({ value, postId, onChange, onTempSave, onUpload
   valueRef.current = value;
   postIdRef.current = postId ?? null;
   onChangeRef.current = onChange;
-  onTempSaveRef.current = onTempSave;
   onUploadErrorRef.current = onUploadError;
 
   insertFilesRef.current = (view, files, coords) => {
@@ -87,8 +84,7 @@ export function CodeMirrorEditor({ value, postId, onChange, onTempSave, onUpload
       const [
         { EditorState },
         { EditorView, keymap, placeholder },
-        { markdown, markdownLanguage },
-        { matchCodeLanguage },
+        { markdownEditing },
         { defaultKeymap, history, historyKeymap },
         { HighlightStyle, syntaxHighlighting },
         { tags },
@@ -96,7 +92,6 @@ export function CodeMirrorEditor({ value, postId, onChange, onTempSave, onUpload
       ] = await Promise.all([
         import('@codemirror/state'),
         import('@codemirror/view'),
-        import('@codemirror/lang-markdown'),
         import('./codeLanguages'),
         import('@codemirror/commands'),
         import('@codemirror/language'),
@@ -147,7 +142,7 @@ export function CodeMirrorEditor({ value, postId, onChange, onTempSave, onUpload
         selection: { anchor: doc.length },
         extensions: [
           history(),
-          markdown({ base: markdownLanguage, codeLanguages: matchCodeLanguage }),
+          markdownEditing(),
           syntaxHighlighting(highlight),
           codeFontPlugin,
           placeholder('당신의 이야기를 적어보세요...'),
@@ -174,14 +169,6 @@ export function CodeMirrorEditor({ value, postId, onChange, onTempSave, onUpload
                   current,
                   applyMarkdownCommand(current.state.doc.toString(), selectionOf(current), { type: 'italic' }),
                 );
-                return true;
-              },
-            },
-            {
-              key: 'Mod-s',
-              preventDefault: true,
-              run: () => {
-                onTempSaveRef.current();
                 return true;
               },
             },

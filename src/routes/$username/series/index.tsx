@@ -18,7 +18,7 @@ const fetchUserSeriesSSR = createServerFn({ method: 'GET' })
     const [userInfo, config, seriesList] = await Promise.all([
       getUserFollowInfo(username, cookie).catch(() => null),
       getVelogConfig(username, cookie).catch(() => null),
-      getUserSeriesListV3(username, cookie).catch(() => []),
+      getUserSeriesListV3(username, cookie).catch(() => undefined),
     ]);
     return { username, userInfo, config, seriesList };
   });
@@ -38,7 +38,14 @@ function UserSeriesRoute() {
       <Header username={username} velogTitle={config?.title} />
       <main className={styles.container}>
         <UserProfileHeader username={username} userInfo={userInfo} activeTab="series" />
-        {seriesList.length === 0 ? (
+        {!seriesList ? (
+          <div className={styles.empty} role="alert">
+            시리즈 목록을 불러오지 못했습니다.{' '}
+            <button type="button" className={styles.moreButton} onClick={() => window.location.reload()}>
+              다시 시도
+            </button>
+          </div>
+        ) : seriesList.length === 0 ? (
           <div className={styles.empty}>시리즈가 없습니다.</div>
         ) : (
           <div className={styles.seriesGrid}>

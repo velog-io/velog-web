@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { getPostList, getPostStats, getReadingList, GET_POST_LIST, GET_STATS } from './post';
+import { getPostList, getPostStats, getReadingList, getRecommendedPosts, GET_POST_LIST, GET_STATS } from './post';
 import { getSeriesDetail, getTagInfo, getTags, GET_SERIES, GET_TAG } from './index';
 import { getCurrentUser, logoutUser, GET_CURRENT_USER, LOGOUT } from './user';
 
@@ -28,6 +28,22 @@ function mockGraphql(data: unknown) {
 }
 
 describe('graphql helpers', () => {
+  test('post recommendations preserve ranking and exclude duplicates and unpublished cards', async () => {
+    const card = { id: 'first', user: { username: 'someone' }, url_slug: 'post', is_temp: false, is_private: false };
+    const calls = mockGraphql({ post: { recommended_posts: [
+      null, { ...card, id: 'current' }, card, { ...card, id: 'draft', is_temp: true },
+      { ...card, id: 'secret', is_private: true }, { ...card, id: 'missing', user: null },
+      card, { ...card, id: 'second' },
+    ] } });
+    const result = await getRecommendedPosts('current');
+    expect(calls[0]?.url).toBe('https://v2.velog.io/graphql');
+    expect(calls[0]?.body.query).toContain('recommended_posts');
+    expect(calls[0]?.body.variables).toEqual({ id: 'current' });
+    expect(result.map(post => post.id)).toEqual(['first', 'second']);
+    mockGraphql({ post: null });
+    expect(await getRecommendedPosts('gone')).toEqual([]);
+  });
+
   test('queries keep velog field names', () => {
     expect(GET_POST_LIST).toContain('posts(');
     expect(GET_POST_LIST).toContain('temp_only: $temp_only');

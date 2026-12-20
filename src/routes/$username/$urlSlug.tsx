@@ -1,11 +1,12 @@
 import { createFileRoute, notFound } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
-import { getRequestHeader, getRequestUrl, setResponseHeader } from '@tanstack/react-start/server';
+import { getRequest, getRequestHeader, setResponseHeader } from '@tanstack/react-start/server';
 import { Header } from '@/components/common/Header';
 import { PostViewer } from '@/features/post/PostViewer';
 import { buildPostHead } from '@/features/post/postMeta';
 import { getPostBySlug } from '@/lib/graphql/post';
-import { renderMarkdown } from '@/lib/markdown';
+import { renderPostBody } from '@/server/postBody';
+import { viewerForPublicCache } from '@/server/requestViewer';
 
 const fetchPostSSR = createServerFn({ method: 'GET' })
   .validator((data: { usernameParam: string; urlSlug: string }) => data)
@@ -27,14 +28,13 @@ const fetchPostSSR = createServerFn({ method: 'GET' })
       setResponseHeader('Cache-Control', 'private, no-store');
     }
 
-    const { html, headings } = await renderMarkdown(post.body);
-    const siteUrl = getRequestUrl().origin;
+    const viewer = await viewerForPublicCache(getRequest());
+    const { html, headings } = await renderPostBody(post, viewer === null ? null : viewer?.id);
 
     return {
       post,
       html,
       headings,
-      siteUrl,
       renderedAt: new Date().toISOString(),
     };
   });
@@ -54,7 +54,7 @@ export const Route = createFileRoute('/$username/$urlSlug')({
   },
   head: ({ loaderData }) => {
     if (!loaderData) return {};
-    return buildPostHead(loaderData.post, loaderData.siteUrl);
+    return buildPostHead(loaderData.post);
   },
   component: PostRoute,
 });

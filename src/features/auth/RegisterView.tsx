@@ -1,3 +1,5 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { viewerKey } from '@/lib/currentViewer';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { localEmailRegister, socialRegister } from '@/lib/api/auth';
@@ -22,6 +24,7 @@ export function RegisterView({
   tokenError,
 }: RegisterViewProps) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [displayName, setDisplayName] = useState(initialDisplayName);
   const [email] = useState(initialEmail);
   const [username, setUsername] = useState(initialUsername);
@@ -64,6 +67,7 @@ export function RegisterView({
         }
         await localEmailRegister({ registerToken, form });
       }
+      void queryClient.invalidateQueries({ queryKey: viewerKey });
       void navigate({ to: '/' });
     } catch (err) {
       setError(err instanceof Error ? err.message : '회원가입 처리 중 오류가 발생했습니다.');

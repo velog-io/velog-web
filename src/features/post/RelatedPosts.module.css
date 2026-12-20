@@ -1,0 +1,61 @@
+.wide,
+.contained {
+  position: relative;
+  z-index: 5;
+  padding: 4rem 0 7rem;
+}
+
+.wide {
+  background: var(--bg-page1);
+  box-shadow: 0 -16px 16px rgb(0 0 0 / 4%);
+}
+
+.title {
+  margin: 0 0 3.5rem;
+  text-align: center;
+  font-size: 2rem;
+  font-weight: 400;
+  color: var(--text2);
+}
+
+.wrapper {
+  width: 1376px;
+  max-width: calc(100% - 2rem);
+  margin: 0 auto;
+}
+
+@media (max-width: 1440px) {
+  .wrapper {
+    width: 1024px;
+  }
+}
+
+@media (max-width: 1376px) {
+  .wide,
+  .contained {
+    padding: 2rem 0 4rem;
+  }
+
+  .title {
+    margin-bottom: 2rem;
+    font-size: 1.5rem;
+  }
+}
+
+/* Keep the left rail clear on posts with sidebar ads. */
+@media (min-width: 1057px) {
+  .contained {
+    width: 768px;
+    margin-inline: auto;
+  }
+
+  .contained .wrapper {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 1024px) {
+  .title {
+    font-size: 1.25rem;
+  }
+}

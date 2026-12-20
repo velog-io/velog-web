@@ -1,13 +1,15 @@
-export function shouldShowAds(guest: boolean, releasedAt: string, now = Date.now()) {
-  return guest && now - Date.parse(releasedAt) > 10 * 24 * 60 * 60 * 1000;
+export function isPostAdEligible(releasedAt: string, renderedAt: string) {
+  return Date.parse(renderedAt) - Date.parse(releasedAt) > 10 * 24 * 60 * 60 * 1000;
 }
 
 export function sidebarVisible(width: number, height: number) {
   return width >= 1140 && height >= 694;
 }
 
-export function sidebarAdShown(ads: boolean, sidebarFits: boolean) {
-  return ads && sidebarFits;
+export function sidebarContent(ads: boolean | null, fits: boolean | null) {
+  if (ads === false || fits === false) return 'buttons';
+  if (ads && fits) return 'ad';
+  return 'pending';
 }
 
 export function sidebarFixed(scrollY: number) {

@@ -27,6 +27,14 @@ const HOP_BY_HOP = new Set([
 
 const PROXY_ROUTE = /^\/proxy\/(v2|v3|cache)(?=\/|$)/;
 
+const CACHE_PATHS = new Set([
+  '/proxy/cache/api/trending-posts',
+  '/proxy/cache/api/curated-posts',
+  '/proxy/cache/api/posts',
+  '/proxy/cache/api/tag-posts',
+  '/proxy/cache/api/sponsored-feeds',
+]);
+
 export type ProxyVersion = 'v2' | 'v3' | 'cache';
 
 export type ProxyTargetConfig = Record<ProxyVersion, string>;
@@ -114,9 +122,7 @@ function allowedOrigin(request: Request, env: EnvLike) {
 }
 
 const allowedHeaders = ['content-type', 'authorization', 'accept'];
-const maxBytes = 10 * 1024 * 1024;
-
-async function readBody(request: Request) {
+async function readBody(request: Request, maxBytes: number) {
   if (request.method === 'GET' || request.method === 'HEAD' || !request.body) return undefined;
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -142,10 +148,13 @@ export async function handleLocalProxy(request: Request, options: HandleProxyOpt
   if (request.headers.has('origin') && !origin) return jsonError(403, 'Forbidden');
   const upstreamUrl = rewriteProxyUrl(url, options.targets ?? proxyTargetsFromEnv(env));
   const cache = url.pathname.startsWith('/proxy/cache/');
-  const supported = /^\/proxy\/(?:v[23]\/graphql|cache\/api\/trending-posts|v2\/api\/v2\/(?:auth\/.+|files\/create-url))$/.test(url.pathname);
+  const upload = url.pathname === '/proxy/v3/api/files/v3/upload';
+  const supported = cache
+    ? CACHE_PATHS.has(url.pathname)
+    : upload || /^\/proxy\/(?:v[23]\/graphql|v2\/api\/v2\/(?:auth\/.+|files\/create-url))$/.test(url.pathname);
   if (!upstreamUrl || !supported) return jsonError(404, 'Not Found', origin);
 
-  const methods = cache ? ['GET', 'HEAD'] : ['GET', 'HEAD', 'POST'];
+  const methods = upload ? ['POST'] : cache ? ['GET', 'HEAD'] : ['GET', 'HEAD', 'POST'];
   if (request.method === 'OPTIONS') {
     const method = request.headers.get('access-control-request-method') ?? '';
     const requested = request.headers.get('access-control-request-headers');
@@ -161,8 +170,10 @@ export async function handleLocalProxy(request: Request, options: HandleProxyOpt
     return new Response(null, { status: 204, headers });
   }
   if (!methods.includes(request.method)) return jsonError(405, 'Method Not Allowed', origin);
+  // Allow a 15 MiB editor image plus multipart headers and fields.
+  const maxBytes = (upload ? 16 : 10) * 1024 * 1024;
   if (Number(request.headers.get('content-length')) > maxBytes) return jsonError(413, 'Payload Too Large', origin);
-  const payload = await readBody(request).catch(() => false as const);
+  const payload = await readBody(request, maxBytes).catch(() => false as const);
   if (payload === false) return jsonError(400, 'Bad Request', origin);
   if (payload === null) return jsonError(413, 'Payload Too Large', origin);
   const timeout = AbortSignal.timeout(30000);

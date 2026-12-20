@@ -92,77 +92,27 @@ export const READ_POST = `
   }
 `;
 
+export const POST_VIEW = `
+  mutation PostView($id: ID!) {
+    postView(id: $id)
+  }
+`;
+
 export const WRITE_POST = `
-  mutation WritePost(
-    $title: String
-    $body: String
-    $tags: [String]
-    $is_markdown: Boolean
-    $is_temp: Boolean
-    $is_private: Boolean
-    $url_slug: String
-    $thumbnail: String
-    $meta: JSON
-    $series_id: ID
-    $token: String
-  ) {
-    writePost(
-      title: $title
-      body: $body
-      tags: $tags
-      is_markdown: $is_markdown
-      is_temp: $is_temp
-      is_private: $is_private
-      url_slug: $url_slug
-      thumbnail: $thumbnail
-      meta: $meta
-      series_id: $series_id
-      token: $token
-    ) {
+  mutation WritePost($input: WritePostInput!) {
+    writePost(input: $input) {
       id
-      user {
-        id
-        username
-      }
+      user { id username }
       url_slug
     }
   }
 `;
 
 export const EDIT_POST = `
-  mutation EditPost(
-    $id: ID!
-    $title: String
-    $body: String
-    $tags: [String]
-    $is_markdown: Boolean
-    $is_temp: Boolean
-    $is_private: Boolean
-    $url_slug: String
-    $thumbnail: String
-    $meta: JSON
-    $series_id: ID
-    $token: String
-  ) {
-    editPost(
-      id: $id
-      title: $title
-      body: $body
-      tags: $tags
-      is_markdown: $is_markdown
-      is_temp: $is_temp
-      is_private: $is_private
-      url_slug: $url_slug
-      thumbnail: $thumbnail
-      meta: $meta
-      series_id: $series_id
-      token: $token
-    ) {
+  mutation EditPost($input: EditPostInput!) {
+    editPost(input: $input) {
       id
-      user {
-        id
-        username
-      }
+      user { id username }
       url_slug
     }
   }
@@ -175,24 +125,38 @@ export const REMOVE_POST = `
 `;
 
 export const LIKE_POST = `
-  mutation LikePost($id: ID!) {
-    likePost(id: $id) {
+  mutation LikePost($input: LikePostInput!) {
+    likePost(input: $input) {
       id
       likes
-      liked
+      is_liked
     }
   }
 `;
 
 export const UNLIKE_POST = `
-  mutation UnlikePost($id: ID!) {
-    unlikePost(id: $id) {
+  mutation UnlikePost($input: UnlikePostInput!) {
+    unlikePost(input: $input) {
       id
       likes
-      liked
+      is_liked
     }
   }
 `;
+
+export async function setPostLiked(postId: string, liked: boolean) {
+  type Result = { id: string; likes: number | null; is_liked: boolean | null };
+  const data = await graphqlFetch<{ likePost?: Result; unlikePost?: Result }>({
+    endpoint: 'v3',
+    query: liked ? LIKE_POST : UNLIKE_POST,
+    variables: { input: { postId } },
+  });
+  const post = liked ? data.likePost : data.unlikePost;
+  if (post?.id !== postId || typeof post.likes !== 'number' || typeof post.is_liked !== 'boolean') {
+    throw new Error('Invalid GraphQL post like result');
+  }
+  return { liked: post.is_liked, likes: post.likes };
+}
 
 export const WRITE_COMMENT = `
   mutation WriteComment($post_id: ID!, $text: String!, $comment_id: ID) {
@@ -256,6 +220,16 @@ export const GET_REPLIES = `
   }
 `;
 
+export const GET_LAST_POST_HISTORY = `
+  query GetLastPostHistory($post_id: ID!) {
+    lastPostHistory(post_id: $post_id) {
+      title
+      body
+      created_at
+    }
+  }
+`;
+
 export const CREATE_POST_HISTORY = `
   mutation CreatePostHistory(
     $post_id: ID!
@@ -274,14 +248,27 @@ export const CREATE_POST_HISTORY = `
   }
 `;
 
-export const GET_USER_SERIES_LIST = `
-  query GetSeriesList($username: String) {
-    seriesList(username: $username) {
+const WRITE_SERIES_LIST = `
+  seriesList(username: $username) {
+    id
+    url_slug
+    name
+  }
+`;
+
+export const GET_WRITE_SERIES_LIST = `
+  query GetWriteSeriesList($username: String!) {
+    ${WRITE_SERIES_LIST}
+  }
+`;
+
+export const GET_PUBLISH_SETTINGS = `
+  query GetPublishSettings($username: String) {
+    auth {
       id
-      url_slug
-      name
-      created_at
+      is_trusted
     }
+    ${WRITE_SERIES_LIST}
   }
 `;
 
@@ -295,6 +282,58 @@ export const CREATE_SERIES = `
     }
   }
 `;
+
+const POST_CARD_FIELDS = `
+      id
+      title
+      short_description
+      thumbnail
+      user {
+        id
+        username
+        profile {
+          id
+          thumbnail
+          display_name
+        }
+      }
+      url_slug
+      released_at
+      updated_at
+      comments_count
+      tags
+      is_private
+      likes
+`;
+
+export const GET_RECOMMENDED_POSTS = `
+  query GetRecommendedPosts($id: ID) {
+    post(id: $id) {
+      recommended_posts {
+        ${POST_CARD_FIELDS}
+        is_temp
+      }
+    }
+  }
+`;
+
+export async function getRecommendedPosts(id: string, signal?: AbortSignal): Promise<PartialPost[]> {
+  type Recommendation = PartialPost & { is_temp: boolean };
+  const { post } = await graphqlFetch<{
+    post: { recommended_posts: Array<Recommendation | null> | null } | null;
+  }>({
+    query: GET_RECOMMENDED_POSTS,
+    variables: { id },
+    signal,
+  });
+  const seen = new Set([id]);
+  return (post?.recommended_posts ?? []).filter((item): item is Recommendation => {
+    if (!item?.id || seen.has(item.id) || item.is_temp || item.is_private) return false;
+    if (!item.user?.username || !item.url_slug) return false;
+    seen.add(item.id);
+    return true;
+  });
+}
 
 export const GET_POST_LIST = `
   query Posts(
@@ -311,26 +350,7 @@ export const GET_POST_LIST = `
       tag: $tag
       limit: $limit
     ) {
-      id
-      title
-      short_description
-      thumbnail
-      user {
-        id
-        username
-        profile {
-          id
-          thumbnail
-          display_name
-        }
-      }
-      url_slug
-      released_at
-      updated_at
-      comments_count
-      tags
-      is_private
-      likes
+      ${POST_CARD_FIELDS}
     }
   }
 `;
@@ -338,26 +358,7 @@ export const GET_POST_LIST = `
 export const GET_READING_LIST = `
   query ReadingList($type: ReadingListOption, $cursor: ID, $limit: Int) {
     readingList(type: $type, cursor: $cursor, limit: $limit) {
-      id
-      title
-      short_description
-      thumbnail
-      user {
-        id
-        username
-        profile {
-          id
-          thumbnail
-          display_name
-        }
-      }
-      url_slug
-      released_at
-      updated_at
-      comments_count
-      tags
-      is_private
-      likes
+      ${POST_CARD_FIELDS}
     }
   }
 `;
@@ -434,6 +435,15 @@ export async function getPostStats(postId: string, cookieHeader?: string): Promi
     cookieHeader,
   });
   return data.getStats;
+}
+
+export async function postView(id: string): Promise<boolean> {
+  const data = await graphqlFetch<{ postView: boolean }>({
+    endpoint: 'v2',
+    query: POST_VIEW,
+    variables: { id },
+  });
+  return data.postView;
 }
 
 export async function removePost(id: string, cookieHeader?: string): Promise<boolean> {

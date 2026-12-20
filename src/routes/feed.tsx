@@ -1,13 +1,17 @@
 import { siteHead } from '@/lib/seo/geo';
-import { createFileRoute } from '@tanstack/react-router';
+import { createFileRoute, redirect } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
-import { getRequestHeader } from '@tanstack/react-start/server';
+import { getRequest, setResponseHeader } from '@tanstack/react-start/server';
+import { requestViewer } from '@/server/requestViewer';
 import { Header } from '@/components/common/Header';
 import { HomeFeedView } from '@/features/home/HomeFeedView';
 import { getFeedPosts } from '@/lib/graphql/v3';
 
 const fetchFeedSSR = createServerFn({ method: 'GET' }).handler(async () => {
-  const cookie = getRequestHeader('cookie') ?? undefined;
+  const request = getRequest();
+  setResponseHeader('Cache-Control', 'private, no-store');
+  if (!(await requestViewer(request))) throw redirect({ to: '/', replace: true });
+  const cookie = request.headers.get('cookie') ?? undefined;
   const posts = await getFeedPosts({ limit: 20, offset: 0 }, cookie);
   return { posts };
 });

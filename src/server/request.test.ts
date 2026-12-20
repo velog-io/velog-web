@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { fileURLToPath } from 'node:url';
 import { DEMO_POST } from '../lib/graphql/demoPost';
 import { handleRequest, serverConfig, productionOptions } from '../../server';
 import { createMemoryRateLimitStore } from './rateLimit';
@@ -42,6 +43,41 @@ function memoryCache() {
 }
 
 describe('request pipeline order', () => {
+  test('canary noindex stays out of shared SSR entries in either cache order', async () => {
+    const ssr = { fetch: async () => new Response('<article>post</article>', {
+      headers: { 'Content-Type': 'text/html' },
+    }) };
+    for (const first of ['canary.velog.io', 'velog.io']) {
+      const options = { env: {}, ssrCache: { store: memoryCache().store } };
+      const hosts = [first, 'velog.io', 'canary.velog.io', 'CANARY.VELOG.IO.:443', 'canary.velog.io.example.org'];
+      for (const [i, host] of hosts.entries()) {
+        const request = new Request('https://' + host + '/@user/hello', {
+          method: i === 3 ? 'HEAD' : 'GET',
+          headers: { 'x-forwarded-host': 'canary.velog.io', 'accept-encoding': 'gzip' },
+        });
+        const res = await handleRequest(request, false, ssr, options);
+        expect(res.headers.get('X-Velog-SSR-Cache')).toBe(i === 0 ? 'MISS' : 'HIT');
+        expect(res.headers.get('X-Robots-Tag')).toBe(
+          host === 'canary.velog.io' || i === 3 ? 'noindex' : null,
+        );
+        await res.text();
+      }
+    }
+  });
+
+  test('canary covers non-post pages, preserves other robots directives and session cookies', async () => {
+    const ssr = { fetch: async () => new Response('page', {
+      headers: [['Content-Type', 'text/html'], ['X-Robots-Tag', 'nofollow'],
+        ['Set-Cookie', 'a=1'], ['Set-Cookie', 'b=2']],
+    }) };
+    const get = (path: string) => handleRequest(new Request('https://canary.velog.io' + path), false, ssr, { env: {} });
+    const home = await get('/');
+    expect(home.headers.get('X-Robots-Tag')).toBe('nofollow, noindex');
+    expect(home.headers.getSetCookie()).toEqual(['a=1', 'b=2']);
+    expect((await get('/robots.txt')).headers.get('X-Robots-Tag')).toBe('noindex');
+    expect((await get('/%zz')).headers.get('X-Robots-Tag')).toBe('noindex');
+  });
+
   test('health, ads, static files, and a disabled proxy never reach SSR', async () => {
     let calls = 0;
     const ssr = { fetch: async () => {
@@ -95,9 +131,9 @@ describe('request pipeline order', () => {
       TURNSTILE_GATE_COUNTRIES: 'XA',
       RATE_LIMIT_ENABLED: 'false',
     };
-    const blocked = await handleRequest(new Request('http://localhost/@user/hello', {
-      headers: { 'cf-ipcountry': 'XA' },
-    }), false, ssr, { env, ssrCache: { store: cache.store } });
+    const blocked = await handleRequest(new Request('http://localhost/@user/hello'), false, ssr, {
+      env, turnstile: { lookupCountry: () => 'XA' }, ssrCache: { store: cache.store },
+    });
     expect(blocked.status).toBe(403);
     expect(await blocked.text()).not.toContain('SECRET_POST_BODY');
     expect(blocked.headers.get('X-Velog-Cache')).toBeNull();
@@ -185,7 +221,7 @@ describe('request pipeline order', () => {
     }, 'gate-secret');
     let rendered = 0;
     const gated = await handleRequest(new Request('http://localhost/@user/hello', {
-      headers: { 'cf-ipcountry': 'XA', cookie: `${PASS_COOKIE_NAME}=${pass}` },
+      headers: { cookie: `${PASS_COOKIE_NAME}=${pass}` },
     }), false, {
       fetch: async () => {
         rendered += 1;
@@ -200,6 +236,7 @@ describe('request pipeline order', () => {
         TURNSTILE_GATE_COUNTRIES: 'XA',
         TURNSTILE_GATE_BIND_IP: 'false',
       },
+      turnstile: { lookupCountry: () => 'XA' },
       ssrCache: { store: cache.store },
     });
     expect(gated.status).toBe(200);
@@ -210,24 +247,64 @@ describe('request pipeline order', () => {
 });
 
 const gate = {
+  GEOIP_COUNTRY_DB_PATH: fileURLToPath(new URL('../../test/fixtures/maxmind/GeoIP2-Country-Test.mmdb', import.meta.url)),
   TURNSTILE_GATE_MODE: 'enforce', TURNSTILE_GATE_SECRET: 'secret', TURNSTILE_SECRET_KEY: 'key',
 };
 
-test('production country headers and optional async Sample IP verification handle failure and cache ranges', async () => {
+test('production GeoIP uses the trusted client IP and ignores country headers', async () => {
+  const env = { ...gate, TURNSTILE_GATE_COUNTRIES: 'CN,JP' };
+  const ranges = async () => Response.json({ prefixes: [{ ipv4Prefix: '192.0.2.0/24' }] });
+  const alb = await productionOptions(env, ranges);
+  const peer = await productionOptions({ ...env, TURNSTILE_GATE_TRUSTED_HOPS: '0' }, ranges);
+  const proxies = await productionOptions({ ...env, TURNSTILE_GATE_TRUSTED_HOPS: '2' }, ranges);
+  const check = async (xff: string, spoof: string, opts = alb, ip = '127.0.0.1') => (await handleRequest(
+    direct('/@a/b', { headers: {
+      'x-forwarded-for': xff, 'cf-ipcountry': spoof, 'cloudfront-viewer-country': spoof, 'x-country-code': spoof,
+    } }, ip), false, { fetch: async () => new Response('article') }, opts,
+  )).status;
+  // MaxMind's synthetic dataset maps these addresses to GB, CN and JP.
+  expect(await check('81.2.69.142, 175.16.199.0', 'XD')).toBe(403);
+  expect(await check('175.16.199.0, 81.2.69.142', 'CN')).toBe(200);
+  expect(await check('175.16.199.0, 81.2.69.142', 'XD', proxies)).toBe(403);
+  expect(await check('2001:218::', 'XD')).toBe(403);
+  expect(await check('175.16.199.0', 'CN', peer, '81.2.69.142')).toBe(200);
+  expect(await check('81.2.69.142', 'XD', peer, '::ffff:175.16.199.0')).toBe(403);
+  expect(await check('invalid', 'CN')).toBe(200);
+  expect(await check('10.0.0.1', 'CN')).toBe(200);
+});
+
+test('production enforce cannot silently start in log mode without both secrets', async () => {
+  const env = { ...gate, NODE_ENV: 'production' };
+  for (const name of ['TURNSTILE_GATE_SECRET', 'TURNSTILE_SECRET_KEY']) {
+    for (const value of [undefined, '   ']) {
+      await expect(productionOptions({ ...env, [name]: value })).rejects.toThrow('TURNSTILE_GATE_MODE=enforce');
+    }
+  }
+  expect((await productionOptions(env)).turnstile?.lookupCountry?.('175.16.199.0')).toBe('CN');
+});
+
+test('a country-specific gate requires a readable DB at startup, off and wildcard do not', async () => {
+  const env = { ...gate, GEOIP_COUNTRY_DB_PATH: '/nonexistent/GeoLite2-Country.mmdb' };
+  await expect(productionOptions(env)).rejects.toThrow();
+  await expect(productionOptions({ ...env, TURNSTILE_GATE_MODE: 'log' })).rejects.toThrow();
+  expect((await productionOptions({ ...env, TURNSTILE_GATE_MODE: 'off' })).turnstile?.lookupCountry).toBeUndefined();
+  expect((await productionOptions({ ...env, TURNSTILE_GATE_COUNTRIES: '*' })).turnstile?.lookupCountry).toBeUndefined();
+});
+
+test('production gate verifies configured IPs even with the legacy opt-out', async () => {
   let calls = 0;
-  const env = { ...gate, TURNSTILE_GATE_VERIFY_CRAWLERS: 'true' };
-  const options = productionOptions(env, async (url) => {
+  const env = { ...gate, TURNSTILE_GATE_COUNTRIES: '*', TURNSTILE_GATE_VERIFY_CRAWLERS: 'false' };
+  const options = await productionOptions(env, async (url) => {
     calls++;
-    return Response.json({ prefixes: [String(url).endsWith('/ExampleBot.json')
+    return Response.json({ prefixes: [String(url).endsWith('/public.json')
       ? { ipv4Prefix: '192.0.2.0/24' } : { ipv6Prefix: '2001:db8::/48' }] });
   });
   const check = async (ip: string, opts = options) => (await handleRequest(
-    direct('/@a/b', { headers: { 'cloudfront-viewer-country': 'XA', 'user-agent': 'ExampleBot' } }, ip),
+    direct('/@a/b', { headers: { 'user-agent': 'ExampleBot' } }, ip),
     false, { fetch: async () => new Response('ok') }, opts,
   )).status;
-  expect(await check('192.0.2.1', productionOptions(gate))).toBe(403);
-  expect(await check('192.0.2.1', productionOptions({ ...gate, TURNSTILE_GATE_TRUSTED_HOPS: '0' }))).toBe(200);
-  expect(await check('192.0.2.1', productionOptions(env, async () => new Response(null, { status: 503 })))).toBe(403);
+  expect(await check('192.0.2.1', await productionOptions({ ...gate, TURNSTILE_GATE_TRUSTED_HOPS: '0' }))).toBe(200);
+  expect(await check('192.0.2.1', await productionOptions(env, async () => new Response(null, { status: 503 })))).toBe(403);
   expect(await check('192.0.2.1')).toBe(200);
   expect(await check('2001:db8::1')).toBe(200);
   expect(await check('198.51.100.1')).toBe(403);
@@ -237,14 +314,14 @@ test('production country headers and optional async Sample IP verification handl
 
 test('HEAD consistently drops bodies and retains status and representation headers', async () => {
   const options = {
-    env: { ...gate, RATE_LIMIT_ENABLED: 'true', RATE_LIMIT_MAX_REQUESTS: '1' },
+    env: { ...gate, TURNSTILE_GATE_COUNTRIES: '*', RATE_LIMIT_ENABLED: 'true', RATE_LIMIT_MAX_REQUESTS: '1' },
     rateLimit: { store: createMemoryRateLimitStore() }, ssrCache: { store: memoryCache().store },
   };
   for (const [path, status, header] of [
     ['/healthz', 200, 'content-type'], ['/graphql', 403, 'cache-control'], ['/@a/b', 403, 'cache-control'],
     ['/recent', 200, 'content-length'], ['/recent', 429, 'retry-after'], ['/proxy/v3/graphql', 404, ''],
   ] as const) {
-    const request = direct(path, { method: 'HEAD', headers: { 'cf-ipcountry': 'XA' } });
+    const request = direct(path, { method: 'HEAD' });
     const response = await handleRequest(request, false, {
       fetch: async () => new Response('html', { headers: { 'content-type': 'text/html', 'content-length': '4' } }),
     }, options);
@@ -294,4 +371,37 @@ test('Markdown neither populates nor reads the post HTML cache', async () => {
     expect(await html.text()).toBe('<article>HTML</article>');
   }
   expect(cache.stats()).toEqual({ gets: 2, sets: 1 });
+});
+
+test('configured IPs pass both gates and other countries can clear a 429 immediately', async () => {
+  const options = {
+    ...await productionOptions({ ...gate, RATE_LIMIT_ENABLED: 'true', RATE_LIMIT_MAX_REQUESTS: '1' },
+      async () => Response.json({ prefixes: [{ ipv4Prefix: '192.0.2.0/24' }] })),
+    rateLimit: { store: createMemoryRateLimitStore() },
+  };
+  options.turnstile = { ...options.turnstile, verifier: async () => ({ success: true, action: 'post_gate' }) };
+  const run = (ip: string, country: string, path = '/@a/b', cookie = '', body?: URLSearchParams) =>
+    handleRequest(direct(path, { method: body ? 'POST' : 'GET', body,
+      headers: { 'user-agent': 'ExampleBot', cookie } }, ip),
+    false, { fetch: async () => new Response('article') }, {
+      ...options, turnstile: { ...options.turnstile, lookupCountry: () => country },
+    });
+  for (const country of ['XA', 'XD', 'XB']) {
+    expect((await run('192.0.2.1', country)).status).toBe(200);
+  }
+  const ip = '198.51.100.1';
+  expect((await run(ip, 'XB')).status).toBe(403);
+  expect((await run(ip, 'XD')).status).toBe(200);
+  const blocked = await run(ip, 'XD');
+  expect(blocked.status).toBe(429);
+  expect(blocked.headers.has('retry-after')).toBe(true);
+  expect(await blocked.text()).toContain('/__challenge/verify');
+  const api = await run(ip, 'XD', '/graphql');
+  expect(api.status).toBe(429);
+  expect(await api.text()).toContain('CHALLENGE_REQUIRED');
+  const cleared = await run(ip, 'XD', '/__challenge/verify', '', new URLSearchParams({ token: 'ok', returnTo: '/@a/b' }));
+  expect(cleared.status).toBe(302);
+  const cookie = cleared.headers.get('set-cookie')!.split(';')[0];
+  expect(await (await run(ip, 'XD', '/@a/b', cookie)).text()).toBe('article');
+  expect(await (await run(ip, 'XB', '/@a/b', cookie)).text()).toBe('article');
 });

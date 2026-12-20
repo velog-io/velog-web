@@ -3,13 +3,14 @@
   inset: 0;
   z-index: 20;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--opaque-layer);
 }
 
 .modal {
   display: flex;
+  margin: auto;
   width: 606px;
   min-height: 530px;
   max-width: calc(100% - 2rem);
@@ -235,11 +236,8 @@
 }
 
 @media (max-width: 768px) {
-  .overlay {
-    align-items: stretch;
-  }
-
   .modal {
+    margin: 0;
     width: auto;
     max-width: none;
     min-height: 100%;

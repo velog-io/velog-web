@@ -30,7 +30,7 @@
 | **태그 목록/상세** | `/tags`, `/tags/:tag` | 구현 | 없음 (유저 태그만 존재) | **미포팅** | v2 `tags`, `tag` |
 | **읽기 목록** | `/lists/liked`, `/lists/read` | 구현 | 없음 | **미포팅** | v2 `readingList` |
 | **시리즈 상세** | `/@:username/series/:urlSlug` | 구현 (순서 변경 DnD, 수정/삭제) | 없음 (목록 탭만 존재) | **미포팅** | v2 `series`, `editSeries`, `removeSeries` |
-| **포스트 통계** | `/post-stats/:postId` | 구현 (조회수 그래프) | 없음 | **미포팅** | v2 `getStats` |
+| **내 통계** | `/stats`, `/post-stats/:postId` | 계정 및 포스트 통계 | 없음 | 구현 | 자체 `/api/stats`, GA4 |
 | **인증/가입/정책** | `/register`, `/email-login`, `/user-integrate`, `/policy/:type?`, `/success` | 구현 | 로그인 모달만 존재 (가입/이메일로그인/정책 페이지 없음) | **부분 구현** | OAuth 콜백 및 이메일 인증 플로우 유지 필요 |
 | **SSR 인프라** | Koa SSR, Redis 캐시(`ssr:${url}`), rate limit, `/ads.txt`, 봇 차단(Turnstile gate) | 구현 (`src/server/*`) | Next.js App Router SSR | **부분 구현** | 자체 호스팅 `server.ts`(`srvx`) 미들웨어로 이식 |
 

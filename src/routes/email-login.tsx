@@ -1,3 +1,5 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { viewerKey } from '@/lib/currentViewer';
 import { noIndexHead } from '@/lib/seo/geo';
 import { useEffect, useState } from 'react';
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
@@ -16,6 +18,7 @@ export const Route = createFileRoute('/email-login')({
 function EmailLoginRoute() {
   const { code } = Route.useSearch();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [status, setStatus] = useState<'idle' | 'loading' | 'error'>(code ? 'loading' : 'idle');
   const [message, setMessage] = useState<string>(
     code ? '이메일 로그인 코드를 확인하고 있습니다...' : '로그인 코드가 필요합니다. 이메일의 로그인 링크를 통해 접속해주세요.',
@@ -27,6 +30,7 @@ function EmailLoginRoute() {
     emailCodeLogin(code)
       .then(() => {
         if (active) {
+          void queryClient.invalidateQueries({ queryKey: viewerKey });
           void navigate({ to: '/', replace: true });
         }
       })
@@ -39,7 +43,7 @@ function EmailLoginRoute() {
     return () => {
       active = false;
     };
-  }, [code, navigate]);
+  }, [code, navigate, queryClient]);
 
   return (
     <div>

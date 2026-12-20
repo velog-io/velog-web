@@ -103,6 +103,8 @@ describe('network and return path', () => {
 
   test('matches post detail and graphql paths only', () => {
     expect(isPostDetailPath('/@user/hello')).toBe(true);
+    expect(isPostDetailPath('/%40user/hello')).toBe(true);
+    expect(isPostDetailPath('/%40user/posts')).toBe(false);
     expect(isPostDetailPath('/@user/hello/')).toBe(true);
     expect(isPostDetailPath('/@user/posts')).toBe(false);
     expect(isPostDetailPath('/@user/posts/')).toBe(false);
@@ -136,23 +138,37 @@ describe('challenge page', () => {
   });
 });
 
+const targeted = { env: baseEnv(), now: () => NOW, lookupCountry: () => 'XA' };
+
 describe('gate middleware', () => {
   const post = (headers: HeadersInit = {}, path = '/@user/hello') => new Request(`http://localhost${path}`, { headers });
 
+  test('sample countries apply and respect an explicit override', async () => {
+    const env = baseEnv({ TURNSTILE_GATE_COUNTRIES: undefined });
+    for (const country of ['XA', 'CN', 'XB', 'XF', 'XE']) {
+      expect((await handleTurnstileGate(post(), { env, lookupCountry: () => country }))?.status).toBe(403);
+    }
+    expect((await handleTurnstileGate(post({}, '/%40user/hello'), { env, lookupCountry: () => 'XF' }))?.status).toBe(403);
+    expect(await handleTurnstileGate(post(), { env, lookupCountry: () => 'XD' })).toBeNull();
+    expect(await handleTurnstileGate(post(), { env: baseEnv(), lookupCountry: () => 'XB' })).toBeNull();
+    expect((await handleTurnstileGate(post(), {
+      env: baseEnv({ TURNSTILE_GATE_COUNTRIES: ' , ' }), lookupCountry: () => 'XE',
+    }))?.status).toBe(403);
+  });
+
   test('stays off unless enforce and only challenges targeted countries', async () => {
-    const open = await handleTurnstileGate(post({ 'cf-ipcountry': 'XA' }), { env: { TURNSTILE_GATE_MODE: 'off' }, now: () => NOW });
+    const open = await handleTurnstileGate(post(), {
+      env: { TURNSTILE_GATE_MODE: 'off' }, lookupCountry: () => { throw Error('unexpected lookup'); },
+    });
     expect(open).toBeNull();
 
-    const unitedStates = await handleTurnstileGate(post({ 'cf-ipcountry': 'XC' }), { env: baseEnv(), now: () => NOW });
+    const unitedStates = await handleTurnstileGate(post(), { env: baseEnv(), lookupCountry: () => 'XC' });
     expect(unitedStates).toBeNull();
 
-    const unknown = await handleTurnstileGate(post(), { env: baseEnv(), now: () => NOW });
+    const unknown = await handleTurnstileGate(post(), { env: baseEnv(), lookupCountry: () => null });
     expect(unknown).toBeNull();
 
-    const cloudfront = await handleTurnstileGate(post({ 'cloudfront-viewer-country': 'cn' }), { env: baseEnv(), now: () => NOW });
-    expect(cloudfront?.status).toBe(403);
-
-    const blocked = await handleTurnstileGate(post({ 'cf-ipcountry': 'XA', 'user-agent': 'TestUA' }), { env: baseEnv(), now: () => NOW });
+    const blocked = await handleTurnstileGate(post({ 'user-agent': 'TestUA' }), targeted);
     expect(blocked?.status).toBe(403);
     expect(blocked?.headers.get('Cache-Control')).toBe('private, no-store');
     expect(blocked?.headers.get('X-Robots-Tag')).toBe('noindex');
@@ -163,8 +179,7 @@ describe('gate middleware', () => {
 
     const head = await handleTurnstileGate(new Request('http://localhost/@user/hello', {
       method: 'HEAD',
-      headers: { 'cf-ipcountry': 'XA' },
-    }), { env: baseEnv(), now: () => NOW });
+    }), targeted);
     expect(head?.status).toBe(403);
     expect(await head?.text()).toBe('');
     expect(head?.headers.get('X-Robots-Tag')).toBe('noindex');
@@ -177,7 +192,8 @@ describe('gate middleware', () => {
       notes.push(args.map(String).join(' '));
     };
     try {
-      const shadow = await handleTurnstileGate(post({ 'cf-ipcountry': 'XA' }), {
+      const shadow = await handleTurnstileGate(post(), {
+        lookupCountry: () => 'XA',
         env: baseEnv({ TURNSTILE_GATE_MODE: 'shadow' }),
         now: () => NOW,
       });
@@ -194,7 +210,8 @@ describe('gate middleware', () => {
       warnings.push(args.map(String).join(' '));
     };
     try {
-      const degraded = await handleTurnstileGate(post({ 'cf-ipcountry': 'XA' }), {
+      const degraded = await handleTurnstileGate(post(), {
+        lookupCountry: () => 'XA',
         env: { TURNSTILE_GATE_MODE: 'enforce', TURNSTILE_GATE_COUNTRIES: 'XA' },
         now: () => NOW,
       });
@@ -208,40 +225,38 @@ describe('gate middleware', () => {
 
   test('accepts a valid cookie, binds IP and user agent, and honors bypasses', async () => {
     const headers = {
-      'cf-ipcountry': 'XA',
       'user-agent': 'TestUA',
       'x-forwarded-for': '1.2.3.4',
       cookie: `${PASS_COOKIE_NAME}=${cookieValue()}`,
     };
-    expect(await handleTurnstileGate(post(headers), { env: baseEnv(), now: () => NOW })).toBeNull();
+    expect(await handleTurnstileGate(post(headers), targeted)).toBeNull();
 
-    const otherIp = await handleTurnstileGate(post({ ...headers, 'x-forwarded-for': '9.9.9.9' }), { env: baseEnv(), now: () => NOW });
+    const otherIp = await handleTurnstileGate(post({ ...headers, 'x-forwarded-for': '9.9.9.9' }), targeted);
     expect(otherIp?.status).toBe(403);
     const unbound = await handleTurnstileGate(post({ ...headers, 'x-forwarded-for': '9.9.9.9' }), {
+      lookupCountry: targeted.lookupCountry,
       env: baseEnv({ TURNSTILE_GATE_BIND_IP: 'false' }),
       now: () => NOW,
     });
     expect(unbound).toBeNull();
 
-    const crawler = await handleTurnstileGate(post({ 'cf-ipcountry': 'XA' }), {
-      env: baseEnv(),
-      now: () => NOW,
+    const crawler = await handleTurnstileGate(post(), {
+      ...targeted,
       isVerifiedCrawler: () => true,
     });
     expect(crawler).toBeNull();
 
-    const loggedOut = await handleTurnstileGate(post({ 'cf-ipcountry': 'XA', cookie: 'access_token=abc' }), {
-      env: baseEnv(),
-      now: () => NOW,
-    });
+    const loggedOut = await handleTurnstileGate(post({ cookie: 'access_token=abc' }), targeted);
     expect(loggedOut?.status).toBe(403);
-    const loggedIn = await handleTurnstileGate(post({ 'cf-ipcountry': 'XA', cookie: 'access_token=abc' }), {
+    const loggedIn = await handleTurnstileGate(post({ cookie: 'access_token=abc' }), {
+      lookupCountry: targeted.lookupCountry,
       env: baseEnv({ TURNSTILE_GATE_ALLOW_LOGGED_IN: 'yes' }),
       now: () => NOW,
     });
-    expect(loggedIn).toBeNull();
+    expect(loggedIn?.status).toBe(403);
 
-    const everyone = await handleTurnstileGate(post({ 'x-country-code': 'XC' }), {
+    const everyone = await handleTurnstileGate(post(), {
+      lookupCountry: () => 'XC',
       env: baseEnv({ TURNSTILE_GATE_COUNTRIES: '*' }),
       now: () => NOW,
     });
@@ -257,9 +272,9 @@ describe('gate middleware', () => {
   test('graphql challenge is JSON and can be disabled', async () => {
     const blocked = await handleTurnstileGate(new Request('http://localhost/graphql', {
       method: 'POST',
-      headers: { 'cf-ipcountry': 'XA', 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json' },
       body: '{"query":"{ __typename }"}',
-    }), { env: baseEnv(), now: () => NOW });
+    }), targeted);
     expect(blocked?.status).toBe(403);
     expect(await blocked?.json()).toEqual({
       errors: [{ message: 'Challenge required', extensions: { code: 'CHALLENGE_REQUIRED' } }],
@@ -267,8 +282,7 @@ describe('gate middleware', () => {
 
     const allowed = await handleTurnstileGate(new Request('http://localhost/graphql/', {
       method: 'POST',
-      headers: { 'cf-ipcountry': 'CN' },
-    }), { env: baseEnv({ TURNSTILE_GATE_PROTECT_GRAPHQL_PROXY: '0' }), now: () => NOW });
+    }), { ...targeted, env: baseEnv({ TURNSTILE_GATE_PROTECT_GRAPHQL_PROXY: '0' }) });
     expect(allowed).toBeNull();
   });
 });
@@ -320,12 +334,11 @@ describe('POST /__challenge/verify', () => {
     const issued = cookie.split(';')[0]?.slice(`${PASS_COOKIE_NAME}=`.length) ?? '';
     const passed = await handleTurnstileGate(new Request('http://localhost/@user/hello', {
       headers: {
-        'cf-ipcountry': 'XA',
         'x-forwarded-for': '1.2.3.9',
         'user-agent': 'TestUA',
         cookie: `${PASS_COOKIE_NAME}=${issued}`,
       },
-    }), { env: baseEnv(), now: () => NOW });
+    }), targeted);
     expect(passed).toBeNull();
 
     const form = await handleTurnstileGate(new Request(`http://localhost${CHALLENGE_VERIFY_PATH}`, {
@@ -350,7 +363,7 @@ describe('POST /__challenge/verify', () => {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: 'token=&returnTo=/back',
-    }), { env: baseEnv(), now: () => NOW });
+    }), targeted);
     expect(formFailed?.status).toBe(403);
     expect(await formFailed?.text()).toContain(VERIFY_FAILED_MESSAGE);
 
@@ -434,9 +447,7 @@ test('enforce uses the reference public key for missing or blank keys, with a Vi
   for (const key of [undefined, '  ']) {
     for (const vite of [undefined, 'vite-key']) {
       const env = baseEnv({ TURNSTILE_SITE_KEY: key, VITE_TURNSTILE_SITE_KEY: vite });
-      const response = await handleTurnstileGate(new Request('https://example.com/@a/b', {
-        headers: { 'cf-ipcountry': 'XA' },
-      }), { env });
+      const response = await handleTurnstileGate(new Request('https://example.com/@a/b'), { ...targeted, env });
       expect(await response?.text()).toContain(`sitekey: "${vite ?? '0x4AAAAAAARRng9sFKpsJomI'}"`);
     }
   }
@@ -486,8 +497,8 @@ test('direct verification and pass checking share the normalized transport IP', 
   expect(issued?.status).toBe(302);
   const cookie = issued!.headers.get('set-cookie')!.split(';')[0];
   const check = (ip: string) => handleTurnstileGate(Object.assign(new Request('https://example.com/@a/b', {
-    headers: { cookie, 'cf-ipcountry': 'XA' },
-  }), { ip }), { env });
+    headers: { cookie },
+  }), { ip }), { ...targeted, env });
   expect(await check('192.0.2.4')).toBeNull();
   expect((await check('192.0.3.4'))?.status).toBe(403);
 });
@@ -495,7 +506,7 @@ test('direct verification and pass checking share the normalized transport IP', 
 test('discovery files always bypass the gate', async () => {
   for (const path of ['/robots.txt', '/llms.txt']) {
     expect(isSafeBypassPath(path)).toBe(true);
-    const request = new Request('https://velog.io' + path, { headers: { 'cf-ipcountry': 'XA' } });
-    expect(await handleTurnstileGate(request, { env: baseEnv() })).toBeNull();
+    const request = new Request('https://velog.io' + path);
+    expect(await handleTurnstileGate(request, targeted)).toBeNull();
   }
 });

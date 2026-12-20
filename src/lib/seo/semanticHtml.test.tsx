@@ -67,6 +67,7 @@ describe('semantic HTML in server-rendered views', () => {
     expect(html).toContain(`src="/cover.png" alt="${post.title}"`);
     expect(html).toContain(`<time dateTime="${post.released_at}">방금 전</time>`);
     for (const comment of post.comments) {
+      expect(html).toContain(`id="comment-${comment.id}"`);
       expect(html).toContain(`<time dateTime="${comment.created_at}">`);
     }
   });
@@ -125,6 +126,14 @@ describe('semantic HTML in server-rendered views', () => {
     }
   });
 
+  test('the full first page remains crawlable before virtual scrolling starts', async () => {
+    const posts = Array.from({ length: 20 }, (_, i) => ({ ...post, id: String(i), url_slug: 'page-' + i }));
+    const html = await renderView(<HomeFeedView mode="trending" initialPosts={posts} />);
+    expect(html.match(/<article\b/g)).toHaveLength(posts.length);
+    expect(html).toContain('role="status"');
+    expect(html).not.toContain('>더 보기</button>');
+  });
+
   test('one same-tab sponsor follows three organic cards', async () => {
     const feed = {
       id: 'ad', link: 'https://example.com', title: 'Sponsor', shortDescription: 'Body',
@@ -146,7 +155,8 @@ describe('semantic HTML in server-rendered views', () => {
     );
     expectPage(detail, '# React');
     expect(detail).toContain('1,234');
-    expect(detail).toContain('더 보기');
+    expect(detail).not.toContain('더 보기');
+    expect(detail).toContain('role="status"');
   });
 
   test('profile name heads the blog menu and About content', async () => {

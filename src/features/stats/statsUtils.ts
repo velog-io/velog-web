@@ -25,13 +25,16 @@ export function buildChartGeometry(
   width = 700,
   height = 240,
   padding = 24,
+  scaleToTicks = false,
 ): { points: ChartPoint[]; polyline: string; areaPath: string; maxCount: number } {
   const sorted = [...data].sort((a, b) => a.day.localeCompare(b.day));
   if (sorted.length === 0) {
     return { points: [], polyline: '', areaPath: '', maxCount: 0 };
   }
 
-  const maxCount = Math.max(1, ...sorted.map((d) => d.count));
+  const peak = Math.max(1, ...sorted.map((d) => d.count));
+  const step = Math.max(1, 10 ** Math.floor(Math.log10(peak / 4)));
+  const maxCount = scaleToTicks ? Math.ceil(peak / (4 * step)) * 4 * step : peak;
   const usableW = width - padding * 2;
   const usableH = height - padding * 2;
 

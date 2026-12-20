@@ -1,3 +1,8 @@
+import { createServerOnlyFn } from '@tanstack/react-start';
+import { getRequest, setResponseHeader } from '@tanstack/react-start/server';
+import { useViewer } from '@/lib/currentViewer';
+import { hasSessionCookie } from '@/lib/api/sessionCookies';
+import { requestViewer } from '@/server/requestViewer';
 import { AnalyticsTracker } from '@/components/common/AnalyticsTracker';
 import { gaBootstrap, measurementId } from '@/lib/gtag';
 import { ArticleTags } from '@/lib/seo/ArticleTags';
@@ -27,7 +32,7 @@ function proxyBootScript(): string {
 
 function NotFoundView() {
   return (
-    <AppProviders>
+    <AppProviders initialViewer={useViewer()}>
       <Header />
       <div className={styles.screen}>
         <p className={styles.message}>아무것도 없네요!</p>
@@ -41,7 +46,7 @@ function NotFoundView() {
 
 function ErrorView() {
   return (
-    <AppProviders>
+    <AppProviders initialViewer={useViewer()}>
       <Header />
       <div className={styles.screen}>
         <p className={styles.message}>오류가 발생했습니다</p>
@@ -53,8 +58,18 @@ function ErrorView() {
   );
 }
 
+const loadViewer = createServerOnlyFn(async () => {
+  const request = getRequest();
+  if (!hasSessionCookie(request.headers.get('cookie'))) return null;
+  setResponseHeader('Cache-Control', 'private, no-store');
+  return requestViewer(request).catch(() => undefined);
+});
+
 export const Route = createRootRoute({
-  loader: () => ({ renderedAt: Date.now() }),
+  loader: async () => ({
+    renderedAt: Date.now(),
+    viewer: import.meta.env.SSR ? await loadViewer() : undefined,
+  }),
   head: () => ({
     meta: [
       { charSet: 'utf-8' },
@@ -86,7 +101,7 @@ export const Route = createRootRoute({
 
 function RootComponent() {
   const gaId = measurementId();
-  const { renderedAt } = Route.useLoaderData();
+  const { renderedAt, viewer } = Route.useLoaderData();
   return (
     <html lang="ko" suppressHydrationWarning>
       <head>
@@ -100,8 +115,8 @@ function RootComponent() {
       </head>
       <body>
         <div id="fuse-sidebar" />
-        <AnalyticsTracker />
-        <AppProviders>
+        <AppProviders initialViewer={viewer}>
+          <AnalyticsTracker />
           <RenderTime value={renderedAt}>
             <Outlet />
           </RenderTime>

@@ -29,3 +29,11 @@ describe('statsUtils', () => {
     expect(geom).toEqual({ points: [], polyline: '', areaPath: '', maxCount: 0 });
   });
 });
+
+test('daily chart uses four integer intervals even for a single visit', () => {
+  for (const count of [1, 13, 743, 21375]) {
+    const { maxCount } = buildChartGeometry([{ day: '2026-01-01', count }], 800, 200, 0, true);
+    expect(maxCount).toBeGreaterThanOrEqual(count);
+    expect(maxCount % 4).toBe(0);
+  }
+});

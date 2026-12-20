@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Heart, Share2 } from 'lucide-react';
-import { graphqlFetch } from '@/lib/graphql/client';
-import { LIKE_POST, UNLIKE_POST } from '@/lib/graphql/post';
+import { LikeIcon, ShareIcon } from '@/components/common/PostIcons';
+import { setPostLiked } from '@/lib/graphql/post';
 import styles from './PostLikeShareButtons.module.css';
 
 type PostLikeState = {
@@ -11,40 +10,31 @@ type PostLikeState = {
 };
 
 export function usePostLike(postId: string, initialLikes: number, initialLiked: boolean): PostLikeState {
-  const [liked, setLiked] = useState(initialLiked);
-  const [likes, setLikes] = useState(initialLikes);
-  const pending = useRef(false);
+  const [state, setState] = useState({ liked: initialLiked, likes: initialLikes });
+  const pending = useRef<ReturnType<typeof setPostLiked> | null>(null);
 
   useEffect(() => {
-    setLiked(initialLiked);
-    setLikes(initialLikes);
+    pending.current = null;
+    setState({ liked: initialLiked, likes: initialLikes });
   }, [initialLiked, initialLikes, postId]);
 
-  const toggle = useCallback(() => {
+  const toggle = useCallback(async () => {
     if (pending.current) return;
 
-    const nextLiked = !liked;
-    setLiked(nextLiked);
-    setLikes((count) => Math.max(0, count + (nextLiked ? 1 : -1)));
+    const nextLiked = !state.liked;
+    setState({ liked: nextLiked, likes: Math.max(0, state.likes + (nextLiked ? 1 : -1)) });
 
     if (postId.startsWith('demo-')) return;
 
-    pending.current = true;
-    void graphqlFetch({
-      endpoint: 'v2',
-      query: nextLiked ? LIKE_POST : UNLIKE_POST,
-      variables: { id: postId },
-    })
-      .catch(() => {
-        setLiked(!nextLiked);
-        setLikes((count) => Math.max(0, count + (nextLiked ? -1 : 1)));
-      })
-      .finally(() => {
-        pending.current = false;
-      });
-  }, [liked, postId]);
+    const request = setPostLiked(postId, nextLiked);
+    pending.current = request;
+    const result = await request.catch(() => state);
+    if (pending.current !== request) return;
+    pending.current = null;
+    setState(result);
+  }, [state, postId]);
 
-  return { liked, likes, toggle };
+  return { ...state, toggle };
 }
 
 type LikeButtonProps = PostLikeState;
@@ -53,56 +43,86 @@ type RailProps = LikeButtonProps & {
   hideLikeShare?: boolean;
 };
 
-export function MobileLikeButton({ liked, likes, toggle }: LikeButtonProps) {
+export function MobileLikeShareButtons({ liked, likes, toggle }: LikeButtonProps) {
   return (
-    <button
-      type="button"
-      className={liked ? styles.mobileLiked : styles.mobile}
-      onClick={toggle}
-      aria-pressed={liked}
-      aria-label={`${liked ? '좋아요 취소' : '좋아요'} ${likes}`}
-    >
-      <Heart size={12} strokeWidth={2} fill={liked ? 'currentColor' : 'none'} />
-      <span>{likes}</span>
-    </button>
+    <div className={styles.mobileActions}>
+      <button
+        type="button"
+        className={liked ? styles.mobileLiked : styles.mobile}
+        onClick={toggle}
+        aria-pressed={liked}
+        aria-label={`${liked ? '좋아요 취소' : '좋아요'} ${likes}`}
+      >
+        <LikeIcon />
+        <span>{likes}</span>
+      </button>
+      <ShareButton compact />
+    </div>
   );
 }
 
-async function copyUrl() {
-  const url = window.location.href;
+async function copyUrl(url: string) {
   try {
     await navigator.clipboard.writeText(url);
+    return true;
   } catch {
     const input = document.createElement('textarea');
     input.value = url;
-    input.setAttribute('readonly', 'true');
+    input.readOnly = true;
     input.style.position = 'fixed';
     input.style.left = '-9999px';
     document.body.appendChild(input);
-    input.select();
-    document.execCommand('copy');
-    document.body.removeChild(input);
+    try {
+      input.select();
+      return document.execCommand('copy');
+    } catch {
+      return false;
+    } finally {
+      input.remove();
+    }
   }
 }
 
-export function PostLikeShareButtons({ liked, likes, toggle, hideLikeShare = false }: RailProps) {
-  const [copied, setCopied] = useState(false);
-  const timer = useRef<number | null>(null);
-
+function ShareButton({ compact = false }: { compact?: boolean }) {
+  const [feedback, setFeedback] = useState('');
   useEffect(() => {
-    return () => {
-      if (timer.current) window.clearTimeout(timer.current);
-    };
-  }, []);
+    if (!feedback) return;
+    const timer = window.setTimeout(() => setFeedback(''), 1600);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
 
-  const onShare = () => {
-    void copyUrl().then(() => {
-      setCopied(true);
-      if (timer.current) window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => setCopied(false), 1600);
-    });
+  const onShare = async () => {
+    setFeedback('');
+    const data = { title: document.title, url: window.location.href };
+    if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {
+      try {
+        if (!navigator.canShare || navigator.canShare(data)) {
+          await navigator.share(data);
+          return;
+        }
+      } catch (error) {
+        if (error instanceof Error && error.name === 'AbortError') return;
+      }
+    }
+    setFeedback(await copyUrl(data.url) ? '복사됨' : '복사 실패');
   };
 
+  return (
+    <div className={styles.share}>
+      <button
+        type="button"
+        className={compact ? styles.mobileShare : styles.circle}
+        onClick={onShare}
+        aria-label={compact ? '공유하기' : '링크 복사'}
+      >
+        <ShareIcon size={compact ? 14 : 20} />
+      </button>
+      {feedback && <span className={styles.feedback} role="status">{feedback}</span>}
+    </div>
+  );
+}
+
+export function PostLikeShareButtons({ liked, likes, toggle, hideLikeShare = false }: RailProps) {
   if (hideLikeShare) return null;
 
   return (
@@ -115,17 +135,10 @@ export function PostLikeShareButtons({ liked, likes, toggle, hideLikeShare = fal
           aria-pressed={liked}
           aria-label={liked ? '좋아요 취소' : '좋아요'}
         >
-          <Heart size={24} strokeWidth={1.75} fill={liked ? 'currentColor' : 'none'} />
+          <LikeIcon size={24} />
         </button>
         <div className={styles.count}>{likes}</div>
-        <button type="button" className={styles.circle} onClick={onShare} aria-label="링크 복사">
-          <Share2 className={styles.shareIcon} size={20} strokeWidth={1.75} />
-        </button>
-        {copied && (
-          <span className={styles.feedback} role="status">
-            복사됨
-          </span>
-        )}
+        <ShareButton />
       </div>
     </div>
   );

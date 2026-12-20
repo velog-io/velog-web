@@ -1,9 +1,4 @@
-import { getApiV2Host, isLocalProxyActive } from '@/lib/graphql/client';
-
-type SignedUpload = {
-  image_path?: string;
-  signed_url?: string;
-};
+import { getApiV3Host, isLocalProxyActive } from '@/lib/graphql/client';
 
 function readProcessEnv(name: string): string | undefined {
   const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;
@@ -18,12 +13,12 @@ function readViteEnv(name: string): string | undefined {
 }
 
 export function selectUploadHost(input: {
-  viteApiV2Host?: string | null;
-  apiV2Host?: string | null;
+  viteApiV3Host?: string | null;
+  apiV3Host?: string | null;
   viteApiHost?: string | null;
   proxyHost?: string | null;
 }): string | null {
-  const explicit = [input.viteApiV2Host, input.apiV2Host, input.viteApiHost].find(
+  const explicit = [input.viteApiV3Host, input.apiV3Host, input.viteApiHost].find(
     (value) => typeof value === 'string' && value.length > 0,
   );
   const host = explicit || input.proxyHost;
@@ -92,13 +87,13 @@ export function imagesUnresolved(pending: number, body: string, thumbnail: strin
 
 export function getConfiguredUploadUrl(): string | null {
   const host = selectUploadHost({
-    viteApiV2Host: readViteEnv('VITE_API_V2_HOST'),
-    apiV2Host: readProcessEnv('API_V2_HOST'),
+    viteApiV3Host: readViteEnv('VITE_API_V3_HOST'),
+    apiV3Host: readProcessEnv('API_V3_HOST'),
     viteApiHost: readViteEnv('VITE_API_HOST'),
-    proxyHost: isLocalProxyActive() ? getApiV2Host() : null,
+    proxyHost: isLocalProxyActive() ? getApiV3Host() : null,
   });
   if (!host) return null;
-  return `${host}/api/v2/files/create-url`;
+  return `${host}/api/files/v3/upload`;
 }
 
 export function isImageFile(file: File): boolean {
@@ -131,17 +126,17 @@ export async function uploadPostImage(
     throw new ImageUploadError('15MB 이하의 이미지만 업로드할 수 있습니다.');
   }
 
+  const form = new FormData();
+  form.append('image', file, uploadFilename(file));
+  form.append('type', 'post');
+  if (refId) form.append('ref_id', refId);
+
   let response: Response;
   try {
     response = await fetchImpl(endpoint, {
       method: 'POST',
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        type: 'post',
-        filename: uploadFilename(file),
-        ...(refId ? { refId } : {}),
-      }),
+      body: form,
     });
   } catch {
     throw new ImageUploadError(imageUploadFailureMessage({ network: true }));
@@ -151,33 +146,12 @@ export async function uploadPostImage(
     throw new ImageUploadError(imageUploadFailureMessage({ status: response.status }), response.status);
   }
 
-  let payload: (SignedUpload & { data?: SignedUpload }) | null = null;
-  try {
-    payload = (await response.json()) as SignedUpload & { data?: SignedUpload };
-  } catch {
-    throw new ImageUploadError(imageUploadFailureMessage({ status: response.status }), response.status);
+  const payload: unknown = await response.json().catch(() => null);
+  if (!payload || typeof payload !== 'object' || !('path' in payload) ||
+      typeof payload.path !== 'string' || !payload.path.startsWith('https://velog.velcdn.com/')) {
+    throw new ImageUploadError(IMAGE_UPLOAD_RETRY_MESSAGE, response.status);
   }
-
-  const signed = payload?.signed_url ? payload : payload?.data;
-  if (!signed?.signed_url || !signed.image_path) {
-    throw new ImageUploadError(imageUploadFailureMessage({ status: response.status }), response.status);
-  }
-
-  let uploaded: Response;
-  try {
-    uploaded = await fetchImpl(signed.signed_url, {
-      method: 'PUT',
-      credentials: 'omit',
-      headers: { 'Content-Type': file.type || 'application/octet-stream' },
-      body: file,
-    });
-  } catch {
-    throw new ImageUploadError(imageUploadFailureMessage({ network: true }));
-  }
-  if (!uploaded.ok) {
-    throw new ImageUploadError(imageUploadFailureMessage({ status: uploaded.status }), uploaded.status);
-  }
-  return signed.image_path;
+  return payload.path;
 }
 
 export async function uploadImageIfConfigured(file: File, refId?: string | null): Promise<string | null> {

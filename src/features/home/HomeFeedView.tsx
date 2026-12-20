@@ -1,12 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link } from '@tanstack/react-router';
-import { ChevronDown, Clock, MoreVertical, Rss, Sparkles, TrendingUp } from 'lucide-react';
+import type { ListMeasurements } from '@/components/common/VirtualPostList';
+import { usePostPagination } from '@/components/common/PostPagination';
+import { POST_PAGE_SIZE, offsetPage } from '@/components/common/postPager';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Link, useLocation } from '@tanstack/react-router';
 import { PostCardGrid } from '@/components/common/PostCardGrid';
-import { getCachedCuratedPosts, getCachedRecentPosts, getTrendingPage, uniquePosts, type TrendingSource } from '@/lib/api/cachedApi';
+import { useViewer } from '@/lib/currentViewer';
+import { getCachedCuratedPosts, getCachedRecentPosts, getTrendingPage, type TrendingSource } from '@/lib/api/cachedApi';
 import type { PartialPost } from '@/lib/graphql/types';
 import { getFeedPosts, type TrendingTimeframe } from '@/lib/graphql/v3';
-import { readFeed, saveFeed } from './feedHistory';
+import { readFeed, saveFeed, type FeedKey, type SavedFeed } from './feedHistory';
 import { excludeSponsored, type Sponsorship } from './sponsorship';
+import { TrendingIcon, CardsStarIcon, RecentIcon, FeedIcon, ArrowDropDownIcon, MoreVertIcon } from './HomeTabIcons';
 import { SponsoredCard } from './SponsoredCard';
 import styles from './HomeFeedView.module.css';
 
@@ -35,8 +39,6 @@ const FEED_TITLES: Record<HomeTabMode, string> = {
   feed: '벨로그 피드',
 };
 
-const PAGE_LIMIT = 20;
-
 export function HomeFeedView({
   mode,
   timeframe = 'week',
@@ -45,203 +47,194 @@ export function HomeFeedView({
   count = initialPosts.length,
   sponsorship,
 }: HomeFeedViewProps) {
-  const [posts, setPosts] = useState(() => uniquePosts(initialPosts));
-  const [offset, setOffset] = useState(count);
-  const [failed, setFailed] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const viewer = useViewer();
   const cursorMode = mode === 'curated' || mode === 'recent';
-  const [cursor, setCursor] = useState(initialPosts.at(-1)?.id ?? null);
-  const [hasMore, setHasMore] = useState(cursorMode ? !!cursor : count >= PAGE_LIMIT);
-  const [tfOpen, setTfOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const entry = useLocation({ select: location => location.state.__TSR_key });
+  const listKey: FeedKey = mode === 'trending' ? `trending:${timeframe}:${source}`
+    : mode === 'feed' ? `feed:${viewer?.id}` : mode;
+  const [restored, setRestored] = useState<{ listKey: FeedKey; page: SavedFeed } | null>(null);
+  const saved = restored?.listKey === listKey ? restored.page : null;
+  const snapshot = useRef<(() => ListMeasurements) | null>(null);
+  useLayoutEffect(() => {
+    if (!entry) return;
+    const page = readFeed(entry, listKey);
+    if (page) setRestored({ listKey, page });
+  }, [entry, listKey]);
 
-  const pendingRestore = useRef<ReturnType<typeof readFeed>>(null);
   useEffect(() => {
-    const saved = cursorMode ? (pendingRestore.current ??= readFeed(mode)) : null;
-    const rows = saved && saved.posts.length > initialPosts.length ? saved.posts : initialPosts;
-    setPosts(uniquePosts(rows));
-    setCursor(rows.at(-1)?.id ?? null);
-    setFailed(false);
-    setOffset(count);
-    setHasMore(cursorMode ? rows.length > 0 : count >= PAGE_LIMIT);
     if (!saved) return;
     // Let the longer grid commit and the router finish its own restoration first.
     let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => {
-        pendingRestore.current = null;
-        window.scrollTo(0, saved.scroll);
-      });
+      frame = requestAnimationFrame(() => window.scrollTo(0, saved.scroll));
     });
     return () => cancelAnimationFrame(frame);
-  }, [initialPosts, mode, timeframe, count, source, cursorMode]);
+  }, [saved]);
 
-  const currentTfLabel =
-    TIMEFRAMES.find((item) => item.key === timeframe)?.label ?? '이번 주';
-
-  const handleLoadMore = async () => {
-    if (loadingMore || !hasMore) return;
-    setFailed(false);
-    setLoadingMore(true);
-    try {
-      let received: number | undefined;
-      let next: PartialPost[] = [];
-      if (mode === 'trending') {
-        const page = await getTrendingPage({ timeframe, offset, limit: PAGE_LIMIT }, undefined, source);
-        next = excludeSponsored(page.posts, sponsorship);
-        received = page.count;
-      } else if (cursorMode) {
+  const { posts, next, loading, pagination } = usePostPagination<string | number>(
+    listKey,
+    saved ?? (cursorMode
+      ? { posts: initialPosts, next: initialPosts.at(-1)?.id ?? null }
+      : offsetPage(initialPosts, 0, count)),
+    async key => {
+      if (typeof key === 'string') {
         const fetchPage = mode === 'recent' ? getCachedRecentPosts : getCachedCuratedPosts;
-        const page = await fetchPage({ cursor });
-        next = page.posts;
-        setCursor(page.cursor);
-        setHasMore(!!page.cursor && page.cursor !== cursor);
-      } else {
-        next = await getFeedPosts({ offset, limit: PAGE_LIMIT });
+        const page = await fetchPage({ cursor: key });
+        return { posts: page.posts, next: page.cursor };
       }
-      setPosts((prev) => uniquePosts([...prev, ...next]));
-      setOffset(offset + (received ?? next.length));
-      if (!cursorMode) setHasMore((received ?? next.length) >= PAGE_LIMIT);
-    } catch {
-      setFailed(true);
-    } finally {
-      setLoadingMore(false);
-    }
-  };
+      const input = { offset: key, limit: POST_PAGE_SIZE };
+      if (mode === 'trending') {
+        const page = await getTrendingPage({ ...input, timeframe }, undefined, source);
+        return offsetPage(excludeSponsored(page.posts, sponsorship), key, page.count);
+      }
+      return offsetPage(await getFeedPosts(input), key);
+    },
+  );
 
   return (
     <main className={styles.main}>
       <h1 className="sr-only">{FEED_TITLES[mode]}</h1>
       <div className={styles.topBar}>
-        <div className={styles.leftNav}>
-          <nav className={styles.tabs} aria-label="피드 탐색">
-            <Link
-              to="/"
-              className={[styles.tab, mode === 'trending' ? styles.tabActive : ''].filter(Boolean).join(' ')}
-            >
-              <TrendingUp size={20} />
-              트렌딩
-            </Link>
-            <Link
-              to="/curated"
-              className={[styles.tab, mode === 'curated' ? styles.tabActive : ''].filter(Boolean).join(' ')}
-            >
-              <Sparkles size={20} />
-              추천
-            </Link>
-            <Link
-              to="/recent"
-              className={[styles.tab, mode === 'recent' ? styles.tabActive : ''].filter(Boolean).join(' ')}
-            >
-              <Clock size={20} />
-              최신
-            </Link>
+        <nav className={styles.tabs} aria-label="피드 탐색">
+          <Link
+            to="/"
+            className={[styles.tab, mode === 'trending' ? styles.tabActive : ''].filter(Boolean).join(' ')}
+          >
+            <TrendingIcon />
+            트렌딩
+          </Link>
+          <Link
+            to="/curated"
+            className={[styles.tab, mode === 'curated' ? styles.tabActive : ''].filter(Boolean).join(' ')}
+          >
+            <CardsStarIcon />
+            추천
+          </Link>
+          <Link
+            to="/recent"
+            className={[styles.tab, mode === 'recent' ? styles.tabActive : ''].filter(Boolean).join(' ')}
+          >
+            <RecentIcon />
+            최신
+          </Link>
+          {viewer && (
             <Link
               to="/feed"
               className={[styles.tab, mode === 'feed' ? styles.tabActive : ''].filter(Boolean).join(' ')}
             >
-              <Rss size={20} />
+              <FeedIcon />
               피드
             </Link>
-          </nav>
-
-          {mode === 'trending' && (
-            <div className={styles.timeframeWrap}>
-              <button
-                type="button"
-                className={styles.timeframeBtn}
-                onClick={() => setTfOpen((v) => !v)}
-              >
-                <span>{currentTfLabel}</span>
-                <ChevronDown size={16} />
-              </button>
-              {tfOpen && (
-                <div className={styles.menu}>
-                  {TIMEFRAMES.map((item) => (
-                    <Link
-                      key={item.key}
-                      to="/trending/$timeframe"
-                      params={{ timeframe: item.key }}
-                      className={[
-                        styles.menuItem,
-                        item.key === timeframe ? styles.menuItemActive : '',
-                      ]
-                        .filter(Boolean)
-                        .join(' ')}
-                      onClick={() => setTfOpen(false)}
-                    >
-                      {item.label}
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </div>
           )}
-        </div>
-
-        <div className={styles.rightActions}>
-          <Link to="/trending-writers" className={styles.subLink}>
-            트렌딩 작가
-          </Link>
-          <Link to="/tags" className={styles.subLink}>
-            태그
-          </Link>
-          <button
-            type="button"
-            className={styles.moreIconBtn}
-            aria-label="더 보기 메뉴"
-            onClick={() => setMoreOpen((v) => !v)}
-          >
-            <MoreVertical size={20} />
-          </button>
-          {moreOpen && (
-            <div className={styles.menu}>
-              <Link to="/trending-writers" className={styles.menuItem} onClick={() => setMoreOpen(false)}>
-                트렌딩 작가
-              </Link>
-              <Link to="/demo/post" className={styles.menuItem} onClick={() => setMoreOpen(false)}>
-                포스트뷰 데모
-              </Link>
-              <Link
-                to="/policy/$type"
-                params={{ type: 'terms' }}
-                className={styles.menuItem}
-                onClick={() => setMoreOpen(false)}
-              >
-                서비스 정책
-              </Link>
-            </div>
-          )}
-        </div>
+        </nav>
+        <HomeActions timeframe={mode === 'trending' ? timeframe : undefined} />
       </div>
 
       {posts.length === 0 && !sponsorship ? (
         <div className={styles.empty}>
           {mode === 'feed'
-            ? '팔로우한 작가의 포스트가 없거나 로그인이 필요합니다.'
+            ? '팔로우한 작가의 포스트가 없습니다.'
             : '표시할 포스트가 없습니다.'}
         </div>
       ) : (
         <>
           <PostCardGrid
+            loading={loading}
+            key={saved ? 'restored' : 'initial'}
             posts={posts}
+            snapshotRef={snapshot}
+            initialMeasurements={saved?.measurements}
             forHome
             sponsoredCard={sponsorship && <SponsoredCard key="sponsored" feed={sponsorship.feed} />}
-            onPostClick={cursorMode ? () => saveFeed(mode, posts, window.scrollY) : undefined}
+            onPostClick={() => {
+              if (!entry || (mode === 'feed' && !viewer)) return;
+              saveFeed(entry, listKey, { posts, next, scroll: window.scrollY, measurements: snapshot.current?.() });
+            }}
           />
-          {hasMore && (
-            <div className={styles.moreWrap}>
-              <button
-                type="button"
-                className={styles.moreButton}
-                disabled={loadingMore}
-                onClick={() => void handleLoadMore()}
-              >
-                {loadingMore ? '불러오는 중...' : failed ? '불러오기 실패 · 다시 시도' : '더 보기'}
-              </button>
+          {pagination}
+        </>
+      )}
+    </main>
+  );
+}
+
+function HomeActions({ timeframe }: { timeframe?: TrendingTimeframe }) {
+  const [open, setOpen] = useState<'period' | 'more' | null>(null);
+  const actions = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: Event) => {
+      if (event.target instanceof Node && !actions.current?.contains(event.target)) setOpen(null);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      actions.current?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')?.focus();
+      setOpen(null);
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open]);
+
+  return (
+    <div ref={actions} className={styles.rightActions}>
+      {timeframe && (
+        <>
+          <button
+            type="button"
+            className={styles.timeframeBtn}
+            aria-expanded={open === 'period'}
+            onClick={() => setOpen(open === 'period' ? null : 'period')}
+          >
+            {TIMEFRAMES.find((item) => item.key === timeframe)?.label}
+            <ArrowDropDownIcon />
+          </button>
+          {open === 'period' && (
+            <div className={styles.menu}>
+              {TIMEFRAMES.map(({ key, label }) => (
+                <Link
+                  key={key}
+                  to="/trending/$timeframe"
+                  params={{ timeframe: key }}
+                  className={styles.menuItem}
+                  aria-current={key === timeframe ? 'page' : undefined}
+                  onClick={() => setOpen(null)}
+                >
+                  {label}
+                </Link>
+              ))}
             </div>
           )}
         </>
       )}
-    </main>
+      <button
+        type="button"
+        className={styles.moreIconBtn}
+        aria-label="더 보기 메뉴"
+        aria-expanded={open === 'more'}
+        onClick={() => setOpen(open === 'more' ? null : 'more')}
+      >
+        <MoreVertIcon />
+      </button>
+      {open === 'more' && (
+        <div className={`${styles.menu} ${styles.moreMenu}`}>
+          <Link to="/$username" params={{ username: '@velog' }} className={styles.menuItem} onClick={() => setOpen(null)}>
+            공지사항
+          </Link>
+          <Link to="/policy/$type" params={{ type: 'terms' }} className={styles.menuItem} onClick={() => setOpen(null)}>
+            서비스 정책
+          </Link>
+          <div className={styles.contact}>
+            <strong>문의</strong>
+            <a href="mailto:contact@velog.io">contact@velog.io</a>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

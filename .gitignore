@@ -5,6 +5,10 @@ dist
 .env
 .env.local
 .env.*.local
+.geoip/
+*.mmdb
+!test/fixtures/maxmind/GeoIP2-Country-Test.mmdb
+GeoIP.conf
 *.log
 .DS_Store
 

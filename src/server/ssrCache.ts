@@ -1,6 +1,8 @@
+import { hasSessionCookie } from "../lib/api/sessionCookies";
 import { prefersMarkdown } from "./geoEndpoints";
 import { getSharedRedis, type EnvLike } from "./redisClient";
 
+export { hasSessionCookie };
 export type { EnvLike };
 
 export interface SsrCacheStore {
@@ -22,6 +24,7 @@ const BYPASS_ROOTS = [
   "/notifications",
   "/setting",
   "/post-stats",
+  "/stats",
   "/register",
   "/email-login",
   "/email-change",
@@ -30,8 +33,6 @@ const BYPASS_ROOTS = [
   "/assets",
   "/__challenge",
 ];
-
-const SESSION_COOKIES = ["access_token", "refresh_token"];
 
 export function createRedisSsrStore(env: EnvLike): SsrCacheStore | null {
   const redis = getSharedRedis(env);
@@ -61,16 +62,6 @@ export function isSsrBypassPath(pathname: string): boolean {
   if (pathname.endsWith(".md")) return true;
   if (pathname === "/healthz" || pathname === "/ads.txt" || pathname === "/robots.txt" || pathname === "/llms.txt") return true;
   return BYPASS_ROOTS.some((root) => pathname === root || pathname.startsWith(`${root}/`));
-}
-
-export function hasSessionCookie(cookieHeader: string | null): boolean {
-  if (!cookieHeader) return false;
-  for (const part of cookieHeader.split(";")) {
-    const index = part.indexOf("=");
-    const name = (index === -1 ? part : part.slice(0, index)).trim();
-    if (SESSION_COOKIES.includes(name)) return true;
-  }
-  return false;
 }
 
 function parseBool(value: string | undefined, fallback: boolean): boolean {
@@ -233,7 +224,6 @@ function requestEligible(request: Request, url: URL): boolean {
   if (method !== "GET" && method !== "HEAD") return false;
   if (!freshness(request.headers, 86400)) return false;
   if (request.headers.has("authorization") || request.headers.has("proxy-authorization")) return false;
-  if (hasSessionCookie(request.headers.get("cookie"))) return false;
   if (isSsrBypassPath(url.pathname) || prefersMarkdown(request.headers.get("accept"))) return false;
   return true;
 }
@@ -243,6 +233,11 @@ export async function applySsrCache(
   next: () => Promise<Response>,
   options: SsrCacheOptions = {},
 ): Promise<Response> {
+  if (hasSessionCookie(request.headers.get("cookie"))) {
+    const response = withCacheHeader(request, await next(), "BYPASS");
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
+  }
   const env = options.env ?? process.env;
   const store = options.store !== undefined ? options.store : createRedisSsrStore(env);
   const enabled = Boolean(store) && parseBool(env.SSR_CACHE_ENABLED, true);

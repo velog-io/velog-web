@@ -132,6 +132,11 @@ html {
   height: 100%;
 }
 
+html:has(> body > [data-modal-overlay]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
 html,
 body {
   max-width: 100%;

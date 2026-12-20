@@ -97,9 +97,6 @@ export function AuthModal({ visible, onClose, initialMode = 'LOGIN' }: AuthModal
   useEffect(() => {
     if (!visible) return;
 
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
@@ -108,7 +105,6 @@ export function AuthModal({ visible, onClose, initialMode = 'LOGIN' }: AuthModal
 
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [visible, onClose]);
@@ -145,7 +141,7 @@ export function AuthModal({ visible, onClose, initialMode = 'LOGIN' }: AuthModal
   };
 
   const dialog = (
-    <div className={styles.overlay}>
+    <div className={styles.overlay} data-modal-overlay>
       <div className={styles.modal} role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
         <aside className={styles.welcome}>
           <div>

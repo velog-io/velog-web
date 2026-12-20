@@ -2,6 +2,7 @@ import { siteHead } from '@/lib/seo/geo';
 import { createFileRoute, notFound } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { Header } from '@/components/common/Header';
+import { shouldReloadFeed } from '@/features/home/feedHistory';
 import { HomeFeedView } from '@/features/home/HomeFeedView';
 import { getInitialTrendingPage } from '@/features/home/sponsorship';
 import { type TrendingTimeframe } from '@/lib/graphql/v3';
@@ -20,6 +21,7 @@ const fetchTrendingByTimeframeSSR = createServerFn({ method: 'GET' })
   });
 
 export const Route = createFileRoute('/trending/$timeframe')({
+  shouldReload: shouldReloadFeed,
   loader: async ({ params }) => {
     const result = await fetchTrendingByTimeframeSSR({ data: { timeframe: params.timeframe } });
     if (!result) throw notFound();

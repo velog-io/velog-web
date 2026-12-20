@@ -2,15 +2,16 @@ import { ArrowLeft } from 'lucide-react';
 import styles from './WriteFooter.module.css';
 
 type WriteFooterProps = {
+  editing: boolean;
   notice: string | null;
   noticeError?: boolean;
   saving: boolean;
   onGoBack: () => void;
   onTempSave: () => void;
-  onPublish: () => void;
+  onPublish?: () => void;
 };
 
-export function WriteFooter({ notice, noticeError = false, saving, onGoBack, onTempSave, onPublish }: WriteFooterProps) {
+export function WriteFooter({ editing, notice, noticeError = false, saving, onGoBack, onTempSave, onPublish }: WriteFooterProps) {
   return (
     <footer className={styles.footer}>
       <button type="button" className={styles.back} onClick={onGoBack}>
@@ -23,12 +24,23 @@ export function WriteFooter({ notice, noticeError = false, saving, onGoBack, onT
             {notice}
           </span>
         ) : null}
-        <button type="button" className={styles.ghost} disabled={saving} onClick={onTempSave}>
-          임시저장
+        <button
+          type="button"
+          className={styles.ghost}
+          disabled={saving}
+          onClick={onTempSave}
+          aria-keyshortcuts="Control+S Meta+S"
+          title="임시저장 (Ctrl+S / ⌘S)"
+        >
+          {saving ? '저장 중…' : '임시저장'}
         </button>
-        <button type="button" className={styles.publish} onClick={onPublish}>
-          출간하기
-        </button>
+        {onPublish ? (
+          <button type="button" className={styles.publish} disabled={saving} onClick={onPublish}>
+            {editing ? '수정하기' : '출간하기'}
+          </button>
+        ) : (
+          <span className={styles.offline}>이 기기에만 저장</span>
+        )}
       </div>
     </footer>
   );

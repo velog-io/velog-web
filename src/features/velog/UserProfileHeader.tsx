@@ -1,7 +1,8 @@
-import { useId, useState } from 'react';
+import { useId } from 'react';
+import { useFollow } from '@/components/common/FollowButton';
 import { Link } from '@tanstack/react-router';
 import userThumbnail from '@/assets/user-thumbnail.png';
-import { followUser, unfollowUser, type UserFollowInfo } from '@/lib/graphql/v3';
+import type { UserFollowInfo } from '@/lib/graphql/v3';
 import { EmailIcon, FacebookSquareIcon, GithubIcon, HomeIcon, TwitterIcon } from './SocialIcons';
 import { buildSocialLinks, type SocialLinkKind } from './socialLinks';
 import styles from './VelogProfile.module.css';
@@ -27,26 +28,9 @@ export function UserProfileHeader({
   activeTab = 'posts',
   showTabs = true,
 }: UserProfileHeaderProps) {
-  const [followed, setFollowed] = useState(Boolean(userInfo?.is_followed));
-  const [followersCount, setFollowersCount] = useState(userInfo?.followers_count ?? 0);
-
-  const handleToggleFollow = async () => {
-    if (!userInfo) return;
-    const prev = followed;
-    setFollowed(!prev);
-    setFollowersCount((c) => Math.max(0, c + (prev ? -1 : 1)));
-    try {
-      if (prev) {
-        await unfollowUser(userInfo.id);
-      } else {
-        await followUser(userInfo.id);
-      }
-    } catch {
-      setFollowed(prev);
-      setFollowersCount((c) => Math.max(0, c + (prev ? 1 : -1)));
-    }
-  };
-
+  const initialFollowed = !!userInfo?.is_followed;
+  const { followed, pending, onToggleFollow, loginModal } = useFollow(userInfo?.id, initialFollowed);
+  const followersCount = Math.max(0, (userInfo?.followers_count ?? 0) + Number(followed) - Number(initialFollowed));
   const emailTooltipId = useId();
   const socialLinks = buildSocialLinks(userInfo?.profile.profile_links);
   const atUsername = '@' + username;
@@ -115,13 +99,14 @@ export function UserProfileHeader({
           >
             <b>{userInfo?.followings_count ?? 0}</b>팔로잉
           </Link>
-          {userInfo && (
+          {onToggleFollow && (
             <button
               type="button"
               className={[styles.followBtn, followed ? styles.followBtnActive : '']
                 .filter(Boolean)
                 .join(' ')}
-              onClick={() => void handleToggleFollow()}
+              onClick={onToggleFollow}
+              disabled={pending}
             >
               {followed ? '팔로잉' : '팔로우'}
             </button>
@@ -129,6 +114,7 @@ export function UserProfileHeader({
         </div>
       </div>
 
+      {loginModal}
       {showTabs && (
         <nav className={styles.tabs} aria-label="블로그 메뉴">
           <Link

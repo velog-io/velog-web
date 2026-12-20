@@ -4,7 +4,8 @@ import { Lock } from 'lucide-react';
 import type { Post } from '@/lib/graphql/types';
 import type { TocHeading } from '@/lib/markdown';
 import { DisplayDate } from '@/components/common/DisplayDate';
-import { MobileLikeButton, PostLikeShareButtons, usePostLike } from './PostLikeShareButtons';
+import { MobileLikeShareButtons, PostLikeShareButtons, usePostLike } from './PostLikeShareButtons';
+import { PostOwnerActions } from './PostOwnerActions';
 import { PostSeriesInfo } from './PostSeriesInfo';
 import { PostToc } from './PostToc';
 import styles from './PostHead.module.css';
@@ -14,7 +15,9 @@ type PostHeadProps = {
   headings: TocHeading[];
   renderedAt: string;
   followed: boolean;
-  onToggleFollow: () => void;
+  onToggleFollow?: () => void;
+  followPending?: boolean;
+  isAuthor?: boolean;
   hideLikeShare?: boolean;
 };
 
@@ -24,6 +27,8 @@ export function PostHead({
   renderedAt,
   followed,
   onToggleFollow,
+  followPending,
+  isAuthor = false,
   hideLikeShare = false,
 }: PostHeadProps) {
   const like = usePostLike(post.id, post.likes, post.liked);
@@ -53,17 +58,21 @@ export function PostHead({
               </>
             )}
           </div>
+          {isAuthor && <PostOwnerActions key={post.id} postId={post.id} username={post.user.username} />}
           <div className={styles.subRight}>
-            <button
-              type="button"
-              className={followed ? styles.following : styles.follow}
-              onClick={onToggleFollow}
-              onMouseEnter={() => setFollowHover(true)}
-              onMouseLeave={() => setFollowHover(false)}
-            >
-              {followLabel}
-            </button>
-            <MobileLikeButton {...like} />
+            {!isAuthor && onToggleFollow && (
+              <button
+                type="button"
+                className={followed ? styles.following : styles.follow}
+                onClick={onToggleFollow}
+                disabled={followPending}
+                onMouseEnter={() => setFollowHover(true)}
+                onMouseLeave={() => setFollowHover(false)}
+              >
+                {followLabel}
+              </button>
+            )}
+            <MobileLikeShareButtons key={post.id} {...like} />
           </div>
         </div>
         {post.tags.length > 0 && (
@@ -75,7 +84,7 @@ export function PostHead({
             ))}
           </div>
         )}
-        <PostLikeShareButtons {...like} hideLikeShare={hideLikeShare} />
+        <PostLikeShareButtons key={post.id} {...like} hideLikeShare={hideLikeShare} />
         <PostToc headings={headings} />
         {post.series && post.series.series_posts && post.series.series_posts.length > 0 && (
           <PostSeriesInfo

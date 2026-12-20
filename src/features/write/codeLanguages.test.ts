@@ -1,9 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { ensureSyntaxTree } from '@codemirror/language';
 import { EditorState } from '@codemirror/state';
 import { NodeProp } from '@lezer/common';
-import { matchCodeLanguage } from './codeLanguages';
+import { markdownEditing, matchCodeLanguage } from './codeLanguages';
 
 describe('matchCodeLanguage', () => {
   test('resolves fence names, aliases, and extensions', () => {
@@ -35,6 +34,26 @@ describe('matchCodeLanguage', () => {
 });
 
 describe('fenced code parsing', () => {
+  test('aligns typed closing braces with the enclosing TypeScript block only', async () => {
+    await matchCodeLanguage('typescript')!.load();
+    function close(lines: string[], userEvent = 'input.type') {
+      const doc = lines.join('\n');
+      const anchor = doc.indexOf('|');
+      const state = EditorState.create({
+        doc: doc.replace('|', ''),
+        selection: { anchor },
+        extensions: markdownEditing(),
+      });
+      const result = state.update({ ...state.replaceSelection('}'), userEvent }).state;
+      return result.doc.lineAt(result.selection.main.head).text;
+    }
+    const example = ['```typescript', 'function a() {', '  asdfs', '  |', '```'];
+    expect(close(example)).toBe('}');
+    expect(close(['```ts', 'function a() {', '  if (x) {', '    run()', '    |', '```'])).toBe('  }');
+    expect(close(example, 'input.paste')).toBe('  }');
+    expect(close(['Markdown', '  |'])).toBe('  }');
+  });
+
   test('mounts language parsers inside fences', async () => {
     const tsx = matchCodeLanguage('tsx');
     const python = matchCodeLanguage('py');
@@ -46,7 +65,7 @@ describe('fenced code parsing', () => {
     const doc = '```py\nprint(1)\n```\n\n```tsx\nconst value: string = "hi";\n```\n';
     const state = EditorState.create({
       doc,
-      extensions: [markdown({ base: markdownLanguage, codeLanguages: matchCodeLanguage })],
+      extensions: markdownEditing(),
     });
     const tree = ensureSyntaxTree(state, doc.length);
     expect(tree).not.toBeNull();

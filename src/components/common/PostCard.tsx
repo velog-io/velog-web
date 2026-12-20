@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import userThumbnail from '@/assets/user-thumbnail.png';
 import type { PartialPost } from '@/lib/graphql/types';
 import { DisplayDate } from '@/components/common/DisplayDate';
+import { LikeIcon } from './PostIcons';
 import styles from './PostCard.module.css';
 
 export type PostCardProps = {
@@ -11,14 +12,6 @@ export type PostCardProps = {
   forPost?: boolean;
   onPostClick?: () => void;
 };
-
-function LikeIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path fill="currentColor" d="M18 1l-6 4-6-4-6 5v7l12 10 12-10v-7z" />
-    </svg>
-  );
-}
 
 function cardClassName(forHome?: boolean, forPost?: boolean) {
   return [styles.card, forHome ? styles.home : '', forPost ? styles.post : ''].filter(Boolean).join(' ');
@@ -87,22 +80,27 @@ export function PostCard({ post, index = 0, forHome, forPost, onPostClick }: Pos
   );
 }
 
+export function PostSkeletonLines() {
+  return (
+    <div className={styles.skeletonLines} aria-hidden="true">
+      <div />
+      <div />
+      <div />
+      <div />
+    </div>
+  );
+}
+
 export function PostCardSkeleton({ forHome, forPost }: { forHome?: boolean; forPost?: boolean }) {
   return (
-    <div className={cardClassName(forHome, forPost)} aria-hidden="true">
-      <div className={styles.thumbnail}>
-        <div className={styles.skeletonThumb} />
-      </div>
+    <div className={`${cardClassName(forHome, forPost)} ${styles.skeleton}`} aria-hidden="true">
+      <div className={styles.thumbnail} />
       <div className={styles.content}>
-        <div className={styles.skeletonLine} />
-        <div className={styles.skeletonLine} />
-        <div className={styles.skeletonLineShort} />
+        <PostSkeletonLines />
       </div>
       <div className={styles.footer}>
-        <div className={styles.user}>
-          <span className={styles.avatar} />
-          <span className={styles.skeletonLineShort} />
-        </div>
+        <span className={styles.avatar} />
+        <span className={styles.skeletonAuthor} />
       </div>
     </div>
   );

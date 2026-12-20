@@ -4,7 +4,8 @@ import { logoutSession } from '@/components/common/Header';
 import { submitComment } from '@/features/post/PostComments';
 import { savePost } from '@/features/write/writeApi';
 import { getSocialProfile } from '@/lib/api/auth';
-import { getPostBySlug } from './post';
+import { requestViewer, viewerForPublicCache } from '@/server/requestViewer';
+import { getPostBySlug, postView, setPostLiked } from './post';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => {
@@ -56,14 +57,59 @@ test('only an explicit null post indicates absence', async () => {
   }
 });
 
+test('postView sends the post ID to v2 and accepts duplicate views', async () => {
+  for (const counted of [true, false]) {
+    mockFetch((url, init) => {
+      expect(url).toBe('https://v2.velog.io/graphql');
+      const { query, variables } = JSON.parse(String(init?.body));
+      expect(query).toContain('mutation PostView($id: ID!)');
+      expect(query).toContain('postView(id: $id)');
+      expect(variables).toEqual({ id: 'post-1' });
+      return Response.json({ data: { postView: counted } });
+    });
+    await expect(postView('post-1')).resolves.toBe(counted);
+  }
+});
+
+test('like and unlike use v3 postId inputs and return the server like state', async () => {
+  for (const liked of [true, false]) {
+    const operation = liked ? 'likePost' : 'unlikePost';
+    const inputType = liked ? 'LikePostInput' : 'UnlikePostInput';
+    const likes = liked ? 12 : 0;
+    mockFetch((url, init) => {
+      expect(url).toBe('https://v3.velog.io/graphql');
+      const { query, variables } = JSON.parse(String(init?.body));
+      expect(query).toContain(`($input: ${inputType}!)`);
+      expect(query).toContain(operation + '(input: $input)');
+      expect(query).toContain('is_liked');
+      expect(variables).toEqual({ input: { postId: 'post-1' } });
+      return Response.json({ data: { [operation]: { id: 'post-1', is_liked: liked, likes } } });
+    });
+    expect(await setPostLiked('post-1', liked)).toEqual({ liked, likes });
+  }
+});
+
+test('like failures and incomplete results reject so the button can roll back', async () => {
+  for (const response of [
+    { errors: [{ message: 'Not logged in' }] },
+    { data: { likePost: null } },
+    { data: { likePost: { id: 'post-1', is_liked: null, likes: 4 } } },
+  ]) {
+    mockFetch(() => Response.json(response));
+    await expect(setPostLiked('post-1', true)).rejects.toThrow();
+  }
+});
+
 test('write and edit submit the custom description as metadata', async () => {
   for (const id of [null, 'existing']) {
     const operation = id ? 'editPost' : 'writePost';
-    mockFetch((_, init) => {
+    mockFetch((url, init) => {
+      expect(url).toBe('https://v3.velog.io/graphql');
       const { query, variables } = JSON.parse(String(init?.body));
-      expect(query).toContain(operation + '(');
-      expect(query).toContain('meta: $meta');
-      expect(variables.meta).toEqual({ short_description: 'custom' });
+      expect(query).toContain(operation + '(input: $input)');
+      expect(query).toContain(id ? 'EditPostInput!' : 'WritePostInput!');
+      expect(variables.input.id).toBe(id ?? undefined);
+      expect(variables.input.meta).toEqual({ short_description: 'custom' });
       return Response.json({ data: { [operation]: { id: id ?? 'new' } } });
     });
     const saved = await savePost({
@@ -71,6 +117,18 @@ test('write and edit submit the custom description as metadata', async () => {
       isTemp: false, urlSlug: 'title', thumbnail: null, seriesId: null,
     });
     expect(saved.id).toBe(id ?? 'new');
+  }
+});
+
+test('null write and edit results are failures, including for drafts', async () => {
+  for (const id of [null, 'existing']) {
+    mockFetch(() => Response.json({ data: { [id ? 'editPost' : 'writePost']: null } }));
+    for (const isTemp of [true, false]) {
+      await expect(savePost({
+        id, title: 'Title', body: 'body', tags: [], description: '', isPrivate: false,
+        isTemp, urlSlug: 'title', thumbnail: null, seriesId: null,
+      })).rejects.toThrow('저장 결과를 확인하지 못했습니다');
+    }
   }
 });
 
@@ -99,4 +157,27 @@ test('logout requires a successful API result and confirmed session invalidation
       expect(await logoutSession()).toBe(logout && !currentUser);
     }
   }
+});
+
+test('SSR skips guests and shares only a minimal viewer within a single request', async () => {
+  const calls: string[] = [];
+  mockFetch((_, init) => {
+    const cookie = new Headers(init?.headers).get('cookie')!;
+    calls.push(cookie);
+    const id = cookie.split('=')[1];
+    return Response.json({ data: { currentUser: { id, username: id, email: 'private', profile: { thumbnail: null } } } });
+  });
+  const request = (cookie: string) => new Request('http://localhost/', { headers: { cookie } });
+  const guest = request('theme=dark');
+  expect(await requestViewer(guest)).toBeNull();
+  expect(calls).toHaveLength(0);
+  const a = request('access_token=a');
+  const b = request('refresh_token=b');
+  expect(viewerForPublicCache(a)).toBeUndefined();
+  const [first, repeated, other] = await Promise.all([requestViewer(a), requestViewer(a), requestViewer(b)]);
+  expect(first).toEqual({ id: 'a', username: 'a', profile: { thumbnail: null } });
+  expect(repeated).toBe(first);
+  expect(await viewerForPublicCache(a)).toBe(first);
+  expect(other?.id).toBe('b');
+  expect(calls).toEqual(['access_token=a', 'refresh_token=b']);
 });

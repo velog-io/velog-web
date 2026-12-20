@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Globe, Image as ImageIcon, Lock, Plus, Settings } from 'lucide-react';
-import type { WriteSeries } from './writeApi';
+import { skipToken, useQuery } from '@tanstack/react-query';
+import { Globe, Image as ImageIcon, LoaderCircle, Lock, Plus, Settings } from 'lucide-react';
+import { usePublishTurnstile } from './usePublishTurnstile';
+import { fetchWriteSeriesList, type WriteSeries } from './writeApi';
 import styles from './PublishModal.module.css';
 
 type SeriesSelection = {
@@ -9,10 +11,14 @@ type SeriesSelection = {
 };
 
 type PublishModalProps = {
+  editing: boolean;
   open: boolean;
-  username: string;
+  requiresTurnstile: boolean;
+  username: string | undefined;
   title: string;
   thumbnail: string | null;
+  uploading: boolean;
+  uploadingThumbnail: boolean;
   description: string;
   isPrivate: boolean;
   urlSlug: string;
@@ -28,18 +34,22 @@ type PublishModalProps = {
   onSelectSeries: (series: SeriesSelection | null) => void;
   onCreateSeries: (name: string) => Promise<void>;
   onClose: () => void;
-  onPublish: () => void;
+  onPublish: (token: string | null) => void;
 };
 
 export function PublishModal({
+  editing,
   open,
+  requiresTurnstile,
   username,
   title,
   thumbnail,
+  uploading,
+  uploadingThumbnail,
   description,
   isPrivate,
   urlSlug,
-  seriesList,
+  seriesList: initialSeries,
   selectedSeries,
   publishing,
   error,
@@ -58,20 +68,48 @@ export function PublishModal({
   const [seriesName, setSeriesName] = useState('');
   const [seriesError, setSeriesError] = useState<string | null>(null);
   const [creatingSeries, setCreatingSeries] = useState(false);
+  const [queued, setQueued] = useState(false);
+  const seriesQuery = useQuery({
+    queryKey: ['writeSeries', username],
+    queryFn: username ? ({ signal }) => fetchWriteSeriesList(username, signal) : skipToken,
+    enabled: Boolean(username && open && seriesOpen),
+    staleTime: 0,
+    retry: false,
+  });
+  const seriesList = seriesQuery.data ?? initialSeries;
+  const verify = requiresTurnstile && !isPrivate;
+  // A submitted token is single-use, even if the save response never arrives.
+  const turnstile = usePublishTurnstile(open && verify && !publishing);
+  const waitingForToken = verify && !turnstile.token;
+  const busy = publishing || queued;
+  const submitLabel = editing ? '수정하기' : '출간하기';
+  const busyLabel = editing ? '수정 중…' : '작성 중…';
+
+  // Wait for the render containing the final image URLs and the current token.
+  useEffect(() => {
+    if (!queued) return;
+    if (!open || error || turnstile.failed) {
+      setQueued(false);
+      return;
+    }
+    if (uploading || waitingForToken || publishing) return;
+    setQueued(false);
+    onPublish(verify ? turnstile.token : null);
+  }, [queued, open, error, uploading, waitingForToken, publishing, verify, turnstile.failed, turnstile.token, onPublish]);
 
   useEffect(() => {
     if (!open) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape' && !publishing) onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
       document.body.style.overflow = previous;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [open, onClose]);
+  }, [open, onClose, publishing]);
 
   if (!open) return null;
 
@@ -80,7 +118,7 @@ export function PublishModal({
   return (
     <div className={styles.overlay} role="dialog" aria-modal="true" aria-labelledby="publish-title">
       <div className={styles.sheet}>
-        <section className={styles.column}>
+        <section className={styles.column} inert={busy}>
           <div className={styles.section}>
             <h3 id="publish-title">포스트 미리보기</h3>
             {thumbnail ? (
@@ -94,7 +132,7 @@ export function PublishModal({
                 </button>
               </div>
             ) : null}
-            <div className={styles.frame}>
+            <div className={styles.frame} aria-busy={uploadingThumbnail}>
               {thumbnail ? (
                 <img src={thumbnail} alt="" />
               ) : (
@@ -104,6 +142,12 @@ export function PublishModal({
                     썸네일 업로드
                   </button>
                 </div>
+              )}
+              {uploadingThumbnail && (
+                <span className={styles.uploadBadge}>
+                  <LoaderCircle size={16} className={styles.spinner} aria-hidden="true" />
+                  썸네일 업로드 중…
+                </span>
               )}
             </div>
             <h4 className={styles.postTitle}>{title}</h4>
@@ -135,7 +179,7 @@ export function PublishModal({
         </section>
         <section className={`${styles.column} ${styles.right}`}>
           <div>
-            <div className={styles.section}>
+            <div className={styles.section} inert={busy}>
               <h3>공개 설정</h3>
               <div className={styles.privacy}>
                 <button
@@ -156,10 +200,10 @@ export function PublishModal({
                 </button>
               </div>
             </div>
-            <div className={styles.section}>
+            <div className={styles.section} inert={busy}>
               <h3>URL 설정</h3>
               <div className={styles.urlBox}>
-                <div className={styles.prefix}>/@{username}/</div>
+                <div className={styles.prefix}>/@{username || 'username'}/</div>
                 <input
                   className={styles.slug}
                   value={urlSlug}
@@ -168,7 +212,7 @@ export function PublishModal({
                 />
               </div>
             </div>
-            <div className={styles.section}>
+            <div className={styles.section} inert={busy}>
               <h3>시리즈 설정</h3>
               {selectedSeries ? (
                 <>
@@ -208,6 +252,14 @@ export function PublishModal({
               )}
               {seriesOpen ? (
                 <div className={styles.seriesPanel}>
+                  {seriesQuery.isError ? (
+                    <div className={styles.empty} role="alert">
+                      시리즈 목록을 불러오지 못했습니다.{' '}
+                      <button type="button" className={styles.retry} onClick={() => void seriesQuery.refetch()}>
+                        다시 시도
+                      </button>
+                    </div>
+                  ) : null}
                   {seriesList.length > 0 ? (
                     <ul className={styles.seriesList}>
                       {seriesList.map((series) => {
@@ -228,7 +280,9 @@ export function PublishModal({
                         );
                       })}
                     </ul>
-                  ) : (
+                  ) : username && (seriesQuery.isPending || seriesQuery.isFetching) ? (
+                    <div className={styles.empty} role="status">시리즈 목록을 불러오는 중입니다.</div>
+                  ) : seriesQuery.isError ? null : (
                     <div className={styles.empty}>등록된 시리즈가 없습니다.</div>
                   )}
                   <form
@@ -263,19 +317,45 @@ export function PublishModal({
               ) : null}
               {seriesError ? <p className={styles.error}>{seriesError}</p> : null}
             </div>
+            {verify ? (
+              <div className={styles.section}>
+                <div className={styles.turnstile} ref={turnstile.container} />
+                {turnstile.failed ? (
+                  <p className={styles.error} role="alert">
+                    보안 인증에 실패했습니다.{' '}
+                    <button type="button" className={styles.retry} onClick={turnstile.retry}>다시 시도</button>
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             {error ? (
               <p className={styles.error} role="alert">
                 {error}
               </p>
             ) : null}
           </div>
-          <div className={styles.actions}>
-            <button type="button" className={styles.cancel} onClick={onClose}>
-              취소
-            </button>
-            <button type="button" className={styles.submit} disabled={publishing} onClick={onPublish}>
-              {publishing ? '출간 중...' : '출간하기'}
-            </button>
+          <div className={styles.bottom}>
+            {uploading && (
+              <p role="status" className={styles.uploadStatus}>
+                {queued
+                  ? `이미지 업로드가 끝나면 자동으로 ${editing ? '수정됩니다' : '출간됩니다'}.`
+                  : '이미지를 업로드하고 있습니다.'}
+              </p>
+            )}
+            <div className={styles.actions}>
+              <button type="button" className={styles.cancel} disabled={publishing} onClick={onClose}>
+                취소
+              </button>
+              <button
+                type="button"
+                className={styles.submit}
+                aria-busy={busy}
+                disabled={busy || waitingForToken || creatingSeries}
+                onClick={() => uploading ? setQueued(true) : onPublish(verify ? turnstile.token : null)}
+              >
+                {waitingForToken && !publishing ? '인증 대기 중' : busy ? busyLabel : submitLabel}
+              </button>
+            </div>
           </div>
         </section>
       </div>

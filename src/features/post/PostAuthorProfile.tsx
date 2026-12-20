@@ -7,7 +7,8 @@ import styles from './PostAuthorProfile.module.css';
 type PostAuthorProfileProps = {
   user: PostUser;
   followed: boolean;
-  onToggleFollow: () => void;
+  onToggleFollow?: () => void;
+  followPending?: boolean;
 };
 
 function withProtocol(url: string) {
@@ -30,7 +31,7 @@ function Avatar({ src, name }: { src: string | null; name: string }) {
   );
 }
 
-export function PostAuthorProfile({ user, followed, onToggleFollow }: PostAuthorProfileProps) {
+export function PostAuthorProfile({ user, followed, onToggleFollow, followPending }: PostAuthorProfileProps) {
   const links = user.profile.profile_links ?? {};
   const displayName = user.profile.display_name || user.username;
   const profileUrl = `/@${user.username}/posts`;
@@ -51,15 +52,18 @@ export function PostAuthorProfile({ user, followed, onToggleFollow }: PostAuthor
             {user.profile.short_bio && <p className={styles.bio}>{user.profile.short_bio}</p>}
           </div>
         </div>
-        <button
-          type="button"
-          className={followed ? styles.following : styles.follow}
-          onClick={onToggleFollow}
-          onMouseEnter={() => setHovering(true)}
-          onMouseLeave={() => setHovering(false)}
-        >
-          {followLabel}
-        </button>
+        {onToggleFollow && (
+          <button
+            type="button"
+            className={followed ? styles.following : styles.follow}
+            onClick={onToggleFollow}
+            disabled={followPending}
+            onMouseEnter={() => setHovering(true)}
+            onMouseLeave={() => setHovering(false)}
+          >
+            {followLabel}
+          </button>
+        )}
       </div>
       <div className={styles.divider} />
       <div className={styles.links}>

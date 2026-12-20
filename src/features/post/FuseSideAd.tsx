@@ -1,14 +1,12 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { schedulePageInit, sidebarFixed } from './publift';
-import { useSidebarViewportFits } from './useSidebarViewportFits';
 import styles from './FuseSideAd.module.css';
 
 export function FuseSideAd() {
-  const visible = useSidebarViewportFits();
   const [fixed, setFixed] = useState(false);
 
-  const target = visible ? document.getElementById('fuse-sidebar') : null;
+  const target = document.getElementById('fuse-sidebar');
   useEffect(() => {
     if (!target) return;
     const scroll = () => setFixed(sidebarFixed(window.scrollY));
