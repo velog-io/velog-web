@@ -11,11 +11,6 @@ resource "aws_ecs_cluster" "app" {
   }
 }
 
-resource "aws_ecs_cluster_capacity_providers" "app" {
-  cluster_name       = aws_ecs_cluster.app.name
-  capacity_providers = ["FARGATE", "FARGATE_SPOT"]
-}
-
 resource "aws_ecs_task_definition" "app" {
   family                   = var.name_prefix
   requires_compatibilities = ["FARGATE"]
@@ -53,26 +48,11 @@ resource "aws_ecs_service" "app" {
   name                               = var.name_prefix
   cluster                            = aws_ecs_cluster.app.id
   task_definition                    = aws_ecs_task_definition.app.arn
-  force_new_deployment               = true
+  launch_type                        = "FARGATE"
   desired_count                      = coalesce(var.desired_count, var.min_capacity)
   deployment_minimum_healthy_percent = 100
   deployment_maximum_percent         = 200
   health_check_grace_period_seconds  = 60
-
-  capacity_provider_strategy {
-    capacity_provider = "FARGATE"
-    base              = var.fargate_base_count
-    weight            = var.fargate_weight
-  }
-
-  dynamic "capacity_provider_strategy" {
-    for_each = var.fargate_spot_weight > 0 ? [var.fargate_spot_weight] : []
-    content {
-      capacity_provider = "FARGATE_SPOT"
-      weight            = capacity_provider_strategy.value
-    }
-  }
-
   deployment_circuit_breaker {
     enable   = true
     rollback = true
@@ -91,7 +71,6 @@ resource "aws_ecs_service" "app" {
     ignore_changes = [task_definition, desired_count]
   }
   depends_on = [
-    aws_ecs_cluster_capacity_providers.app,
     aws_lb_listener.https, aws_iam_role_policy_attachment.execution,
     aws_iam_role_policy.secrets, aws_vpc_security_group_ingress_rule.task,
     aws_vpc_security_group_egress_rule.task, aws_vpc_security_group_egress_rule.alb

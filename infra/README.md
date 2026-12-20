@@ -2,9 +2,11 @@
 
 ## 준비
 
-Terraform 1.10 이상, 버전 관리가 켜진 전용 S3 상태 경로, 같은 리전의 VPC와 ACM 인증서, 서로 다른 AZ에 있는 퍼블릭 서브넷 2개 이상과 태스크용 서브넷을 준비한다. 프라이빗 서브넷에서 ECR, S3, 로그, 비밀 저장소와 외부 API에 접근할 수 있어야 한다(NAT 등). GitHub 배포에는 계정에 등록된 GitHub OIDC 공급자가 필요하다.
+Terraform 1.10 이상, 버전 관리가 켜진 전용 S3 상태 경로, 같은 리전의 기존 VPC와 ACM 인증서가 필요하다. ALB에는 서로 다른 AZ의 기존 퍼블릭 서브넷을 2개 이상 선택한다. 태스크용 서브넷에서는 기존 네트워크를 통해 ECR, S3, 로그, 비밀 저장소와 외부 API에 접근할 수 있어야 한다(NAT 등). GitHub 배포에는 계정에 등록된 GitHub OIDC 공급자가 필요하다.
 
-기존 VPC, 서브넷, 인증서, 호스팅 영역과 OIDC 공급자는 참조만 한다. 기존 서비스와 겹치지 않는 `name_prefix`와 **비어 있는 상태 키**를 사용한다. DNS 생성은 기본적으로 꺼져 있다. 켜더라도 기존 레코드를 덮어쓰지 않는다.
+Terraform은 기존 VPC와 서브넷을 ID로만 참조한다. VPC, 서브넷, 라우팅 테이블, NAT 게이트웨이, 인터넷 게이트웨이, VPC 엔드포인트를 생성하거나 가져오지 않으며 태그를 포함한 설정도 변경하지 않는다. ALB와 태스크에는 각각 새 전용 보안 그룹을 만든다.
+
+기존 인증서, 호스팅 영역과 OIDC 공급자는 참조만 한다. 기존 서비스와 겹치지 않는 `name_prefix`와 **비어 있는 상태 키**를 사용한다. DNS 생성은 기본적으로 꺼져 있다. 켜더라도 기존 레코드를 덮어쓰지 않는다.
 
 ```sh
 cd infra/terraform
@@ -13,7 +15,8 @@ cp terraform.tfvars.example terraform.tfvars
 ```
 
 - `backend.hcl`에 버킷과 리전을 지정하고 전용 키, 암호화, S3 잠금을 확인한다.
-- `terraform.tfvars`에 배포 리전, VPC, 서브넷, 인증서 ARN, GitHub 저장소(owner/repo)와 브랜치를 입력한다. OIDC 공급자 ARN을 생략하면 URL로 조회한다.
+- `terraform.tfvars`에 배포 리전, 기존 VPC ID(`vpc_id`), 인증서 ARN, GitHub 저장소(owner/repo)와 브랜치를 입력한다. OIDC 공급자 ARN을 생략하면 URL로 조회한다.
+- `public_subnet_ids`에는 ALB용 서브넷 ID를, `private_subnet_ids`에는 태스크용 서브넷 ID를 입력한다. `assign_public_ip`의 기본값은 `false`다. NAT 없이 기존 퍼블릭 서브넷에서 태스크를 실행할 때만 `private_subnet_ids`에 해당 퍼블릭 서브넷 ID를 넣고 `assign_public_ip = true`로 설정한다.
 - `environment`에는 공개 설정만, `secrets`에는 환경 변수 이름과 SSM 또는 Secrets Manager 전체 ARN만 넣는다. 고객 관리형 KMS 키는 별도 복호화 권한이 필요하다. 로컬 설정과 계획 파일은 커밋하지 않는다.
 
 ## 최초 생성
@@ -69,8 +72,7 @@ CI가 서비스의 현재 태스크 정의에서 이미지를 교체해 롤링 �
 ## 비용과 가용성
 
 - 기본 태스크는 0.5 vCPU, 메모리 1 GiB다. [Graviton ARM64의 Fargate 요금](https://aws.amazon.com/about-aws/whats-new/2021/11/aws-fargate-amazon-ecs-aws-graviton2-processors/)은 같은 사양의 x86보다 약 20% 낮다. 기존 amd64 서비스는 **먼저 ARM64 이미지를 새 태그로 빌드해 게시**한 뒤 `image_tag`와 `cpu_architecture`를 바꾸고 새 리비전을 서비스에 반영한다. 다음 CI 배포 전에 `DOCKER_PLATFORM`도 맞춘다.
-- 온디맨드 1개를 먼저 배치하고 추가 태스크는 온디맨드 1, Spot 3의 가중치로 분배한다. [Spot 중단](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/fargate-capacity-providers.html) 시 앱은 SIGTERM을 받아 진행 중인 요청을 마무리한다. Spot 부족 시 온디맨드로 자동 대체되지 않는다. 온디맨드 2개가 필요하면 `fargate_base_count = 2`, 전부 온디맨드로 운영하려면 `fargate_spot_weight = 0`으로 설정한다.
-- [AWS 프로바이더 6.75.0](https://github.com/hashicorp/terraform-provider-aws/blob/v6.75.0/internal/service/ecs/service.go)에서 전략 변경을 반영하도록 `force_new_deployment = true`를 설정했다. 가중치 변경은 기존 서비스에서 재배포한다. 기존 `launch_type` 방식에서 전환할 때는 계획에서 서비스 교체 여부를 확인한다.
+- 모든 태스크는 온디맨드 Fargate로 실행한다. 현재 Fargate Spot은 구성하지 않는다. 향후 중단을 허용할 수 있는 워크로드에 한해 비용 절감 방안으로 검토할 수 있다.
 - Container Insights는 기본 비활성화하며 로그는 14일 보관한다. ECR은 태그가 있는 최신 이미지 10개를 유지하고 태그가 없는 이미지는 푸시 후 1일이 지나면 만료시킨다.
 - 프라이빗 서브넷에서는 NAT Gateway의 시간당·처리량 요금과 ECR API/DKR 및 CloudWatch Logs 인터페이스 엔드포인트의 AZ별 시간당·처리량 요금을 비교한다. S3 게이트웨이 엔드포인트로 이미지 레이어의 NAT 경유 비용을 줄일 수 있다. 외부 API에는 별도 인터넷 출구가 필요하다.
 
