@@ -36,7 +36,7 @@ async function renderHeader(initialUser: V3CurrentUser | null): Promise<string> 
 }
 
 describe('Header auth visibility', () => {
-  test('hides 새 글 작성 and keeps search, theme, and 로그인 when logged out', async () => {
+  test('hides 새 글 작성 and the theme toggle, and keeps search and 로그인 when logged out', async () => {
     const html = await renderHeader(null);
 
     expect(html).not.toContain('새 글 작성');
@@ -45,10 +45,10 @@ describe('Header auth visibility', () => {
     expect(html).not.toContain('href="/notifications"');
     expect(html).toContain('로그인');
     expect(html).toContain('aria-label="검색"');
-    expect(html).toContain('aria-label="테마 전환"');
+    expect(html).not.toContain('aria-label="테마 전환"');
   });
 
-  test('renders 새 글 작성 and hides 로그인 when logged in', async () => {
+  test('renders 새 글 작성 and hides 로그인 and the theme toggle when logged in', async () => {
     const html = await renderHeader(loggedInUser);
 
     expect(html).toContain('새 글 작성');
@@ -57,7 +57,7 @@ describe('Header auth visibility', () => {
     expect(html).toContain('href="/notifications"');
     expect(html).not.toContain('로그인');
     expect(html).toContain('aria-label="검색"');
-    expect(html).toContain('aria-label="테마 전환"');
+    expect(html).not.toContain('aria-label="테마 전환"');
     expect(html).toContain('alt="velogger"');
   });
 });
