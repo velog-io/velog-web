@@ -1,0 +1,45 @@
+.switch {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 46px;
+  height: 24px;
+  margin: 0;
+  padding: 2px;
+  border: none;
+  border-radius: 18px;
+  background-color: #868e96;
+  line-height: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 200ms ease;
+}
+
+.switch:focus {
+  outline: none;
+}
+
+.switch:focus-visible {
+  outline: 2px solid var(--primary2);
+  outline-offset: 2px;
+}
+
+.isActive {
+  background-color: var(--primary2);
+}
+
+.handle {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  background-color: var(--bg-element1);
+  box-shadow: 2px 0 4px rgba(0, 0, 0, 0.05);
+  transform: translateX(0);
+  transition: transform 200ms ease;
+}
+
+.isActive .handle {
+  transform: translateX(22px);
+}

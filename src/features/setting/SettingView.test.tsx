@@ -35,6 +35,49 @@ async function renderSetting(initialUser: V3CurrentUser | null): Promise<string>
   return renderToString(<RouterProvider router={router} />);
 }
 
+const socialUser: V3CurrentUser = {
+  ...loggedInUser,
+  id: 'user-social',
+  profile: {
+    ...loggedInUser.profile,
+    profile_links: {
+      email: 'writer@social.test',
+      github: 'gh-writer',
+      twitter: 'tw-writer',
+      facebook: 'fb-writer',
+      url: 'https://writer.example',
+    },
+  },
+  user_meta: {
+    id: 'meta-1',
+    email_notification: true,
+    email_promotion: false,
+  },
+};
+
+const emptySocialUser: V3CurrentUser = {
+  ...loggedInUser,
+  id: 'user-empty-social',
+  profile: {
+    ...loggedInUser.profile,
+    profile_links: {
+      email: '',
+      github: '',
+      twitter: '',
+      facebook: '',
+      url: '',
+    },
+  },
+};
+
+function section(html: string, start: string, end: string): string {
+  const from = html.indexOf(start);
+  const to = html.indexOf(end, from + start.length);
+  expect(from).toBeGreaterThan(-1);
+  expect(to).toBeGreaterThan(from);
+  return html.slice(from, to);
+}
+
 describe('SettingView theme row', () => {
   test('renders the 테마 row and three theme buttons for a logged-in user', async () => {
     const html = await renderSetting(loggedInUser);
@@ -57,6 +100,52 @@ describe('SettingView theme row', () => {
     expect(html).toContain('aria-pressed="true"');
     expect(html).toContain('aria-pressed="false"');
     expect(html).toContain('type="button"');
+  });
+
+  test('renders email switches and populated social links', async () => {
+    const html = await renderSetting(socialUser);
+    const social = section(html, '소셜 정보', '이메일 주소');
+    const values = [
+      'writer@social.test',
+      'gh-writer',
+      'tw-writer',
+      'fb-writer',
+      'https://writer.example',
+    ];
+    let cursor = 0;
+
+    for (const value of values) {
+      const liStart = social.indexOf('<li', cursor);
+      const liEnd = social.indexOf('</li>', liStart);
+      expect(liStart).toBeGreaterThan(-1);
+      const item = social.slice(liStart, liEnd);
+      expect(item).toContain('<svg');
+      expect(item.indexOf('<svg')).toBeLessThan(item.indexOf(value));
+      expect(item).toContain(value);
+      cursor = liEnd + 5;
+    }
+
+    expect(social).toContain('포스트 및 블로그에서 보여지는 프로필에 공개되는 소셜 정보입니다.');
+    expect(social).toContain('수정');
+    expect(social).not.toContain('정보 추가');
+
+    const rules = section(html, '이메일 수신 설정', '>테마<');
+    const switches = [...rules.matchAll(/<button\b[^>]*>/g)]
+      .map((match) => match[0])
+      .filter((tag) => tag.includes('role="switch"'));
+    expect(switches).toHaveLength(2);
+    expect(switches[0]).toContain('aria-checked="true"');
+    expect(switches[1]).toContain('aria-checked="false"');
+    expect(html).not.toContain('type="checkbox"');
+  });
+
+  test('shows 정보 추가 when every profile link is empty', async () => {
+    const html = await renderSetting(emptySocialUser);
+    const social = section(html, '소셜 정보', '이메일 주소');
+
+    expect(social).toContain('정보 추가');
+    expect(social).not.toContain('>수정<');
+    expect(social).not.toContain('<svg');
   });
 
   test('keeps the login message and omits the theme row when logged out', async () => {
