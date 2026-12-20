@@ -13,8 +13,8 @@ const post = {
 };
 
 test('discovery documents bypass enforced Turnstile and SSR for GET and HEAD', async () => {
-  const env = { TURNSTILE_GATE_MODE: 'enforce', TURNSTILE_GATE_SECRET: 'secret', TURNSTILE_SECRET_KEY: 'key',
-    TURNSTILE_SITE_KEY: 'site', TURNSTILE_GATE_COUNTRIES: '*' };
+  const env = { TURNSTILE_GATE_MODE: 'enforce', TURNSTILE_GATE_SECRET: 'secret', TURNSTILE_GATE_SECRET_KEY: 'key',
+    TURNSTILE_GATE_SITE_KEY: 'site', TURNSTILE_GATE_COUNTRIES: '*' };
   for (const path of ['/robots.txt', '/llms.txt']) {
     const robots = path === '/robots.txt';
     for (const method of ['GET', 'HEAD']) {

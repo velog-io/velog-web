@@ -10,6 +10,7 @@ build
 .agents
 .codex
 **/.env*
+**/.tempfile
 **/*.log
 logs
 infra

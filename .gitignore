@@ -4,6 +4,7 @@ build
 dist
 .env
 .env.local
+.tempfile
 .env.*.local
 .geoip/
 *.mmdb
