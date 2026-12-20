@@ -84,26 +84,31 @@
   margin-bottom: 3rem;
 }
 
-.velog-typography h1 {
+.velog-typography h1,
+.velog-typography h2[data-heading="1"] {
   font-size: 2.5rem;
 }
 
-.velog-typography h2 {
+.velog-typography h2,
+.velog-typography h3[data-heading="2"] {
   font-size: 2rem;
 }
 
-.velog-typography h3 {
+.velog-typography h3,
+.velog-typography h4[data-heading="3"] {
   font-size: 1.5rem;
 }
 
-.velog-typography h4 {
+.velog-typography h4,
+.velog-typography h5[data-heading="4"] {
   font-size: 1.125rem;
 }
 
 .velog-typography h1,
 .velog-typography h2,
 .velog-typography h3,
-.velog-typography h4 {
+.velog-typography h4,
+.velog-typography h5[data-heading="4"] {
   line-height: 1.5;
   margin-bottom: 1rem;
   font-weight: 700;
@@ -112,7 +117,8 @@
 .velog-typography p + h1,
 .velog-typography p + h2,
 .velog-typography p + h3,
-.velog-typography p + h4 {
+.velog-typography p + h4,
+.velog-typography p + h5[data-heading="4"] {
   margin-top: 2.5rem;
 }
 
@@ -229,33 +235,39 @@
     font-size: 1rem;
   }
 
-  .velog-typography h1 {
+  .velog-typography h1,
+  .velog-typography h2[data-heading="1"] {
     font-size: 2.25rem;
   }
 
-  .velog-typography h2 {
+  .velog-typography h2,
+  .velog-typography h3[data-heading="2"] {
     font-size: 1.75rem;
   }
 
-  .velog-typography h3 {
+  .velog-typography h3,
+  .velog-typography h4[data-heading="3"] {
     font-size: 1.25rem;
   }
 
-  .velog-typography h4 {
+  .velog-typography h4,
+  .velog-typography h5[data-heading="4"] {
     font-size: 1rem;
   }
 
   .velog-typography h1,
   .velog-typography h2,
   .velog-typography h3,
-  .velog-typography h4 {
+  .velog-typography h4,
+  .velog-typography h5[data-heading="4"] {
     margin-bottom: 0.75rem;
   }
 
   .velog-typography p + h1,
   .velog-typography p + h2,
   .velog-typography p + h3,
-  .velog-typography p + h4 {
+  .velog-typography p + h4,
+  .velog-typography p + h5[data-heading="4"] {
     margin-top: 2rem;
   }
 

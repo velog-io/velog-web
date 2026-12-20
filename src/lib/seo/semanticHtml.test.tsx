@@ -1,0 +1,109 @@
+import { describe, expect, test } from 'bun:test';
+import type { ReactElement } from 'react';
+import { renderToString } from 'react-dom/server';
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
+import { DisplayDate } from '@/components/common/DisplayDate';
+import { FlatPostCard } from '@/components/common/FlatPostCard';
+import { PostCard } from '@/components/common/PostCard';
+import { HomeFeedView } from '@/features/home/HomeFeedView';
+import { PostViewer } from '@/features/post/PostViewer';
+import { SeriesDetailView } from '@/features/series/SeriesDetailView';
+import { TagDetailView } from '@/features/tags/TagDetailView';
+import { TagListView } from '@/features/tags/TagListView';
+import { UserProfileHeader } from '@/features/velog/UserProfileHeader';
+import { VelogAboutView } from '@/features/velog/VelogAboutView';
+import { DEMO_POST } from '@/lib/graphql/demoPost';
+import { renderMarkdown } from '@/lib/markdown';
+
+const user = {
+  ...DEMO_POST.user,
+  profile: { ...DEMO_POST.user.profile, display_name: '벨로거', thumbnail: '/avatar.png' },
+};
+const post = { ...DEMO_POST, user, thumbnail: '/cover.png' };
+
+async function renderView(view: ReactElement) {
+  const routeTree = createRootRoute({ component: () => view });
+  const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ['/'] }) });
+  await router.load();
+  return renderToString(<RouterProvider router={router} />);
+}
+
+function expectPage(html: string, title: string) {
+  expect(html.match(/<main\b/g)).toHaveLength(1);
+  expect(html.match(/<h1\b/g)).toHaveLength(1);
+  const main = html.slice(html.indexOf('<main'), html.indexOf('</main>'));
+  expect(main.replaceAll('<!-- -->', '')).toContain(`>${title}</h1>`);
+}
+
+describe('semantic HTML in server-rendered views', () => {
+  test('normalizes offsets and omits invalid dates', () => {
+    const html = renderToString(<DisplayDate value="2026-02-03T12:00:00+09:00" />);
+    expect(html).toContain('<time dateTime="2026-02-03T03:00:00.000Z">');
+    expect(renderToString(<DisplayDate value="invalid" />)).toBe('');
+  });
+
+  test('post title, byline, dates and navigation survive Markdown headings', async () => {
+    const content = await renderMarkdown('# Overview\n\n## Details');
+    const html = await renderView(<PostViewer post={post} {...content} renderedAt={post.released_at} />);
+    expectPage(html, post.title);
+    expect(html).toMatch(/<main><article\b/);
+    expect(html).toMatch(/<h2[^>]*id="overview"[^>]*>Overview<\/h2>/);
+    expect(html).toContain('href="#overview"');
+    expect(html).toMatch(/<nav[^>]*aria-label="목차"/);
+    expect(html).toMatch(/<nav[^>]*aria-label="연관 포스트"/);
+    expect(html).toMatch(/<a\b[^>]*rel="author"[^>]*>벨로거<\/a>/);
+    expect(html).toContain('src="/avatar.png" alt="벨로거"');
+    expect(html).toContain(`src="/cover.png" alt="${post.title}"`);
+    expect(html).toContain(`<time dateTime="${post.released_at}">방금 전</time>`);
+    for (const comment of post.comments) {
+      expect(html).toContain(`<time dateTime="${comment.created_at}">`);
+    }
+  });
+
+  for (const Card of [PostCard, FlatPostCard]) {
+    test(`${Card.name} exposes a titled article with author and publication time`, async () => {
+      const html = await renderView(<Card post={post} />);
+      expect(html).toContain('<article');
+      expect(html).toContain(`>${post.title}</h2>`);
+      expect(html).toContain(`<time dateTime="${post.released_at}">`);
+      expect(html).toContain('rel="author"');
+      expect(html).toContain(`src="/cover.png" alt="${post.title}"`);
+    });
+  }
+
+  test('each feed has a distinct heading and named navigation', async () => {
+    for (const [mode, title] of [
+      ['trending', '벨로그 트렌딩 포스트'],
+      ['recent', '벨로그 최신 포스트'],
+      ['feed', '벨로그 피드'],
+    ] as const) {
+      const html = await renderView(<HomeFeedView mode={mode} initialPosts={[post]} />);
+      expectPage(html, title);
+      expect(html).toMatch(/<nav[^>]*aria-label="피드 탐색"/);
+    }
+  });
+
+  test('tag list and detail have one heading each', async () => {
+    expectPage(await renderView(<TagListView initialTags={[]} sort="trending" />), '벨로그 태그 목록');
+    expectPage(await renderView(<TagDetailView tagName="React" tagInfo={null} initialPosts={[post]} />), '# React');
+  });
+
+  test('profile name heads the blog menu and About content', async () => {
+    const userInfo = { ...user, is_followed: false, followers_count: 1, followings_count: 0 };
+    const html = await renderView(
+      <main>
+        <UserProfileHeader username={user.username} userInfo={userInfo} activeTab="about" />
+        <VelogAboutView initialMarkdown="# Hello" initialHtml="<h1>Hello</h1>" isOwner={false} />
+      </main>,
+    );
+    expectPage(html, user.profile.display_name);
+    expect(html).toMatch(/<nav[^>]*aria-label="블로그 메뉴"/);
+  });
+
+  test('series title heads its dated post list', async () => {
+    const series = { id: '1', name: 'Intro', user, series_posts: [{ id: '2', index: 1, post }] };
+    const html = await renderView(<SeriesDetailView username={user.username} initialSeries={series} isOwner={false} />);
+    expectPage(html, series.name);
+    expect(html).toContain(`<time dateTime="${post.released_at}">`);
+  });
+});

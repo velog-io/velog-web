@@ -53,7 +53,7 @@ export function UserProfileHeader({
 
   return (
     <>
-      <section className={styles.profileHead}>
+      <header className={styles.profileHead}>
         <img
           src={userInfo?.profile.thumbnail || userThumbnail}
           alt={userInfo?.profile.display_name || username}
@@ -67,7 +67,7 @@ export function UserProfileHeader({
             <p className={styles.bio}>{userInfo.profile.short_bio}</p>
           )}
         </div>
-      </section>
+      </header>
 
       <div className={styles.divider} />
 
@@ -126,7 +126,7 @@ export function UserProfileHeader({
       </div>
 
       {showTabs && (
-        <nav className={styles.tabs} aria-label="유저 벨로그 탭">
+        <nav className={styles.tabs} aria-label="블로그 메뉴">
           <Link
             to="/$username/posts"
             params={{ username: atUsername }}

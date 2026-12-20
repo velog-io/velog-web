@@ -50,5 +50,5 @@ test('relative dates use the serialized render time', () => {
   const renderedAt = Date.parse('2026-02-03T12:00:00Z');
   expect(renderToString(
     <RenderTime value={renderedAt}><DisplayDate value="2026-02-03T11:55:00Z" /></RenderTime>,
-  )).toBe('5분 전');
+  )).toBe('<time dateTime="2026-02-03T11:55:00.000Z">5분 전</time>');
 });

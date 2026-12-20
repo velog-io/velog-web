@@ -34,12 +34,12 @@ export function PostCard({ post, forHome, forPost }: PostCardProps) {
     <article className={cardClassName(forHome, forPost)}>
       {post.thumbnail ? (
         <Link to={postUrl as string} className={styles.thumbnail}>
-          <img src={post.thumbnail} alt="" />
+          <img src={post.thumbnail} alt={post.title} />
         </Link>
       ) : null}
       <div className={styles.content}>
         <Link to={postUrl as string} className={styles.titleLink}>
-          <h4 className={styles.title}>{post.title}</h4>
+          <h2 className={styles.title}>{post.title}</h2>
           <div className={styles.descriptionWrap}>
             <p className={post.thumbnail ? `${styles.description} ${styles.clamp}` : styles.description}>
               {description}
@@ -54,11 +54,11 @@ export function PostCard({ post, forHome, forPost }: PostCardProps) {
         </div>
       </div>
       <footer className={styles.footer}>
-        <Link to={userUrl as string} className={styles.user}>
+        <Link rel="author" to={userUrl as string} className={styles.user}>
           <img
             className={styles.avatar}
             src={post.user?.profile?.thumbnail || userThumbnail}
-            alt=""
+            alt={displayName}
           />
           <span className={styles.by}>
             by <b>{displayName}</b>

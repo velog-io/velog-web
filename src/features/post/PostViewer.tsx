@@ -23,30 +23,32 @@ export function PostViewer({ post, html, headings, renderedAt }: PostViewerProps
   }, [post.id, post.user.is_followed]);
 
   return (
-    <article className={styles.viewer}>
-      <PostHead
-        post={post}
-        headings={headings}
-        renderedAt={renderedAt}
-        followed={followed}
-        onToggleFollow={() => setFollowed((value) => !value)}
-      />
-      <div className={styles.body}>
-        <MarkdownView html={html} />
-      </div>
-      <PostAuthorProfile
-        user={post.user}
-        followed={followed}
-        onToggleFollow={() => setFollowed((value) => !value)}
-      />
-      <LinkedPostList linkedPosts={post.linked_posts} />
-      <PostComments
-        key={post.id}
-        postId={post.id}
-        comments={post.comments}
-        count={post.comments_count}
-        renderedAt={renderedAt}
-      />
-    </article>
+    <main>
+      <article className={styles.viewer}>
+        <PostHead
+          post={post}
+          headings={headings}
+          renderedAt={renderedAt}
+          followed={followed}
+          onToggleFollow={() => setFollowed((value) => !value)}
+        />
+        <div className={styles.body}>
+          <MarkdownView html={html} nested />
+        </div>
+        <PostAuthorProfile
+          user={post.user}
+          followed={followed}
+          onToggleFollow={() => setFollowed((value) => !value)}
+        />
+        <LinkedPostList linkedPosts={post.linked_posts} />
+        <PostComments
+          key={post.id}
+          postId={post.id}
+          comments={post.comments}
+          count={post.comments_count}
+          renderedAt={renderedAt}
+        />
+      </article>
+    </main>
   );
 }
