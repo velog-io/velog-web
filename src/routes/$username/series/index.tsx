@@ -1,3 +1,4 @@
+import { optimizeImage } from '@/lib/optimizeImage';
 import { profileHead } from '@/lib/seo/pages';
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
@@ -57,7 +58,7 @@ function UserSeriesRoute() {
                 className={styles.seriesCard}
               >
                 {series.thumbnail ? (
-                  <img src={series.thumbnail} alt={series.name} className={styles.seriesThumb} />
+                  <img src={optimizeImage(series.thumbnail)} alt={series.name} className={styles.seriesThumb} />
                 ) : (
                   <div className={styles.seriesThumb} />
                 )}

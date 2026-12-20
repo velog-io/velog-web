@@ -1,3 +1,4 @@
+import { optimizeImage, optimizeImagesFromPost } from '@/lib/optimizeImage';
 import { visit, SKIP } from 'unist-util-visit';
 import type { Root } from 'hast';
 import { unified } from 'unified';
@@ -28,6 +29,10 @@ function restrictAuthorMarkup() {
       if (parent && index !== undefined && katexWhitelist.tags.includes(node.tagName)) {
         parent.children.splice(index, 1);
         return [SKIP, index];
+      }
+      // Reference-style images resolve only after Markdown parsing.
+      if (node.tagName === 'img' && typeof node.properties.src === 'string') {
+        node.properties.src = optimizeImage(node.properties.src);
       }
       delete node.properties.style;
     });
@@ -168,7 +173,7 @@ export async function renderMarkdown(
     .use(rehypeSlug)
     .use(rehypeKatex)
     .use(rehypeStringify, { allowDangerousHtml: true })
-    .process(markdown);
+    .process(optimizeImagesFromPost(markdown));
 
   const html = wrapWideTables(sanitizeMarkdownHtml(String(file)));
   const headings = extractHeadings(html);

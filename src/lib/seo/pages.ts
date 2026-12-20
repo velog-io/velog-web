@@ -1,3 +1,4 @@
+import { optimizeImage } from '@/lib/optimizeImage';
 import type { PartialPost, PostUser, SeriesDetail, Tag } from '@/lib/graphql/types';
 import type { UserFollowInfo, UserSeriesItem, VelogConfig } from '@/lib/graphql/v3';
 import { canonicalPath, deriveDescription, extractSameAs, pageHead, schema, SITE } from './geo';
@@ -36,7 +37,7 @@ export function person(username: string, info?: UserFollowInfo | PostUser | null
   return {
     '@type': 'Person', '@id': url + '#person', url,
     name: profile?.display_name?.trim() || username, alternateName: name,
-    image: profile?.thumbnail || undefined,
+    image: optimizeImage(profile?.thumbnail) || undefined,
     description: deriveDescription(profile?.short_bio, null, '') || undefined,
     sameAs: extractSameAs(profile?.profile_links),
     interactionStatistic: info && 'followers_count' in info && info.followers_count != null
@@ -101,7 +102,7 @@ export function seriesHead(series: SeriesDetail, slug: string) {
   return collectionHead({
     url, username, title: series.name + ' - ' + username + '.log',
     description: deriveDescription(null, items.map(item => item.name).join(' · '), series.name + ' 시리즈'),
-    image: posts[0]?.post.thumbnail,
+    image: optimizeImage(posts[0]?.post.thumbnail),
   }, items, profile, { name: '시리즈', url: canonicalPath(profile.name, 'series') }, { name: series.name, url });
 }
 
@@ -118,7 +119,7 @@ export function tagHead(tag: string, info?: Tag | null, posts: PartialPost[] = [
   const name = '#' + (info?.name || tag);
   const url = canonicalPath('tags', info?.name || tag);
   return collectionHead({
-    url, title: name + ' - velog', image: info?.thumbnail,
+    url, title: name + ' - velog', image: optimizeImage(info?.thumbnail),
     description: deriveDescription(info?.description, null, name + ' 태그가 포함된 벨로그 포스트 목록'),
   }, postItems(posts), tagsItem, { name, url });
 }

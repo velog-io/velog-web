@@ -1,3 +1,4 @@
+import { optimizeImage } from '@/lib/optimizeImage';
 import { FollowButton } from '@/components/common/FollowButton';
 import { Link } from '@tanstack/react-router';
 import userThumbnail from '@/assets/user-thumbnail.png';
@@ -27,7 +28,7 @@ export function FollowListView({ title, initialUsers }: FollowListViewProps) {
                 className={styles.followUserLink}
               >
                 <img
-                  src={u.profile.thumbnail || userThumbnail}
+                  src={optimizeImage(u.profile.thumbnail) || userThumbnail}
                   alt={u.profile.display_name}
                   className={styles.followAvatar}
                 />

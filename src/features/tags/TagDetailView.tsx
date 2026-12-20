@@ -1,3 +1,4 @@
+import { optimizeImage } from '@/lib/optimizeImage';
 import { usePostPagination } from '@/components/common/PostPagination';
 import { POST_PAGE_SIZE } from '@/components/common/postPager';
 import { PostCardGrid } from '@/components/common/PostCardGrid';
@@ -27,7 +28,7 @@ export function TagDetailView({ tagName, tagInfo, count, nextCursor, initialPost
     <main className={styles.detailMain}>
       <header className={styles.detailHeader}>
         {tagInfo?.thumbnail && (
-          <img src={tagInfo.thumbnail} alt={tagName} className={styles.detailThumb} />
+          <img src={optimizeImage(tagInfo.thumbnail)} alt={tagName} className={styles.detailThumb} />
         )}
         <h1 className={styles.detailTitle}># {tagInfo?.name || tagName}</h1>
         {tagInfo?.description && <p className={styles.detailDesc}>{tagInfo.description}</p>}

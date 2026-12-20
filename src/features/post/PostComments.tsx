@@ -1,3 +1,4 @@
+import { optimizeImage } from '@/lib/optimizeImage';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Minus, Plus } from 'lucide-react';
@@ -105,7 +106,7 @@ function useComposer(onSubmit: (value: string) => Promise<void>) {
 
 function Avatar({ src, name }: { src: string | null | undefined; name: string }) {
   if (src) {
-    return <img src={src} alt={name} width={54} height={54} loading="lazy" decoding="async" />;
+    return <img src={optimizeImage(src)} alt={name} width={54} height={54} loading="lazy" decoding="async" />;
   }
   const letter = name.trim().charAt(0).toUpperCase() || '?';
   return <span aria-hidden="true">{letter}</span>;

@@ -1,3 +1,4 @@
+import { optimizeImage } from '@/lib/optimizeImage';
 import { useState } from 'react';
 import { Facebook, Github, House, Mail, Twitter } from 'lucide-react';
 import { Link } from '@tanstack/react-router';
@@ -21,7 +22,7 @@ function socialId(value: string) {
 
 function Avatar({ src, name }: { src: string | null; name: string }) {
   if (src) {
-    return <img src={src} alt={name} width={128} height={128} loading="lazy" decoding="async" />;
+    return <img src={optimizeImage(src)} alt={name} width={128} height={128} loading="lazy" decoding="async" />;
   }
   const letter = name.trim().charAt(0).toUpperCase() || 'V';
   return (

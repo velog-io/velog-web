@@ -1,3 +1,4 @@
+import { optimizeImage } from '@/lib/optimizeImage';
 import { useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp } from 'lucide-react';
@@ -217,7 +218,7 @@ export function SeriesDetailView({ username, initialSeries, isOwner }: SeriesDet
                       to="/$username/$urlSlug"
                       params={{ username: '@' + username, urlSlug: sp.post.url_slug }}
                     >
-                      <img src={sp.post.thumbnail} alt={sp.post.title} className={styles.thumb} />
+                      <img src={optimizeImage(sp.post.thumbnail)} alt={sp.post.title} className={styles.thumb} />
                     </Link>
                   )}
                   <div className={styles.postMeta}>

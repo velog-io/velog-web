@@ -1,3 +1,4 @@
+import { optimizeImage } from '@/lib/optimizeImage';
 import { useViewer, viewerKey } from '@/lib/currentViewer';
 import { STATS_ENABLED } from '@/features/stats/availability';
 import { useQueryClient } from '@tanstack/react-query';
@@ -143,7 +144,7 @@ export function Header({ username, velogTitle }: HeaderProps) {
                 onClick={() => setMenuOpen((v) => !v)}
               >
                 <img
-                  src={currentUser.profile.thumbnail || userThumbnail}
+                  src={optimizeImage(currentUser.profile.thumbnail) || userThumbnail}
                   alt={currentUser.username}
                   className={styles.userAvatar}
                 />

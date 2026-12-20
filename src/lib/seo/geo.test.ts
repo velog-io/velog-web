@@ -70,14 +70,18 @@ const privatePost = { ...DEMO_POST, title: 'Secret', is_private: true };
 test('profiles include author identity, zero follower counts, RSS and public posts only', () => {
   const head = profileHead('posts', {
     username, posts: [privatePost, DEMO_POST],
-    userInfo: { ...DEMO_POST.user, followers_count: 0, followings_count: 2, is_followed: false },
+    userInfo: {
+      ...DEMO_POST.user, followers_count: 0, followings_count: 2, is_followed: false,
+      profile: { ...DEMO_POST.user.profile, thumbnail: 'https://images.velog.io/avatar.png' },
+    },
   });
+  expect(head.meta).toContainEqual({ property: 'og:image', content: 'https://velog.velcdn.com/avatar.png' });
   expect(head.links[1].href).toBe('https://v2.velog.io/rss/@velopert');
   expect(schemas(head)).toMatchObject([
     {
       '@type': 'ProfilePage',
       mainEntity: {
-        '@type': 'Person', alternateName: '@velopert',
+        '@type': 'Person', alternateName: '@velopert', image: 'https://velog.velcdn.com/avatar.png',
         interactionStatistic: [{ interactionType: { '@type': 'FollowAction' }, userInteractionCount: 0 }],
       },
       mentions: { '@type': 'ItemList', itemListElement: [{ position: 1, name: DEMO_POST.title }] },

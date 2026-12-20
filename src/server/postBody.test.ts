@@ -29,3 +29,15 @@ test('oversized Markdown results are not retained', async () => {
   const page = createPostRenderer(render, 1);
   expect(await page(post, null)).not.toBe(await page(post, null));
 });
+
+test('rendered post images use the CDN while links and markdown source stay intact', async () => {
+  const url = 'https://images.velog.io/path/a.png';
+  const body = `![cover](${url}) [link](${url}) ![reference][photo]\n\n[photo]: https://images.velog.io/ref.png\n\n<img src="https://images.velog.io/b c.png">`;
+  const article = { ...post, body };
+  const { html } = await createPostRenderer()(article, null);
+  expect(html).toContain('src="https://velog.velcdn.com/path/a.png"');
+  expect(html).toContain('src="https://velog.velcdn.com/b%20c.png"');
+  expect(html).toContain('src="https://velog.velcdn.com/ref.png"');
+  expect(html).toContain(`href="${url}"`);
+  expect(article.body).toBe(body);
+});

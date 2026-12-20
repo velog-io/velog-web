@@ -1,3 +1,4 @@
+import { optimizeImage } from '@/lib/optimizeImage';
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Lock } from 'lucide-react';
@@ -99,7 +100,7 @@ export function PostHead({
       {showThumbnail && post.thumbnail && (
         <img
           className={styles.thumbnail}
-          src={post.thumbnail}
+          src={optimizeImage(post.thumbnail)}
           alt={post.title}
           width={768}
           height={432}
