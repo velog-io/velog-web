@@ -172,6 +172,10 @@ async function dispatch(
   const sitemap = decodedPath.startsWith('/sitemap/');
   const staticRes = sitemap ? null : tryServeStatic(request, decodedPath);
   if (staticRes) return staticRes;
+  // A different task may already have this chunk during a rolling deployment.
+  if (decodedPath.startsWith('/assets/')) {
+    return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  }
 
   if (isProxyRequestPath(url.pathname)) {
     if (!proxyMode) return new Response('Not Found', { status: 404 });

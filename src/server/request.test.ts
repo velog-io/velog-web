@@ -24,6 +24,16 @@ test('bad URL escapes and disabled proxy requests stop before SSR', async () => 
   }
 });
 
+test('missing build assets bypass SSR and never cache a transient 404', async () => {
+  const ssr = { fetch: async () => { throw new Error('Unexpected SSR'); } };
+  for (const method of ['GET', 'HEAD']) {
+    const response = await handleRequest(direct('/assets/missing-chunk.js', { method }), false, ssr);
+    expect(response.status).toBe(404);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.body).toBeNull();
+  }
+});
+
 function memoryCache() {
   const values = new Map<string, string>();
   let gets = 0;

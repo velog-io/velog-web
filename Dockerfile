@@ -15,7 +15,8 @@ ARG VITE_API_V3_HOST=https://v3.velog.io
 ARG VITE_API_CACHE_HOST=https://cache.velcdn.com
 ARG VITE_SITE_URL=https://velog.io
 ARG VITE_TURNSTILE_SITE_KEY
-RUN bun run build
+ARG ASSET_BASE_URL=/
+RUN bun run build --base="$ASSET_BASE_URL"
 
 FROM base AS runtime
 ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0
