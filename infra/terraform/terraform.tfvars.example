@@ -12,7 +12,7 @@ create_dns_record = false
 # alb_ingress_cidrs = ["0.0.0.0/0", "::/0"]
 
 image_tag   = "latest"
-# Pre-create the seven GA4, GeoIP and Turnstile SSM parameters under /<name_prefix>/
+# Pre-create the eight GA4, GeoIP and Turnstile SSM parameters under /<name_prefix>/
 # listed in infra/README.md. Use secrets below to override ARNs or add other secrets.
 environment = {}
 secrets     = {}

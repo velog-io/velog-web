@@ -14,7 +14,7 @@ const MIN_TTL_SECONDS = 300;
 const MAX_TTL_SECONDS = 604_800;
 const DEFAULT_TTL_SECONDS = 21_600;
 const DEFAULT_COUNTRIES = ["SG", "CN", "VN", "ID", "TH"];
-const DEFAULT_TURNSTILE_SITE_KEY = "0x4AAAAAAARRng9sFKpsJomI";
+const REQUIRED_GATE_KEYS = ["TURNSTILE_GATE_SECRET", "TURNSTILE_GATE_SITE_KEY", "TURNSTILE_GATE_SECRET_KEY"];
 
 export type GateMode = "off" | "log" | "enforce";
 export type VerifyFailureReason =
@@ -91,15 +91,14 @@ export function resolveGateMode(env: EnvLike): GateMode {
   let mode: GateMode = "off";
   if (raw === "enforce") mode = "enforce";
   else if (raw === "log" || raw === "shadow") mode = "log";
-  if (mode === "enforce" && (!env.TURNSTILE_GATE_SECRET?.trim() || !env.TURNSTILE_SECRET_KEY?.trim())) {
-    if (isProduction(env)) {
-      throw new Error("TURNSTILE_GATE_MODE=enforce requires TURNSTILE_GATE_SECRET and TURNSTILE_SECRET_KEY");
-    }
+  if (mode === "enforce") {
+    const missing = REQUIRED_GATE_KEYS.filter((name) => !env[name]?.trim());
+    if (!missing.length) return mode;
+    const message = `TURNSTILE_GATE_MODE=enforce requires ${missing.join(", ")}`;
+    if (isProduction(env)) throw new Error(message);
     if (!degradeWarned) {
       degradeWarned = true;
-      console.warn(
-        "[velog-web] TURNSTILE_GATE_MODE=enforce requires TURNSTILE_GATE_SECRET and TURNSTILE_SECRET_KEY; degrading to log",
-      );
+      console.warn(`[velog-web] ${message}; degrading to log`);
     }
     return "log";
   }
@@ -128,8 +127,8 @@ export function resolveGateConfig(env: EnvLike): GateConfig {
     mode: resolveGateMode(env),
     countries: resolveCountries(env.TURNSTILE_GATE_COUNTRIES),
     gateSecret: env.TURNSTILE_GATE_SECRET ?? "",
-    turnstileSecret: env.TURNSTILE_SECRET_KEY ?? "",
-    siteKey: env.TURNSTILE_SITE_KEY?.trim() || env.VITE_TURNSTILE_SITE_KEY?.trim() || DEFAULT_TURNSTILE_SITE_KEY,
+    turnstileSecret: env.TURNSTILE_GATE_SECRET_KEY?.trim() ?? "",
+    siteKey: env.TURNSTILE_GATE_SITE_KEY?.trim() ?? "",
     ttlSeconds: clampInt(env.TURNSTILE_GATE_TTL_SECONDS, DEFAULT_TTL_SECONDS, MIN_TTL_SECONDS, MAX_TTL_SECONDS),
     trustedHops: clampInt(env.TURNSTILE_GATE_TRUSTED_HOPS, 1, 0, 10),
     bindIp: parseBool(env.TURNSTILE_GATE_BIND_IP, true),
@@ -483,7 +482,7 @@ async function handleVerify(request: Request, options: TurnstileGateOptions): Pr
   }
   const env = options.env ?? process.env;
   const config = resolveGateConfig(env);
-  if (config.mode === "off" || !config.gateSecret || !config.turnstileSecret) {
+  if (config.mode === "off" || !config.gateSecret.trim() || !config.siteKey || !config.turnstileSecret) {
     return new Response("Not Found", { status: 404, headers: privateHeaders() });
   }
   const body = await readBody(request).catch(() => null);

@@ -136,8 +136,8 @@ describe('request pipeline order', () => {
     const env = {
       TURNSTILE_GATE_MODE: 'enforce',
       TURNSTILE_GATE_SECRET: 'gate-secret',
-      TURNSTILE_SECRET_KEY: 'ts-secret',
-      TURNSTILE_SITE_KEY: 'site-key',
+      TURNSTILE_GATE_SECRET_KEY: 'ts-secret',
+      TURNSTILE_GATE_SITE_KEY: 'site-key',
       TURNSTILE_GATE_COUNTRIES: 'SG',
       RATE_LIMIT_ENABLED: 'false',
     };
@@ -241,8 +241,8 @@ describe('request pipeline order', () => {
       env: {
         TURNSTILE_GATE_MODE: 'enforce',
         TURNSTILE_GATE_SECRET: 'gate-secret',
-        TURNSTILE_SECRET_KEY: 'ts-secret',
-        TURNSTILE_SITE_KEY: 'site-key',
+        TURNSTILE_GATE_SECRET_KEY: 'ts-secret',
+        TURNSTILE_GATE_SITE_KEY: 'site-key',
         TURNSTILE_GATE_COUNTRIES: 'SG',
         TURNSTILE_GATE_BIND_IP: 'false',
       },
@@ -258,7 +258,8 @@ describe('request pipeline order', () => {
 
 const gate = {
   GEOIP_COUNTRY_DB_PATH: fileURLToPath(new URL('../../test/fixtures/maxmind/GeoIP2-Country-Test.mmdb', import.meta.url)),
-  TURNSTILE_GATE_MODE: 'enforce', TURNSTILE_GATE_SECRET: 'secret', TURNSTILE_SECRET_KEY: 'key',
+  TURNSTILE_GATE_MODE: 'enforce', TURNSTILE_GATE_SECRET: 'secret',
+  TURNSTILE_GATE_SITE_KEY: 'site', TURNSTILE_GATE_SECRET_KEY: 'key',
 };
 
 test('production GeoIP uses the trusted client IP and ignores country headers', async () => {
@@ -283,11 +284,14 @@ test('production GeoIP uses the trusted client IP and ignores country headers', 
   expect(await check('10.0.0.1', 'CN')).toBe(200);
 });
 
-test('production enforce cannot silently start in log mode without both secrets', async () => {
-  const env = { ...gate, NODE_ENV: 'production' };
-  for (const name of ['TURNSTILE_GATE_SECRET', 'TURNSTILE_SECRET_KEY']) {
+test('production enforce requires the dedicated gate keys even with publish keys set', async () => {
+  const env = {
+    ...gate, NODE_ENV: 'production',
+    VITE_TURNSTILE_SITE_KEY: 'publish-site', TURNSTILE_SITE_KEY: 'legacy-site', TURNSTILE_SECRET_KEY: 'publish-secret',
+  };
+  for (const name of ['TURNSTILE_GATE_SECRET', 'TURNSTILE_GATE_SITE_KEY', 'TURNSTILE_GATE_SECRET_KEY']) {
     for (const value of [undefined, '   ']) {
-      await expect(productionOptions({ ...env, [name]: value })).rejects.toThrow('TURNSTILE_GATE_MODE=enforce');
+      await expect(productionOptions({ ...env, [name]: value })).rejects.toThrow(name);
     }
   }
   expect((await productionOptions(env)).turnstile?.lookupCountry?.('175.16.199.0')).toBe('CN');

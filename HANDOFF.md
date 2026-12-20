@@ -160,10 +160,10 @@ AWS 변경, Terraform 실행, 자격 증명 수정은 금지야.
 
 ### ECS 배포 검증 · GeoLite2, Turnstile, GA4
 
-**SSM 7/7 등록 완료** — 첫 태스크 정의 `velog-web:1`의 MaxMind·Turnstile 설정 4개에 `velog-web:2`부터 GA4 설정 3개를 추가했다. 새 태스크를 시작하기 전에 아래 7개 경로가 모두 존재해야 한다.
+**SSM 8/8 등록 완료** — 페이지뷰 전용 Turnstile 위젯을 사용하는 태스크에는 아래 8개 경로가 필요하다. 기존 태스크의 `TURNSTILE_SECRET_KEY` 참조는 새 위젯 키 쌍으로 교체한다.
 
 - [x] Terraform의 계정과 리전이 SSM 등록 대상(`AWS_PROFILE=velog`, `ap-northeast-2`)과 일치한다. `name_prefix`는 `velog-web`이다.
-- [x] `velog` 프로필 서울 리전에 `/velog-web/TURNSTILE_SECRET_KEY`를 SecureString 버전 1로 신규 등록하고 기존 운영 키와 일치함을 확인했다. 재등록하지 않는다.
+- [x] 페이지뷰 전용 `TURNSTILE_GATE_SITE_KEY`와 `TURNSTILE_GATE_SECRET_KEY`를 서울 리전에 SecureString 버전 1로 등록하고 로컬 `.env`와 대조했다. 글쓰기용 `VITE_TURNSTILE_SITE_KEY`는 유지한다.
 - [x] `/velog-web/TURNSTILE_GATE_SECRET`에 32바이트 난수를 SecureString 버전 1로 신규 등록했다. 배포 시 재생성하지 않는다.
 - [x] MaxMind 계정 ID와 라이선스 키를 각각 SSM SecureString 버전 1로 신규 등록하고 로컬 값과 대조했다. 재등록하거나 덮어쓰지 않는다.
 - [x] 2026-12-21 KST 카나리 통계 503 대응으로 기존 GA4 설정 3개를 SSM SecureString 버전 1로 등록하고 원본과 대조했다. SSM에서 읽은 설정으로 로컬에서 앱의 30일 요약·순위 조회가 모두 성공했다. Terraform 테스트 8개 통과, 적용 후 전체 계획은 변경 0건이다.
@@ -175,12 +175,13 @@ AWS 변경, Terraform 실행, 자격 증명 수정은 금지야.
 | `/velog-web/GEOIPUPDATE_ACCOUNT_ID` | 로컬 `.env.local`에서 확인한 MaxMind 계정 ID |
 | `/velog-web/GEOIPUPDATE_LICENSE_KEY` | 같은 계정의 GeoLite2 다운로드 키. 로컬에서 발급·검증 완료 |
 | `/velog-web/TURNSTILE_GATE_SECRET` | 모든 태스크에서 공유하는 `vl_clear` 서명용 난수 32바이트 이상. 최초 한 번 생성하고 배포마다 유지 |
-| `/velog-web/TURNSTILE_SECRET_KEY` | Cloudflare에서 운영 도메인에 허용된 Turnstile 위젯의 서버 비밀키. 공개 사이트 키와 한 쌍인지 확인 |
+| `/velog-web/TURNSTILE_GATE_SITE_KEY` | 페이지뷰 인증 화면에 표시하는 위젯의 공개 사이트 키 |
+| `/velog-web/TURNSTILE_GATE_SECRET_KEY` | 같은 위젯의 서버 검증용 비밀키 |
 | `/velog-web/GA_PROPERTY_ID` | 통계 조회 대상 GA4 속성의 숫자 ID |
 | `/velog-web/GA_CLIENT_EMAIL` | GA4 속성 읽기 권한이 있는 서비스 계정 이메일 |
 | `/velog-web/GA_PRIVATE_KEY` | 같은 서비스 계정의 개인 키 |
 
-- [ ] 기본 공개 사이트 키를 변경했다면 ECS `environment.TURNSTILE_SITE_KEY`와 빌드용 `VITE_TURNSTILE_SITE_KEY`를 맞춘다. 고객 관리형 KMS 키를 쓰는 경우 실행 역할의 복호화 권한도 확인한다.
+- [ ] 페이지뷰 위젯에서 카나리와 운영 호스트를 허용했는지 확인한다. 고객 관리형 KMS 키를 쓰는 경우 실행 역할의 복호화 권한도 확인한다.
 - [x] 최초 배포에서 `TURNSTILE_GATE_MODE=enforce`, 네 개의 `secrets[].valueFrom` ARN과 두 서버의 정상 기동을 확인했다. 다른 경로의 기존 키를 사용하면 `var.secrets`에서 같은 이름의 ARN만 재지정한다. ECS 태스크에서 MaxMind 다운로드 및 리디렉션, Google 크롤러 목록, Turnstile 검증, Google OAuth 및 GA4 Data API용 HTTPS 통신이 가능해야 한다.
 - [ ] **배포 후 DNS 전환 전** 실제 한국 IP에서 글이 열리고 대상 국가(SG·CN·VN·ID·TH)에서 인증 전 403, 인증 후 `vl_clear` 발급과 글 열람이 되는지 확인한다. 국가 헤더를 보내는 방식으로는 테스트할 수 없다. 별도 v2·v3 API 도메인에는 이 설정이 적용되지 않는다.
 
@@ -259,7 +260,7 @@ Redis URL·환경 변수·CPU·메모리를 바꾸면 Terraform이 만든 새 �
 - [x] GitHub Actions 변수 7개를 신규 등록하고 대조했다. `AWS_REGION`은 `ap-northeast-2`, `AWS_DEPLOY_ROLE_ARN`은 Terraform의 `deploy_role_arn`, `ECR_REPOSITORY`·`ECS_CLUSTER`·`ECS_SERVICE`·`ECS_CONTAINER_NAME`·`ECS_TASK_DEFINITION_FAMILY`는 모두 `velog-web`이다. 기본 빌드 플랫폼은 `linux/arm64`다. AWS 액세스 키 및 앱 비밀값은 등록하지 않았다.
 - [x] 워크플로 문법 검사 및 Terraform 모의 테스트 7개 통과. 설정 후 카나리는 `velog-web:1`에서 2/2 정상, 일반 HTTPS 헬스 체크는 200이었다.
 - 이전 실패 작업(`a095f0e` 등)을 재실행하면 GeoIP와 Alpine 변경이 빠진 옛 버전이 배포될 수 있다. 설정 당시 `main`에는 브랜치 보호가 설정돼 있지 않았다.
-- `main` 푸시 후 해당 커밋의 CI와 Deploy를 확인한다. 배포는 현재 활성 태스크 정의를 복사해 이미지만 교체한다. `velog-web:2`부터 적용한 SSM 참조 7개와 `enforce`가 유지되는지, 새 이미지 다이제스트와 실행 리비전, ALB 대상 및 카나리 HTTPS가 정상인지 확인한다. 수동 실행의 기본 `dry_run=true`는 AWS 인증과 실제 배포를 건너뛴다.
+- `main` 푸시 후 해당 커밋의 CI와 Deploy를 확인한다. 배포는 현재 활성 태스크 정의를 복사해 이미지만 교체한다. 페이지뷰 전용 위젯 설정을 포함한 SSM 참조 8개와 `enforce`가 유지되는지, 새 이미지 다이제스트와 실행 리비전, ALB 대상 및 카나리 HTTPS가 정상인지 확인한다. 수동 실행의 기본 `dry_run=true`는 AWS 인증과 실제 배포를 건너뛴다.
 
 읽기 전용 재확인 명령
 

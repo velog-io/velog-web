@@ -7,7 +7,8 @@ locals {
     "GEOIPUPDATE_ACCOUNT_ID",
     "GEOIPUPDATE_LICENSE_KEY",
     "TURNSTILE_GATE_SECRET",
-    "TURNSTILE_SECRET_KEY",
+    "TURNSTILE_GATE_SITE_KEY",
+    "TURNSTILE_GATE_SECRET_KEY",
   ]
   task_secrets = merge({
     for name in local.task_secret_names :

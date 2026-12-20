@@ -45,7 +45,7 @@ run "ecs_enforces_with_ssm_references" {
       for item in jsondecode(aws_ecs_task_definition.app.container_definitions)[0].secrets :
       item.name => item.valueFrom
       } == {
-      for name in ["GA_CLIENT_EMAIL", "GA_PRIVATE_KEY", "GA_PROPERTY_ID", "GEOIPUPDATE_ACCOUNT_ID", "GEOIPUPDATE_LICENSE_KEY", "TURNSTILE_GATE_SECRET", "TURNSTILE_SECRET_KEY"] :
+      for name in ["GA_CLIENT_EMAIL", "GA_PRIVATE_KEY", "GA_PROPERTY_ID", "GEOIPUPDATE_ACCOUNT_ID", "GEOIPUPDATE_LICENSE_KEY", "TURNSTILE_GATE_SECRET", "TURNSTILE_GATE_SITE_KEY", "TURNSTILE_GATE_SECRET_KEY"] :
       name => "arn:aws:ssm:ap-northeast-2:111122223333:parameter/velog-web/${name}"
     }
     error_message = "ECS must resolve GA4, GeoIP and Turnstile parameters at task startup."
@@ -63,15 +63,15 @@ run "preserve_existing_secret_arns" {
   variables {
     name_prefix = "velog-stage"
     secrets = {
-      TURNSTILE_SECRET_KEY = "arn:aws:secretsmanager:ap-northeast-2:111122223333:secret:turnstile-abcdef"
-      CACHE_PURGE_API_KEY  = "arn:aws:ssm:ap-northeast-2:111122223333:parameter/cache-purge"
+      TURNSTILE_GATE_SECRET_KEY = "arn:aws:secretsmanager:ap-northeast-2:111122223333:secret:turnstile-abcdef"
+      CACHE_PURGE_API_KEY       = "arn:aws:ssm:ap-northeast-2:111122223333:parameter/cache-purge"
     }
   }
   assert {
     condition = alltrue([
       for item in jsondecode(aws_ecs_task_definition.app.container_definitions)[0].secrets :
       item.valueFrom == lookup(var.secrets, item.name, "arn:aws:ssm:ap-northeast-2:111122223333:parameter/velog-stage/${item.name}")
-    ]) && length(jsondecode(aws_ecs_task_definition.app.container_definitions)[0].secrets) == 8
+    ]) && length(jsondecode(aws_ecs_task_definition.app.container_definitions)[0].secrets) == 9
     error_message = "Custom ARNs must override defaults without dropping other secrets."
   }
   assert {
@@ -84,7 +84,15 @@ run "preserve_existing_secret_arns" {
   }
 }
 
-run "reject_plaintext_gate_credentials" {
+run "reject_plaintext_gate_secret_key" {
+  command = plan
+  variables {
+    environment = { TURNSTILE_GATE_SECRET_KEY = "example" }
+  }
+  expect_failures = [var.environment]
+}
+
+run "reject_plaintext_geoip_credentials" {
   command = plan
   variables {
     environment = { GEOIPUPDATE_LICENSE_KEY = "example" }
