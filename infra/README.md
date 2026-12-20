@@ -37,6 +37,16 @@ ECS 태스크를 시작하기 전에 `/<name_prefix>/` 아래에 숫자형 `GA_P
 
 로컬은 기본 `off`, Terraform의 ECS 태스크는 `enforce`다. 운영 `enforce`에서 위젯 키 두 개와 쿠키 서명키 중 하나라도 누락되면 서버가 시작하지 않는다. 국가별 `log` 또는 `enforce` 모드에서는 시작할 때 DB가 필요하다. `TURNSTILE_GATE_COUNTRIES=*`는 DB 없이 국가 미상까지 모두 인증 대상으로 삼는다. 갱신 실패 시 메모리의 기존 DB로 계속 처리하므로 경고 로그를 확인한다.
 
+### 페이지 조회 제한
+
+운영에서 `NODE_ENV=production`과 `TURNSTILE_GATE_MODE=enforce`를 함께 쓰면 기본으로 켜진다. `RATE_LIMIT_ENABLED=false`로 끌 수 있다. `GET /api/ip`는 요청 제한에 쓰는 IP만 반환하며 캐시하지 않는다. ALB의 XFF 모드는 `append`, 클라이언트 포트 추가는 비활성화하고 `RATE_LIMIT_TRUSTED_HOPS`와 `TURNSTILE_GATE_TRUSTED_HOPS`를 모두 1로 둔다.
+
+- 포스트와 일반 페이지를 합산해 IP당 최근 60초에 44회까지 허용하고 45번째에 인증을 요구한다. 첫 문서와 앱 내부의 경로·검색 조건 이동을 센다. API, 서버 함수, HEAD, 미리 불러오기, 정적 파일, 사이트맵, Markdown은 집계하지 않는다.
+- 같은 인증 화면을 새로고침해도 초과 횟수는 늘지 않는다. 인증 전에는 대기해도 풀리지 않는다. 인증 후 새 조회가 시작되면 60초간 해당 인증을 통과한 브라우저만 접근할 수 있다. 다시 한도를 넘으면 새 인증이 필요하다.
+- 최근 1시간에 다섯 번째로 한도를 넘으면 해당 IP를 24시간 차단한다. 인증으로 해제할 수 없다. 동일 공인 IP를 공유하는 기관도 영향을 받는다. Redis 장애 시 기존과 같이 요청을 통과시킨다.
+- 국가별 인증은 SG, CN, VN, ID, TH에 기본 1시간 적용한다. 국가별 인증을 통과한 뒤에도 조회 한도를 적용한다.
+- GA4 인증 화면 이벤트는 `country_challenge_shown`, `rate_limit_challenge_shown`이고 서버 검증 성공 시 각각 `country_challenge_passed`, `rate_limit_challenge_passed`를 기록한다. `gate_country`로 국가를 구분한다. 24시간 차단 화면은 `rate_limit_blocked`를 기록한다. 화면을 열 때마다 발생하며 자바스크립트를 실행하지 않는 클라이언트는 집계되지 않는다.
+
 ## Redis
 
 Velog의 SSR HTML 캐시와 요청 횟수 제한에는 기본값인 **ElastiCache Valkey 단일 노드**를 권장한다. 여러 웹 태스크가 캐시와 카운터를 공유하고 AWS가 패치와 노드 복구를 관리한다. 단일 노드는 장애 조치 대상이 없어 복구 중 연결이 끊길 수 있다. 이때 앱은 캐시를 우회하고 Redis 기반 요청 제한도 일시적으로 건너뛰며 요청을 계속 처리한다.

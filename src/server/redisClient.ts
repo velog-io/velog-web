@@ -3,21 +3,10 @@ import { RedisClient } from "bun";
 export type EnvLike = Record<string, string | undefined>;
 
 export type RedisCommandClient = {
-  send(command: "SCAN" | "DEL", args: string[]): Promise<unknown>;
+  send(command: "SCAN" | "DEL" | "EVAL", args: string[]): Promise<unknown>;
   get(key: string): Promise<string | null>;
   set(key: string, value: string, ttlSeconds: number): Promise<void>;
-  incrementWindow(key: string, seconds: number): Promise<[number, number]>;
 };
-
-const INCREMENT_WINDOW = `
-local count = redis.call('INCR', KEYS[1])
-local ttl = redis.call('TTL', KEYS[1])
-if ttl < 0 then
-  redis.call('EXPIRE', KEYS[1], ARGV[1])
-  ttl = tonumber(ARGV[1])
-end
-return {count, ttl}
-`;
 
 /**
  * Build a Redis URL from the environment.
@@ -104,15 +93,6 @@ export function createRedisProvider({
       get: (key) => run(() => client.get(key)),
       async set(key, value, ttl) {
         await run(() => client.set(key, value, "EX", Math.max(1, Math.trunc(ttl))));
-      },
-      incrementWindow(key, seconds) {
-        return run(async () => {
-          const result = await client.send("EVAL", [INCREMENT_WINDOW, "1", key, String(seconds)]);
-          if (!Array.isArray(result) || result.length !== 2 || !result.every(Number.isSafeInteger)) {
-            throw new Error("Invalid Redis counter reply");
-          }
-          return [result[0], result[1]] as [number, number];
-        });
       },
     };
   }

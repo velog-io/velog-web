@@ -3,7 +3,7 @@ import path from 'node:path';
 import { handleCachePurge, type CachePurgeOptions } from './src/server/cachePurge';
 import { compressResponse } from './src/server/compression';
 import { createCrawlerLookup } from './src/server/crawlerLookup';
-import { discoveryResponse, markdownResponse, type GeoOptions } from './src/server/geoEndpoints';
+import { discoveryResponse, markdownResponse, prefersMarkdown, type GeoOptions } from './src/server/geoEndpoints';
 import { createCountryLookup } from './src/server/geoIp';
 import { serve } from 'srvx';
 import {
@@ -11,11 +11,14 @@ import {
   isProxyRequestPath,
   isServerRuntimeProxyMode,
 } from './src/server/localProxy';
-import { applyRateLimit, type RateLimitOptions } from './src/server/rateLimit';
+import { applyRateLimit, rateLimitIp, type RateLimitOptions } from './src/server/rateLimit';
 import type { EnvLike } from './src/server/redisClient';
 import { proxySitemap } from './src/server/sitemap';
 import { applySsrCache, type SsrCacheOptions } from './src/server/ssrCache';
-import { handleTurnstileGate, isPostDetailPath, resolveGateConfig, type FetchLike, type TurnstileGateOptions } from './src/server/turnstileGate';
+import {
+  CHALLENGE_VERIFY_PATH, handleTurnstileGate, isApiRequest, isPostDetailPath, rateProof,
+  resolveGateConfig, type FetchLike, type TurnstileGateOptions,
+} from './src/server/turnstileGate';
 
 const CLIENT_DIR = path.resolve(process.cwd(), 'dist/client');
 const PUBLIC_DIR = path.resolve(process.cwd(), 'public');
@@ -150,6 +153,26 @@ async function routeRequest(
   return compressResponse(request, response);
 }
 
+function isPageView(request: Request, pathname: string): boolean {
+  if (request.method !== 'GET' || isApiRequest(request, pathname) || pathname.startsWith('/sitemap/')) return false;
+  const headers = request.headers;
+  if (['purpose', 'sec-purpose', 'x-purpose'].some(name => /prefetch|prerender/i.test(headers.get(name) ?? ''))) return false;
+  if (isPostDetailPath(pathname) && (pathname.split('/')[2].endsWith('.md') || prefersMarkdown(headers.get('accept')))) return false;
+  const dest = headers.get('sec-fetch-dest');
+  return headers.get('x-velog-pageview') === '1' || !dest || dest === 'document' || dest === 'iframe';
+}
+
+function clientIpResponse(request: Request, env: EnvLike) {
+  const headers = new Headers({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' });
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    headers.set('Allow', 'GET, HEAD');
+    return new Response(null, { status: 405, headers });
+  }
+  headers.set('Content-Type', 'application/json; charset=utf-8');
+  const ip = rateLimitIp(request, env);
+  return new Response(request.method === 'HEAD' ? null : JSON.stringify({ ip }), { headers });
+}
+
 async function dispatch(
   request: Request, proxyMode: boolean, ssrHandler: SsrHandler,
   options: HandleRequestOptions, url: URL, decodedPath: string,
@@ -169,6 +192,8 @@ async function dispatch(
   const discovery = discoveryResponse(request.method, decodedPath);
   if (discovery) return discovery;
 
+  if (decodedPath === '/api/ip') return clientIpResponse(request, env);
+
   const sitemap = decodedPath.startsWith('/sitemap/');
   const staticRes = sitemap ? null : tryServeStatic(request, decodedPath);
   if (staticRes) return staticRes;
@@ -183,16 +208,27 @@ async function dispatch(
   }
 
   // Turnstile runs before the SSR cache so a challenge can never be stored or replayed as post HTML.
-  const gateOptions = { ...options.turnstile, env };
-  const challenged = await handleTurnstileGate(request, gateOptions);
-  if (challenged) return challenged;
-
-  const limit = await applyRateLimit(request, { ...options.rateLimit, env });
+  const gateOptions = { now: options.rateLimit?.now, ...options.turnstile, env };
+  const verify = url.pathname === CHALLENGE_VERIFY_PATH;
+  const pageView = isPageView(request, url.pathname);
+  const challenged = verify ? null : await handleTurnstileGate(request, gateOptions);
+  // Check bans even on verification and country challenges, without spending another request.
+  const limit = await applyRateLimit(request, { ...options.rateLimit, env }, {
+    proof: rateProof(request, gateOptions),
+    enforce: resolveGateConfig(env).mode === 'enforce',
+    inspect: verify || !!challenged || !pageView,
+    api: isApiRequest(request, url.pathname),
+  });
+  if (verify) return (await handleTurnstileGate(request, gateOptions, limit.limited ? limit : undefined))!;
+  if (challenged) return limit.limited && limit.blocked ? limit.response : challenged;
   if (limit.limited) {
-    const blocked = await handleTurnstileGate(request, gateOptions, limit.response);
+    const blocked = await handleTurnstileGate(request, gateOptions, limit);
     if (blocked) return blocked;
   }
   const limitHeaders = limit.limited ? undefined : limit.headers;
+  if (pageView && request.headers.get('x-velog-pageview') === '1') {
+    return new Response(null, { status: 204, headers: { ...limitHeaders, 'Cache-Control': 'private, no-store' } });
+  }
   if (sitemap) return proxySitemap(request, decodedPath.slice('/sitemap/'.length));
 
   const markdown = await markdownResponse(request, url.pathname, options.geo);

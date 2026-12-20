@@ -1,19 +1,13 @@
 import { isIP } from "node:net";
 import { getSharedRedis, resolveRedisUrl, type EnvLike } from "./redisClient";
+import { createMemoryRateLimitStore, createRedisRateLimitStore, type RateLimitStore } from "./rateLimitStore";
+import { renderRateLimitBlock } from "./rateLimitBlock";
 
 export type { EnvLike };
-
-export type RateLimitResult = {
-  count: number;
-  resetAt: number;
-};
-
-export interface RateLimitStore {
-  increment(key: string, windowSeconds: number, nowMs: number): Promise<RateLimitResult>;
-}
+export { createMemoryRateLimitStore, createRedisRateLimitStore, type RateLimitStore };
 
 export type RateLimitDecision =
-  | { limited: true; response: Response }
+  | { limited: true; response: Response; blocked: boolean; challenge?: string }
   | { limited: false; headers?: Record<string, string> };
 
 export type RateLimitOptions = {
@@ -22,10 +16,6 @@ export type RateLimitOptions = {
   redisProvider?: typeof getSharedRedis;
   now?: () => number;
 };
-
-type MemoryEntry = { count: number; resetAt: number };
-
-const MEMORY_MAX_KEYS = 10_000;
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -81,47 +71,17 @@ export function resolveClientIp(request: Request & { ip?: string }, trustedHops:
   return isIP(peer) ? peer : "unknown";
 }
 
+export function rateLimitIp(request: Request, env: EnvLike): string {
+  const hops = env.RATE_LIMIT_TRUSTED_HOPS?.trim() === "0" ? 0 : parsePositiveInt(env.RATE_LIMIT_TRUSTED_HOPS, 1);
+  return resolveClientIp(request, hops);
+}
+
 export function isRateLimitBypassPath(pathname: string): boolean {
   if (pathname === "/healthz" || pathname === "/ads.txt") return true;
   if (pathname === "/assets" || pathname.startsWith("/assets/")) return true;
   if (pathname === "/favicons" || pathname.startsWith("/favicons/")) return true;
   if (pathname.startsWith("/favicon")) return true;
   return false;
-}
-
-export function createMemoryRateLimitStore(maxKeys = MEMORY_MAX_KEYS): RateLimitStore {
-  const entries = new Map<string, MemoryEntry>();
-  return {
-    async increment(key, windowSeconds, nowMs) {
-      const nowSec = Math.floor(nowMs / 1000);
-      const current = entries.get(key);
-      if (current && current.resetAt > nowSec) {
-        current.count += 1;
-        return { count: current.count, resetAt: current.resetAt };
-      }
-      if (current) entries.delete(key);
-      // Fixed windows expire in insertion order. Only one slot is needed.
-      if (entries.size >= maxKeys) {
-        const oldest = entries.keys().next().value;
-        if (oldest !== undefined) entries.delete(oldest);
-      }
-      const resetAt = nowSec + windowSeconds;
-      entries.set(key, { count: 1, resetAt });
-      return { count: 1, resetAt };
-    },
-  };
-}
-
-export function createRedisRateLimitStore(env: EnvLike, provider = getSharedRedis): RateLimitStore | null {
-  const redis = provider(env);
-  if (!redis) return null;
-  return {
-    async increment(key, windowSeconds, nowMs) {
-      const [count, ttl] = await redis.incrementWindow(key, windowSeconds);
-      const resetAt = Math.floor(nowMs / 1000) + Math.max(1, ttl);
-      return { count, resetAt };
-    },
-  };
 }
 
 let memoryFallback: RateLimitStore | null = null;
@@ -139,42 +99,59 @@ function rateLimitHeaders(max: number, count: number, resetAt: number): Record<s
   };
 }
 
-export async function applyRateLimit(request: Request, options: RateLimitOptions = {}): Promise<RateLimitDecision> {
+export async function applyRateLimit(
+  request: Request,
+  options: RateLimitOptions = {},
+  { proof, inspect = false, api = false, enforce = false }: {
+    proof?: string; inspect?: boolean; api?: boolean; enforce?: boolean;
+  } = {},
+): Promise<RateLimitDecision> {
   const env = options.env ?? process.env;
-  if (!parseBool(env.RATE_LIMIT_ENABLED, false)) return { limited: false };
+  if (!parseBool(env.RATE_LIMIT_ENABLED, env.NODE_ENV === "production" && enforce)) return { limited: false };
   const url = new URL(request.url);
   if (isRateLimitBypassPath(url.pathname)) return { limited: false };
 
   const windowSeconds = parsePositiveInt(env.RATE_LIMIT_WINDOW_SECONDS, 60);
-  const max = parsePositiveInt(env.RATE_LIMIT_MAX_REQUESTS, 120);
-  const trustedHops = env.RATE_LIMIT_TRUSTED_HOPS?.trim() === "0" ? 0 : parsePositiveInt(env.RATE_LIMIT_TRUSTED_HOPS, 1);
+  // Allow 44 views. The 45th view in the rolling window requires verification.
+  const max = parsePositiveInt(env.RATE_LIMIT_MAX_REQUESTS, 44);
   const nowMs = options.now?.() ?? Date.now();
-  const ip = resolveClientIp(request, trustedHops);
+  const ip = rateLimitIp(request, env);
   if (ip === "unknown") return { limited: false };
   const store = options.store ?? defaultStore(env, options.redisProvider);
   if (!store) return { limited: false };
-  let result: RateLimitResult;
+  let result;
   try {
-    result = await store.increment(`rl:${ip}`, windowSeconds, nowMs);
+    result = await store.check({ ip, proof, windowSeconds, max, inspect, enforce }, nowMs);
   } catch (error) {
     console.warn("[velog-web] rate limit failed open", error instanceof Error ? error.message : error);
     return { limited: false };
   }
 
-  const headers = rateLimitHeaders(max, result.count, result.resetAt);
-  if (result.count <= max) return { limited: false, headers };
+  const { count, resetAt, blocked = false, challenge } = result;
+  const headers = rateLimitHeaders(max, count, resetAt);
+  if (!blocked && !challenge) return inspect ? { limited: false } : { limited: false, headers };
 
-  const retryAfter = Math.max(1, result.resetAt - Math.floor(nowMs / 1000));
+  const retryAfter = Math.max(1, resetAt - Math.ceil(nowMs / 1000));
+  let body = "Too Many Requests";
+  let contentType = "text/plain; charset=utf-8";
+  if (blocked && api) {
+    body = JSON.stringify({ errors: [{ message: body, extensions: { code: "RATE_LIMIT_BLOCKED", retryAfter } }] });
+    contentType = "application/json; charset=utf-8";
+  } else if (blocked) {
+    body = renderRateLimitBlock();
+    contentType = "text/html; charset=utf-8";
+  }
   return {
-    limited: true,
-    response: new Response(request.method === "HEAD" ? null : "Too Many Requests", {
+    limited: true, blocked, challenge,
+    response: new Response(request.method === "HEAD" ? null : body, {
       status: 429,
       headers: {
         ...headers,
         "X-RateLimit-Remaining": "0",
-        "Content-Type": "text/plain; charset=utf-8",
+        "Content-Type": contentType,
         "Retry-After": String(retryAfter),
         "Cache-Control": "private, no-store",
+        "X-Robots-Tag": "noindex",
       },
     }),
   };

@@ -227,7 +227,7 @@ describe('gate middleware', () => {
     const headers = {
       'user-agent': 'TestUA',
       'x-forwarded-for': '1.2.3.4',
-      cookie: `${PASS_COOKIE_NAME}=${cookieValue()}`,
+      cookie: `${PASS_COOKIE_NAME}=${signPassCookie({ iat: NOW_SEC, exp: NOW_SEC + 60, ip: '1.2.3.0/24', ua: userAgentFingerprint('TestUA') }, SECRET)}`,
     };
     expect(await handleTurnstileGate(post(headers), targeted)).toBeNull();
 
@@ -325,7 +325,7 @@ describe('POST /__challenge/verify', () => {
     const cookie = json?.headers.get('set-cookie') ?? '';
     expect(cookie).toContain(`${PASS_COOKIE_NAME}=v1.`);
     expect(cookie).toContain('Path=/');
-    expect(cookie).toContain('Max-Age=21600');
+    expect(cookie).toContain('Max-Age=3600');
     expect(cookie).toContain('HttpOnly');
     expect(cookie).toContain('SameSite=Lax');
     expect(cookie).not.toContain('Domain=');
@@ -505,7 +505,7 @@ test('direct verification and pass checking share the normalized transport IP', 
   const env = baseEnv();
   const issued = await handleTurnstileGate(Object.assign(new Request('https://example.com' + CHALLENGE_VERIFY_PATH, {
     method: 'POST', body: 'token=ok', headers: { 'x-forwarded-for': ' , ' },
-  }), { ip: '::ffff:192.0.2.3' }), { env, verifier: async ({ ip }) => ({ success: ip === '192.0.2.3' }) });
+  }), { ip: '::ffff:192.0.2.3' }), { env, now: () => NOW, verifier: async ({ ip }) => ({ success: ip === '192.0.2.3' }) });
   expect(issued?.status).toBe(302);
   const cookie = issued!.headers.get('set-cookie')!.split(';')[0];
   const check = (ip: string) => handleTurnstileGate(Object.assign(new Request('https://example.com/@a/b', {

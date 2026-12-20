@@ -225,7 +225,8 @@ describe('request pipeline order', () => {
     expect(cache.values.has('velog-web:development:ssr:v1:/trending')).toBe(false);
 
     const pass = signPassCookie({
-      exp: 2_000_000_000,
+      iat: Math.floor(Date.now() / 1000),
+      exp: Math.floor(Date.now() / 1000) + 3600,
       ip: '0.0.0.0/24',
       ua: userAgentFingerprint(null),
     }, 'gate-secret');
@@ -333,7 +334,7 @@ test('HEAD consistently drops bodies and retains status and representation heade
   };
   for (const [path, status, header] of [
     ['/healthz', 200, 'content-type'], ['/graphql', 403, 'cache-control'], ['/@a/b', 403, 'cache-control'],
-    ['/recent', 200, 'content-length'], ['/recent', 429, 'retry-after'], ['/proxy/v3/graphql', 404, ''],
+    ['/recent', 200, 'content-length'], ['/recent', 200, 'content-length'], ['/proxy/v3/graphql', 404, ''],
   ] as const) {
     const request = direct(path, { method: 'HEAD' });
     const response = await handleRequest(request, false, {
@@ -417,5 +418,5 @@ test('Google IPs pass both gates and other countries can clear a 429 immediately
   expect(cleared.status).toBe(302);
   const cookie = cleared.headers.get('set-cookie')!.split(';')[0];
   expect(await (await run(ip, 'KR', '/@a/b', cookie)).text()).toBe('article');
-  expect(await (await run(ip, 'VN', '/@a/b', cookie)).text()).toBe('article');
+  expect((await run(ip, 'VN', '/@a/b', cookie)).status).toBe(429);
 });

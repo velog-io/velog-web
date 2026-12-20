@@ -1,0 +1,144 @@
+import { expect, test } from 'bun:test';
+import { runInNewContext } from 'node:vm';
+import { handleRequest } from '../../server';
+import { createMemoryRateLimitStore } from './rateLimit';
+
+function fixture(overrides: Record<string, string> = {}) {
+  const env = {
+    NODE_ENV: 'production', TURNSTILE_GATE_MODE: 'enforce', TURNSTILE_GATE_SECRET: 'test',
+    TURNSTILE_GATE_SITE_KEY: 'public', TURNSTILE_GATE_SECRET_KEY: 'secret', ...overrides,
+  };
+  let now = 1_700_000_000_000;
+  let cookie = '';
+  let verifications = 0;
+  const rateLimit = { store: createMemoryRateLimitStore(), now: () => now };
+  const run = (path = '/recent', init: RequestInit = {}, ip = '198.51.100.1', country = 'KR') => {
+    const headers = new Headers({ cookie, 'x-forwarded-for': '192.0.2.8, ' + ip });
+    new Headers(init.headers).forEach((value, name) => headers.set(name, value));
+    const request = Object.assign(new Request('https://velog.io' + path, { ...init, headers }), { ip: '10.0.0.1' });
+    return handleRequest(request, false, { fetch: async () => new Response('ok') }, {
+      env, rateLimit, turnstile: {
+        lookupCountry: () => country,
+        verifier: async ({ token }) => { verifications++; return { success: token === 'ok' }; },
+      },
+    });
+  };
+  async function verify(token = 'ok') {
+    const response = await run('/__challenge/verify', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token }),
+    });
+    if (response.ok) cookie = response.headers.get('set-cookie')!.split(';')[0];
+    return response;
+  }
+  return { run, verify, advance: (ms: number) => { now += ms; }, calls: () => verifications };
+}
+
+test('ALB appends the real address. The IP endpoint and rate limit use the same hop', async () => {
+  const { run } = fixture({ RATE_LIMIT_MAX_REQUESTS: '1' });
+  const response = await run('/api/ip');
+  expect(response.headers.get('cache-control')).toBe('private, no-store');
+  expect(await response.json()).toEqual({ ip: '198.51.100.1' });
+  expect((await run('/api/ip', { method: 'POST' })).status).toBe(405);
+  expect((await run('/api/ip', { method: 'HEAD' })).body).toBeNull();
+  expect((await run()).status).toBe(200);
+  expect((await run('/', { headers: { 'x-forwarded-for': '203.0.113.10, 198.51.100.1' } })).status).toBe(429);
+  expect((await run('/', {}, '198.51.100.2')).status).toBe(200);
+  for (const [hops, ip] of [['0', '10.0.0.1'], ['2', '192.0.2.8']]) {
+    expect(await (await fixture({ RATE_LIMIT_TRUSTED_HOPS: hops }).run('/api/ip')).json()).toEqual({ ip });
+  }
+});
+
+test('45th page view includes SPA navigation, excludes API, prefetch and HEAD, and survives a minute', async () => {
+  const { run, advance, verify } = fixture();
+  for (let i = 0; i < 43; i++) expect((await run(i % 2 ? '/@writer/post' : '/')).status).toBe(200);
+  for (const path of ['/api/stats', '/graphql', '/_serverFn/abc', '/api/ip']) {
+    expect((await run(path)).status).toBe(200);
+  }
+  for (const init of [{ method: 'HEAD' }, { headers: { 'sec-purpose': 'prefetch' } },
+    { headers: { 'sec-fetch-dest': 'empty' } }, { method: 'POST' }] as RequestInit[]) {
+    expect((await run('/search', init)).status).toBe(200);
+  }
+  const spa = { headers: { 'x-velog-pageview': '1', 'sec-fetch-dest': 'empty' } };
+  expect((await run('/search', spa)).status).toBe(204);
+  const limited = await run('/@writer/posts', spa);
+  expect(limited.status).toBe(429);
+  expect(await limited.text()).toContain('rate_limit_challenge_shown');
+  advance(61_000);
+  expect((await run()).status).toBe(429);
+  expect((await verify('bad')).status).toBe(403);
+  expect((await run()).status).toBe(429);
+  expect((await verify()).status).toBe(200);
+  expect((await run()).status).toBe(200);
+  expect((await run('/', { headers: { cookie: '' } })).status).toBe(429);
+});
+
+test('a fresh proof is required each time. Fifth strike blocks verification for exactly 24 hours', async () => {
+  const { run, advance, calls, verify } = fixture({ RATE_LIMIT_MAX_REQUESTS: '1' });
+  for (let i = 1; i <= 4; i++) {
+    expect((await run()).status).toBe(200);
+    for (let j = 0; j < 8; j++) expect(await (await run()).text()).toContain('rate_limit_challenge_shown');
+    expect((await verify()).status).toBe(200);
+  }
+  expect((await run()).status).toBe(200);
+  const banned = await run();
+  expect(banned.status).toBe(429);
+  expect(banned.headers.get('Retry-After')).toBe('86400');
+  const html = await banned.text();
+  for (const copy of ['일시적으로 접속이 제한되었습니다', 'contact@velog.io', 'rate_limit_blocked']) expect(html).toContain(copy);
+  for (const detail of ['cf-widget', '198.51.100.1', '시간', '5번', '한도', '해제 시각']) expect(html).not.toContain(detail);
+  expect((await verify()).status).toBe(429);
+  expect(calls()).toBe(4);
+  expect(await (await run('/api/stats')).text()).toContain('RATE_LIMIT_BLOCKED');
+  expect(await (await run('/@a/b', { headers: { cookie: '' } }, '198.51.100.1', 'CN')).text()).toContain('rate_limit_blocked');
+  advance(86_399_000);
+  expect((await run()).headers.get('retry-after')).toBe('1');
+  advance(1_000);
+  expect((await run()).status).toBe(200);
+});
+
+test('rolling hour drops only the oldest strike', async () => {
+  const { run, advance, verify } = fixture({ RATE_LIMIT_MAX_REQUESTS: '1' });
+  for (let i = 0; i < 5; i++) {
+    expect((await run()).status).toBe(200);
+    expect(await (await run()).text()).toContain('rate_limit_challenge_shown');
+    expect((await verify()).status).toBe(200);
+    if (i < 4) advance(900_000);
+  }
+  expect((await run()).status).toBe(200);
+  expect((await run()).headers.get('retry-after')).toBe('86400');
+});
+
+test('country gate lasts one hour and its events distinguish China and verified success', async () => {
+  const { run, advance, verify } = fixture();
+  const china = () => run('/@writer/article?private=query', {}, '198.51.100.1', 'CN');
+  const challenge = await china();
+  expect(challenge.status).toBe(403);
+  const html = await challenge.text();
+  const scripts = Array.from(html.matchAll(/<script>([\s\S]*?)<\/script>/g), m => m[1]).join('\n');
+  const queue: IArguments[] = [];
+  let success = false;
+  let callback!: (token: string) => Promise<void>;
+  const context = {
+    dataLayer: queue, location: { origin: 'https://velog.io', replace() {} },
+    document: { getElementById: () => ({ elements: { returnTo: { value: '/' } } }) },
+    turnstile: { reset() {}, render(_: string, options: { callback: typeof callback }) { callback = options.callback; } },
+    fetch: async () => Response.json({ ok: success, returnTo: '/' }), setTimeout() {},
+  };
+  Object.assign(context, { window: context });
+  runInNewContext(scripts + '\nwindow.onVelogTurnstile();', context);
+  const events = () => queue.filter(args => args[0] === 'event').map(args => args[1]);
+  expect(events()).toEqual(['country_challenge_shown']);
+  expect(queue[2][2].gate_country).toBe('CN');
+  expect(queue[1][2].send_page_view).toBe(false);
+  await callback('bad');
+  expect(events()).toHaveLength(1);
+  success = true;
+  await callback('ok');
+  expect(events()).toEqual(['country_challenge_shown', 'country_challenge_passed']);
+  expect(JSON.stringify(queue)).not.toContain('private=query');
+  expect((await verify()).headers.get('set-cookie')).toContain('Max-Age=3600');
+  advance(3_599_000);
+  expect((await china()).status).toBe(200);
+  advance(1_000);
+  expect((await china()).status).toBe(403);
+});

@@ -4,12 +4,14 @@ import { useViewer } from '@/lib/currentViewer';
 import { hasSessionCookie } from '@/lib/api/sessionCookies';
 import { requestViewer } from '@/server/requestViewer';
 import { AnalyticsTracker } from '@/components/common/AnalyticsTracker';
+import { checkPageView } from '@/lib/pageView';
 import { gaBootstrap, measurementId } from '@/lib/gtag';
 import { ArticleTags } from '@/lib/seo/ArticleTags';
 import { OG_DEFAULTS, SITE_DESCRIPTION } from '@/lib/seo/geo';
 import { RenderTime } from '@/components/common/DisplayDate';
 import {
   createRootRoute,
+  redirect,
   HeadContent,
   Link,
   Outlet,
@@ -66,6 +68,12 @@ const loadViewer = createServerOnlyFn(async () => {
 });
 
 export const Route = createRootRoute({
+  beforeLoad: async ({ location, preload }) => {
+    if (import.meta.env.SSR || import.meta.env.DEV || preload) return;
+    if (await checkPageView(location)) {
+      throw redirect({ href: location.href, reloadDocument: true, replace: true });
+    }
+  },
   loader: async () => ({
     renderedAt: Date.now(),
     viewer: import.meta.env.SSR ? await loadViewer() : undefined,

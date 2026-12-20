@@ -38,13 +38,13 @@ test('one EVAL per increment returns the counter and remaining window, including
     create: () => ({
       ...adapter(),
       async connect() { connections++; },
-      async send(command, [script, keys, key, seconds]) {
+      async send(command, [script, keys, key, , , , seconds]) {
         expect(command).toBe('EVAL');
-        expect([keys, key, seconds]).toEqual(['1', 'rl:192.0.2.1', '60']);
-        expect(script).toContain("redis.call('INCR', KEYS[1])");
-        expect(script).toContain("redis.call('TTL', KEYS[1])");
-        expect(script).toContain("redis.call('EXPIRE', KEYS[1], ARGV[1])");
-        return [++calls, calls === 1 ? 60 : 0];
+        expect([keys, key, seconds]).toEqual(['4', 'rl:{192.0.2.1}:views', '60000']);
+        expect(script).toContain("redis.call('LPUSH', views, now)");
+        expect(script).toContain("redis.call('PTTL', block)");
+        expect(script).toContain("redis.call('PEXPIRE', views, duration)");
+        return [++calls, calls === 1 ? 60000 : 0, 0, calls === 1 ? '' : 'all:test'];
       },
     }),
   });
@@ -71,7 +71,7 @@ test('configured Redis fails open through interruption and cooldown, then resume
         close() { closed++; },
         async send() {
           if (++calls === 2) throw Error('interrupted');
-          return [calls, 59];
+          return [calls, 59000, 0, calls === 1 ? '' : 'all:test'];
         },
       };
     },
@@ -155,5 +155,5 @@ test('a timed out purge command only opens its own provider circuit', async () =
   expect(purge(env)).toBeNull();
   expect(shared(env)).toBe(client);
   expect(await client.get('key')).toBe('ok');
-  expect(await client.incrementWindow('rl:ip', 60)).toEqual([1, 60]);
+  expect(await client.send('EVAL', ['return {1,60}', '0'])).toEqual([1, 60]);
 });
