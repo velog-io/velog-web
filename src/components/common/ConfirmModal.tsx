@@ -28,9 +28,6 @@ export function ConfirmModal({
   useEffect(() => {
     if (!visible) return;
 
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
@@ -39,7 +36,6 @@ export function ConfirmModal({
 
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [visible, onCancel]);
@@ -49,6 +45,7 @@ export function ConfirmModal({
   const dialog = (
     <div
       className={styles.overlay}
+      data-modal-overlay
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onCancel?.();
       }}

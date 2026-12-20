@@ -1,3 +1,20 @@
+locals {
+  # Only ARNs enter Terraform state. ECS fetches the values on each task start.
+  task_secret_names = [
+    "GA_CLIENT_EMAIL",
+    "GA_PRIVATE_KEY",
+    "GA_PROPERTY_ID",
+    "GEOIPUPDATE_ACCOUNT_ID",
+    "GEOIPUPDATE_LICENSE_KEY",
+    "TURNSTILE_GATE_SECRET",
+    "TURNSTILE_SECRET_KEY",
+  ]
+  task_secrets = merge({
+    for name in local.task_secret_names :
+    name => "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter/${var.name_prefix}/${name}"
+  }, var.secrets)
+}
+
 resource "aws_cloudwatch_log_group" "app" {
   name              = "/ecs/${var.name_prefix}"
   retention_in_days = var.log_retention_days
@@ -32,9 +49,9 @@ resource "aws_ecs_task_definition" "app" {
     environment = [for name, value in merge(
       var.redis_mode != "none" && !contains(keys(var.secrets), "REDIS_URL") ? { REDIS_URL = local.redis_url } : {},
       var.environment,
-      { NODE_ENV = "production", PORT = "3000", HOST = "0.0.0.0" }
+      { NODE_ENV = "production", PORT = "3000", HOST = "0.0.0.0", TURNSTILE_GATE_MODE = "enforce" }
     ) : { name = name, value = value }]
-    secrets = [for name, arn in var.secrets : { name = name, valueFrom = arn }]
+    secrets = [for name, arn in local.task_secrets : { name = name, valueFrom = arn }]
     logConfiguration = {
       logDriver = "awslogs"
       options = {

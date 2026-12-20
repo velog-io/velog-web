@@ -1,7 +1,8 @@
+import { requestViewer } from '@/server/requestViewer';
 import { profileHead } from '@/lib/seo/pages';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
-import { getRequestHeader } from '@tanstack/react-start/server';
+import { getRequest, getRequestHeader } from '@tanstack/react-start/server';
 import { Header } from '@/components/common/Header';
 import { UserProfileHeader } from '@/features/velog/UserProfileHeader';
 import { VelogAboutView } from '@/features/velog/VelogAboutView';
@@ -9,7 +10,6 @@ import styles from '@/features/velog/VelogProfile.module.css';
 import {
   getUserAbout,
   getUserFollowInfo,
-  getV3CurrentUser,
   getVelogConfig,
 } from '@/lib/graphql/v3';
 import { renderMarkdown } from '@/lib/markdown';
@@ -25,7 +25,7 @@ const fetchUserAboutSSR = createServerFn({ method: 'GET' })
       getUserFollowInfo(username, cookie).catch(() => null),
       getVelogConfig(username, cookie).catch(() => null),
       getUserAbout(username, cookie).catch(() => null),
-      getV3CurrentUser(cookie).catch(() => null),
+      requestViewer(getRequest()).catch(() => null),
     ]);
     const markdown = aboutData?.about ?? '';
     const { html } = markdown ? await renderMarkdown(markdown) : { html: '' };

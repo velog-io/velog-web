@@ -22,40 +22,43 @@ function describeNotification(item: NotificationItem): {
   quote?: string;
   href: string;
 } {
-  const action = item.action ?? {};
-  if (action.comment) {
-    const c = action.comment;
-    return {
-      actorThumbnail: c.actor_thumbnail ?? null,
-      summary: (c.actor_display_name || c.actor_username || '누군가') + '님이 "' + (c.post_title || '포스트') + '"에 댓글을 남겼습니다.',
-      quote: c.comment_text,
-      href: c.post_writer_username && c.post_url_slug ? '/@' + c.post_writer_username + '/' + c.post_url_slug : '/',
-    };
-  }
-  if (action.commentReply) {
-    const r = action.commentReply;
-    return {
-      actorThumbnail: r.actor_thumbnail ?? null,
-      summary: (r.actor_display_name || r.actor_username || '누군가') + '님이 답글을 남겼습니다.',
-      quote: r.reply_comment_text,
-      href: r.post_writer_username && r.post_url_slug ? '/@' + r.post_writer_username + '/' + r.post_url_slug : '/',
-    };
-  }
-  if (action.postLike) {
-    const l = action.postLike;
-    return {
-      actorThumbnail: l.actor_thumbnail ?? null,
-      summary: (l.actor_display_name || l.actor_username || '누군가') + '님이 "' + (l.post_title || '포스트') + '"을 좋아합니다.',
-      href: l.post_writer_username && l.post_url_slug ? '/@' + l.post_writer_username + '/' + l.post_url_slug : '/',
-    };
-  }
-  if (action.follow) {
-    const f = action.follow;
-    return {
-      actorThumbnail: f.actor_thumbnail ?? null,
-      summary: (f.actor_display_name || f.actor_username || '누군가') + '님이 회원님을 팔로우했습니다.',
-      href: f.actor_username ? '/@' + f.actor_username + '/posts' : '/',
-    };
+  const { type, action } = item;
+  if (action) {
+    const actor = action.actor_display_name || action.actor_username || '누군가';
+    const actorThumbnail = action.actor_thumbnail ?? null;
+    const postTitle = action.post_title || '포스트';
+    const postHref = action.post_writer_username && action.post_url_slug
+      ? `/@${action.post_writer_username}/${action.post_url_slug}`
+      : '/';
+
+    switch (type) {
+      case 'comment':
+        return {
+          actorThumbnail,
+          summary: `${actor}님이 "${postTitle}"에 댓글을 남겼습니다.`,
+          quote: action.comment_text,
+          href: postHref,
+        };
+      case 'commentReply':
+        return {
+          actorThumbnail,
+          summary: `${actor}님이 답글을 남겼습니다.`,
+          quote: action.reply_comment_text,
+          href: postHref,
+        };
+      case 'postLike':
+        return {
+          actorThumbnail,
+          summary: `${actor}님이 "${postTitle}"을 좋아합니다.`,
+          href: postHref,
+        };
+      case 'follow':
+        return {
+          actorThumbnail,
+          summary: `${actor}님이 회원님을 팔로우했습니다.`,
+          href: action.actor_username ? `/@${action.actor_username}/posts` : '/',
+        };
+    }
   }
   return {
     actorThumbnail: null,

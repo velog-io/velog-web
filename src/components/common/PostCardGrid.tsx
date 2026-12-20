@@ -1,6 +1,7 @@
-import type { ReactElement } from 'react';
+import { memo, type ReactElement, type RefObject } from 'react';
 import type { PartialPost } from '@/lib/graphql/types';
 import { PostCard, PostCardSkeleton } from './PostCard';
+import { VirtualPostList, type ListMeasurements } from './VirtualPostList';
 import styles from './PostCardGrid.module.css';
 
 export type PostCardGridProps = {
@@ -10,26 +11,35 @@ export type PostCardGridProps = {
   forHome?: boolean;
   forPost?: boolean;
   onPostClick?: () => void;
+  initialMeasurements?: ListMeasurements;
+  snapshotRef?: RefObject<(() => ListMeasurements) | null>;
 };
 
-export function PostCardGrid({ posts, loading = false, forHome, forPost, onPostClick, sponsoredCard }: PostCardGridProps) {
-  const cards = posts.map((post, index) =>
-    post ? (
-      <PostCard key={post.id} post={post} onPostClick={onPostClick} index={index} forHome={forHome} forPost={forPost} />
-    ) : (
-      <PostCardSkeleton key={`empty-${index}`} forHome={forHome} forPost={forPost} />
-    ),
-  );
-  if (sponsoredCard) cards.splice(3, 0, sponsoredCard);
+const MemoCard = memo(PostCard);
 
+export function PostCardGrid({
+  posts, loading = false, forHome, forPost, onPostClick, sponsoredCard, initialMeasurements, snapshotRef,
+}: PostCardGridProps) {
+  const sponsor = sponsoredCard ? Math.min(3, posts.length) : undefined;
   return (
-    <div className={styles.grid}>
-      {cards}
-      {loading
-        ? Array.from({ length: 8 }, (_, index) => (
-            <PostCardSkeleton key={`loading-${index}`} forHome={forHome} forPost={forPost} />
-          ))
-        : null}
-    </div>
+    <VirtualPostList
+      grid
+      className={styles.grid}
+      rowClassName={forPost ? `${styles.row} ${styles.centered}` : styles.row}
+      count={posts.length + (sponsoredCard ? 1 : 0)}
+      skeleton={loading && <PostCardSkeleton forHome={forHome} forPost={forPost} />}
+      pinnedIndex={sponsor}
+      estimate={400}
+      initialMeasurements={initialMeasurements}
+      snapshotRef={snapshotRef}
+      renderItem={slot => {
+        if (slot === sponsor) return sponsoredCard;
+        const index = sponsor !== undefined && slot > sponsor ? slot - 1 : slot;
+        const post = posts[index];
+        return post ? (
+          <MemoCard key={post.id} post={post} onPostClick={onPostClick} index={index} forHome={forHome} forPost={forPost} />
+        ) : null;
+      }}
+    />
   );
 }

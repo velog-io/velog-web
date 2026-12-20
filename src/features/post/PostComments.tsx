@@ -1,14 +1,18 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Minus, Plus } from 'lucide-react';
 import { graphqlFetch } from '@/lib/graphql/client';
 import { GET_REPLIES, WRITE_COMMENT } from '@/lib/graphql/post';
 import type { Comment } from '@/lib/graphql/types';
 import { DisplayDate } from '@/components/common/DisplayDate';
+import { ConfirmModal } from '@/components/common/ConfirmModal';
+import { commentPermissions, editComment, removeComment, updateComment } from './commentActions';
 import styles from './PostComments.module.css';
 
 type PostCommentsProps = {
   postId: string;
+  viewerId?: string;
+  authorId: string;
   comments: Comment[];
   count: number;
   renderedAt: string;
@@ -107,19 +111,19 @@ function Avatar({ src, name }: { src: string | null | undefined; name: string })
   return <span aria-hidden="true">{letter}</span>;
 }
 
-function CommentBody({
-  comment,
-  renderedAt,
-  postId,
-  onReply,
-  onLoadReplies,
-}: {
-  comment: Comment;
-  renderedAt: string;
-  postId: string;
+type Thread = Pick<PostCommentsProps, 'postId' | 'viewerId' | 'authorId' | 'renderedAt'> & {
   onReply: (parentId: string, text: string, parentLevel: number) => Promise<void>;
   onLoadReplies: (parentId: string) => void;
-}) {
+  onChange: (id: string, text: string | null) => void;
+};
+
+function CommentBody({ comment, thread }: { comment: Comment; thread: Thread }) {
+  const { postId, renderedAt, onReply, onLoadReplies, onChange } = thread;
+  const can = commentPermissions(comment, thread.viewerId, thread.authorId);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
   const [open, setOpen] = useState(false);
   const composer = useComposer(value => onReply(comment.id, value, comment.level));
   const user = comment.user;
@@ -130,22 +134,44 @@ function CommentBody({
   if (comment.deleted && comment.replies_count === 0) return null;
 
   const toggleReplies = () => {
-    setOpen((value) => {
-      const next = !value;
-      if (
-        next &&
-        replies.length === 0 &&
-        comment.replies_count > 0 &&
-        !postId.startsWith('demo-')
-      ) {
-        onLoadReplies(comment.id);
-      }
-      return next;
-    });
+    if (!open && !replies.length && comment.replies_count > 0 && !postId.startsWith('demo-')) {
+      onLoadReplies(comment.id);
+    }
+    setOpen(!open);
+  };
+
+  const saveEdit = async () => {
+    if (pending || !can.edit || !draft?.trim()) return;
+    setPending(true);
+    setError('');
+    try {
+      const text = await editComment(postId, comment.id, draft.trim());
+      onChange(comment.id, text);
+      setDraft(null);
+    } catch {
+      setError('댓글을 수정하지 못했습니다. 다시 시도해주세요.');
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const confirmRemoval = async () => {
+    if (pending || !can.remove) return;
+    setConfirming(false);
+    setPending(true);
+    setError('');
+    try {
+      await removeComment(postId, comment.id);
+      onChange(comment.id, null);
+    } catch {
+      setError('댓글을 삭제하지 못했습니다. 다시 시도해주세요.');
+    } finally {
+      setPending(false);
+    }
   };
 
   return (
-    <article className={styles.item}>
+    <article id={`comment-${comment.id}`} tabIndex={-1} className={styles.item}>
       <div className={styles.itemHead}>
         <div className={styles.person}>
           {user ? (
@@ -164,12 +190,57 @@ function CommentBody({
             <div className={styles.date}><DisplayDate value={comment.created_at} renderedAt={renderedAt} /></div>
           </div>
         </div>
+        {draft === null && can.remove && (
+          <div className={styles.manage}>
+            {can.edit && (
+              <button type="button" disabled={pending} onClick={() => {
+                setError('');
+                setDraft(comment.text ?? '');
+              }}>수정</button>
+            )}
+            <button type="button" disabled={pending} onClick={() => setConfirming(true)}>삭제</button>
+          </div>
+        )}
       </div>
-      <p className={comment.deleted ? styles.deleted : styles.text}>
-        {comment.deleted ? '삭제된 댓글입니다.' : comment.text}
-      </p>
+      {draft !== null && can.edit ? (
+        <div className={styles.composer}>
+          <textarea
+            autoFocus
+            aria-label="댓글 수정"
+            value={draft}
+            rows={Math.max(3, draft.split('\n').length)}
+            disabled={pending}
+            onChange={event => setDraft(event.target.value)}
+          />
+          <div className={styles.actions}>
+            <button type="button" className={styles.cancel} disabled={pending} onClick={() => {
+              setDraft(null);
+              setError('');
+            }}>취소</button>
+            <button type="button" className={styles.submit} disabled={pending || !draft.trim()} onClick={saveEdit}>
+              {pending ? '수정 중...' : '댓글 수정'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <p className={comment.deleted ? styles.deleted : styles.text}>
+          {comment.deleted ? '삭제된 댓글입니다.' : comment.text}
+        </p>
+      )}
+      {error && <p role="alert" className={styles.error}>{error}</p>}
+      {confirming && (
+        <ConfirmModal
+          visible
+          destructive
+          title="댓글 삭제"
+          message="댓글을 정말로 삭제하시겠습니까?"
+          confirmLabel="삭제"
+          onCancel={() => setConfirming(false)}
+          onConfirm={confirmRemoval}
+        />
+      )}
       {comment.level < 2 && (
-        <button type="button" className={styles.replyToggle} onClick={toggleReplies}>
+        <button type="button" className={styles.replyToggle} disabled={composer.pending} onClick={toggleReplies}>
           {open ? <Minus size={16} /> : <Plus size={16} />}
           {open ? '숨기기' : label}
         </button>
@@ -177,14 +248,7 @@ function CommentBody({
       {open && (
         <div className={styles.replies}>
           {replies.map((child) => (
-            <CommentBody
-              key={child.id}
-              comment={child}
-              renderedAt={renderedAt}
-              postId={postId}
-              onReply={onReply}
-              onLoadReplies={onLoadReplies}
-            />
+            <CommentBody key={child.id} comment={child} thread={thread} />
           ))}
           <div className={styles.replyBox}>
             <textarea
@@ -207,7 +271,7 @@ function CommentBody({
   );
 }
 
-export function PostComments({ postId, comments, count, renderedAt }: PostCommentsProps) {
+export function PostComments({ postId, viewerId, authorId, comments, count, renderedAt }: PostCommentsProps) {
   const [items, setItems] = useState<Comment[]>(() =>
     comments.map((comment) => ({
       ...comment,
@@ -215,14 +279,28 @@ export function PostComments({ postId, comments, count, renderedAt }: PostCommen
     })),
   );
   const [total, setTotal] = useState(count);
+  const publishedId = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!publishedId.current) return;
+    const item = document.getElementById(`comment-${publishedId.current}`);
+    publishedId.current = null;
+    if (!item) return;
+    item.focus({ preventScroll: true });
+    item.scrollIntoView({
+      block: item.offsetHeight > window.innerHeight ? 'start' : 'center',
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    });
+  }, [items]);
+
   const publish = async (parentId: string | null, value: string, parentLevel = -1) => {
     const comment = await submitComment(postId, value, parentId, parentLevel + 1);
+    publishedId.current = comment.id;
     if (!parentId) {
       setItems((current) => [...current, comment]);
-      setTotal((current) => current + 1);
     } else {
       setItems((current) => insertReply(current, parentId, comment));
     }
+    setTotal((current) => current + 1);
   };
   const composer = useComposer(value => publish(null, value));
 
@@ -240,6 +318,14 @@ export function PostComments({ postId, comments, count, renderedAt }: PostCommen
       .catch(() => {
         // Local replies stay visible.
       });
+  };
+
+  const thread: Thread = {
+    postId, viewerId, authorId, renderedAt, onReply: publish, onLoadReplies,
+    onChange(id, text) {
+      setItems(current => updateComment(current, id, text));
+      if (text === null) setTotal(current => Math.max(0, current - 1));
+    },
   };
 
   return (
@@ -262,14 +348,7 @@ export function PostComments({ postId, comments, count, renderedAt }: PostCommen
       </div>
       <div>
         {items.map((comment) => (
-          <CommentBody
-            key={comment.id}
-            comment={comment}
-            renderedAt={renderedAt}
-            postId={postId}
-            onReply={publish}
-            onLoadReplies={onLoadReplies}
-          />
+          <CommentBody key={comment.id} comment={comment} thread={thread} />
         ))}
       </div>
     </section>

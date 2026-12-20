@@ -30,7 +30,7 @@
 | **태그 목록/상세** | `/tags`, `/tags/:tag` | 구현 | 없음 (유저 태그만 존재) | **미포팅** | v2 `tags`, `tag` |
 | **읽기 목록** | `/lists/liked`, `/lists/read` | 구현 | 없음 | **미포팅** | v2 `readingList` |
 | **시리즈 상세** | `/@:username/series/:urlSlug` | 구현 (순서 변경 DnD, 수정/삭제) | 없음 (목록 탭만 존재) | **미포팅** | v2 `series`, `editSeries`, `removeSeries` |
-| **포스트 통계** | `/post-stats/:postId` | 구현 (조회수 그래프) | 없음 | **미포팅** | v2 `getStats` |
+| **내 통계** | `/stats`, `/post-stats/:postId` | 계정 및 포스트 통계 | 없음 | 구현 | 자체 `/api/stats`, GA4 |
 | **인증/가입/정책** | `/register`, `/email-login`, `/user-integrate`, `/policy/:type?`, `/success` | 구현 | 로그인 모달만 존재 (가입/이메일로그인/정책 페이지 없음) | **부분 구현** | OAuth 콜백 및 이메일 인증 플로우 유지 필요 |
 | **SSR 인프라** | Koa SSR, Redis 캐시(`ssr:${url}`), rate limit, `/ads.txt`, 봇 차단(Turnstile gate) | 구현 (`src/server/*`) | Next.js App Router SSR | **부분 구현** | 자체 호스팅 `server.ts`(`srvx`) 미들웨어로 이식 |
 
@@ -113,8 +113,8 @@ Vercel에 종속되지 않고 자체 서버(Docker/EC2/K8s + Bun/Node)에서 풀
    - 캐시 키는 `velog-web:${namespace}:ssr:v1:${pathname}${normalizedSearch}`이다. `SSR_CACHE_NAMESPACE`는 기본적으로 `NODE_ENV` 또는 `development`이며, 빌드별 정적 파일이 다르면 환경과 배포 ID를 함께 지정한다. 같은 이름의 쿼리 값 순서는 유지한다. 응답 헤더는 `X-Velog-Cache`로 HIT, MISS, BYPASS를 구분한다.
    - `src/server/rateLimit.ts`는 기본 off다. Redis의 EVAL로 INCR, TTL, 필요 시 EXPIRE를 원자적으로 실행한다. Redis 미설정 시에만 프로세스별 메모리 카운터를 쓴다. 설정된 Redis의 장애 및 복구 대기 중에는 제한 헤더 없이 통과시킨다. 한도 초과 시 429와 Retry-After를 반환한다.
    - `RATE_LIMIT_TRUSTED_HOPS`, `TURNSTILE_GATE_TRUSTED_HOPS`는 각각 X-Forwarded-For의 오른쪽 N번째 주소를 선택한다(기본 1). 주소가 없거나 유효하지 않으면 srvx의 연결 주소를 사용하고, 둘 다 없으면 요청 제한을 건너뛴다. 직접 연결 환경에서는 두 설정 모두 0으로 지정한다.
-   - `src/server/turnstileGate.ts`는 기본 off이며 포스트 상세와 /graphql에서 캐시보다 먼저 실행한다. 기본 대상은 SG,CN이다. `POST /__challenge/verify`로 검증 후 기존 서비스와 호환되는 vl_clear 쿠키를 발급한다. 비어 있지 않은 `TURNSTILE_SITE_KEY`, `VITE_TURNSTILE_SITE_KEY`, 기존 공개 키 `0x4AAAAAAARRng9sFKpsJomI` 순으로 선택하며 운영 시 비밀 키와 짝이 맞아야 한다.
-   - 기존 클라이언트의 geoip-country DB 대신 신뢰하는 프록시의 CF-IPCountry, CloudFront-Viewer-Country, X-Country-Code 순으로 국가를 결정한다. 프록시에서 세 헤더의 외부 입력을 모두 제거하고 국가를 설정해야 한다. 홉 수 0은 국가 헤더를 무시한다. 국가 미상은 `*` 설정에서만 차단 대상이다. 운영 전 log 모드에서 분류를 확인한다.
-   - `TURNSTILE_GATE_VERIFY_CRAWLERS=true`로 설정하면 Google의 googlebot 및 user-triggered-fetchers-google CIDR 목록을 HTTPS로 받아 1시간 캐시한다. 기본값은 false다. 조회 실패 시 예외를 허용하지 않고 1분 후 다시 조회한다. User-Agent만으로 통과시키지 않는다.
+   - `src/server/turnstileGate.ts`는 포스트 상세와 /graphql에서 캐시보다 먼저 실행한다. 로컬 기본값은 `off`이며 ECS에서는 첫 배포부터 `enforce`로 실행한다. 기본 대상은 SG,CN,VN,ID,TH이다. `POST /__challenge/verify`로 검증 후 기존 서비스와 호환되는 vl_clear 쿠키를 발급한다. 비어 있지 않은 `TURNSTILE_SITE_KEY`, `VITE_TURNSTILE_SITE_KEY`, 기존 공개 키 `0x4AAAAAAARRng9sFKpsJomI` 순으로 선택하며 운영 시 비밀 키와 짝이 맞아야 한다.
+   - 클라이언트 IP로 MaxMind GeoLite2 Country 로컬 DB를 조회한다. 요청의 국가 헤더는 무시하고 국가 미상은 `*` 설정에서만 인증 대상에 포함한다. 첫 배포 전에 [SSM 등록과 DB 설정](HANDOFF.md#first-ecs-gate)을 완료한다.
+   - Google 공식 크롤러 IP는 국가 검사와 요청 한도에서 항상 제외한다. RATE_LIMIT_ENABLED와 Turnstile enforce를 함께 사용하면 모든 국가에서 한도 초과 시 429 인증 화면을 반환하고 인증 쿠키가 유효하면 통과시킨다. Google의 common-crawlers 및 user-triggered-fetchers-google CIDR 목록을 HTTPS로 받아 각각 1시간 캐시한다. 갱신 실패 시 마지막 성공 시점부터 최대 24시간까지 해당 목록을 쓰며 1분 후 다시 조회한다. 유효한 목록이 없으면 예외를 허용하지 않는다. User-Agent만으로 통과시키지 않는다.
    - 서버 테스트는 `bun test src/server`로 실행한다. redis-server가 PATH에 있으면 임시 로컬 Redis로 동시 증가, 만료 복구, 윈도 경계도 검증한다.
    - 시각적 회귀 테스트와 카나리 트래픽 전환은 운영 배포 단계에서 진행.

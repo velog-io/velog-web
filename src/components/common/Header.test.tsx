@@ -22,8 +22,8 @@ const loggedInUser: V3CurrentUser = {
 async function renderHeader(initialUser: V3CurrentUser | null): Promise<string> {
   const rootRoute = createRootRoute({
     component: () => (
-      <AppProviders>
-        <Header initialUser={initialUser} />
+      <AppProviders initialViewer={initialUser}>
+        <Header />
       </AppProviders>
     ),
   });

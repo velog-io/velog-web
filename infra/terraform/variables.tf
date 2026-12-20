@@ -154,6 +154,10 @@ variable "requests_per_target" {
 variable "environment" {
   type    = map(string)
   default = {}
+  validation {
+    condition     = length(setintersection(keys(var.environment), concat(local.task_secret_names, ["TURNSTILE_GATE_MODE"]))) == 0
+    error_message = "ECS enforces Turnstile. Set GA4, GeoIP and Turnstile credentials via secret ARNs only."
+  }
 }
 
 variable "secrets" {
@@ -163,7 +167,7 @@ variable "secrets" {
   validation {
     condition = alltrue([for name, arn in var.secrets :
       can(regex("^arn:aws:(ssm:[^:]+:[0-9]+:parameter/.+|secretsmanager:[^:]+:[0-9]+:secret:[^:]+)$", arn)) &&
-      !contains(concat(keys(var.environment), ["PORT", "NODE_ENV", "HOST"]), name)
+      !contains(concat(keys(var.environment), ["PORT", "NODE_ENV", "HOST", "TURNSTILE_GATE_MODE"]), name)
     ])
     error_message = "Use full secret or parameter ARNs and distinct environment names."
   }
@@ -171,7 +175,7 @@ variable "secrets" {
 
 variable "github_repository" {
   type    = string
-  default = null
+  default = "velog-io/velog-web"
 }
 
 variable "github_branch" {
@@ -183,14 +187,18 @@ variable "enable_github_oidc" {
   type    = bool
   default = false
   validation {
-    condition     = !var.enable_github_oidc || can(regex("^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$", var.github_repository))
-    error_message = "Set github_repository to owner/repo for OIDC."
+    condition     = !var.enable_github_oidc || (var.github_repository == "velog-io/velog-web" && var.github_branch == "main")
+    error_message = "Only velog-io/velog-web on main can deploy via GitHub OIDC."
   }
 }
 
 variable "github_oidc_provider_arn" {
   type    = string
   default = null
+  validation {
+    condition     = var.github_oidc_provider_arn == null || can(regex("^arn:aws:iam::[0-9]{12}:oidc-provider/token[.]actions[.]githubusercontent[.]com$", var.github_oidc_provider_arn))
+    error_message = "The OIDC provider must be token.actions.githubusercontent.com."
+  }
 }
 
 variable "image_tag" {

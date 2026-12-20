@@ -63,12 +63,25 @@ test('article falls back to first tag and publication date without a series or e
   expect(JSON.parse(head.scripts[1].children).itemListElement).toHaveLength(3);
 });
 
-test('private posts opt out of indexing, discovery and body excerpts', () => {
-  const head = buildPostHead({ ...post, is_private: true });
-  expect(head.meta).toContainEqual({ name: 'robots', content: 'noindex, nofollow' });
-  expect(head.scripts).toEqual([]);
-  expect(head.links.some(link => link.rel === 'alternate')).toBe(false);
-  expect(JSON.stringify(head)).not.toContain('Hello world');
+test('shared previews use the public canonical and escape spaces in legacy thumbnails', () => {
+  const head = buildPostHead({ ...post, thumbnail: 'https://images.velog.io/Group 9.png' }, 'https://canary.velog.io');
+  const image = 'https://images.velog.io/Group%209.png';
+  expect(head.meta).toContainEqual({ property: 'og:image', content: image });
+  expect(head.meta).toContainEqual({ name: 'twitter:image', content: image });
+  expect(head.links).toContainEqual({ rel: 'canonical', href: url });
+  expect(JSON.parse(head.scripts[0].children).image).toBe(image);
+});
+
+test('private posts and drafts omit previews, discovery and structured data', () => {
+  for (const flags of [{ is_private: true }, { is_temp: true }]) {
+    const head = buildPostHead({
+      ...post, ...flags, short_description: 'hidden excerpt', thumbnail: 'https://example.com/hidden.png',
+    });
+    expect(head.meta).toContainEqual({ name: 'robots', content: 'noindex, nofollow' });
+    expect(head.scripts).toEqual([]);
+    expect(head.links.some(link => link.rel === 'alternate')).toBe(false);
+    expect(JSON.stringify(head)).not.toMatch(/Hello world|hidden/);
+  }
 });
 
 test('TanStack SSR emits parseable JSON-LD, one set of OG defaults and every article tag', async () => {

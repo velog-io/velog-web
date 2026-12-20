@@ -1,5 +1,10 @@
-import { LanguageDescription } from '@codemirror/language';
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { indentOnInput, LanguageDescription } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
+
+export function markdownEditing() {
+  return [markdown({ base: markdownLanguage, codeLanguages: matchCodeLanguage }), indentOnInput()];
+}
 
 /**
  * Resolve a fenced-code info string to a CodeMirror language.

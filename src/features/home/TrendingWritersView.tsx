@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { FollowButton } from '@/components/common/FollowButton';
 import { Link } from '@tanstack/react-router';
 import userThumbnail from '@/assets/user-thumbnail.png';
-import { followUser, unfollowUser, type TrendingWriter } from '@/lib/graphql/v3';
+import type { TrendingWriter } from '@/lib/graphql/v3';
 import styles from './TrendingWritersView.module.css';
 
 export type TrendingWritersViewProps = {
@@ -9,22 +9,6 @@ export type TrendingWritersViewProps = {
 };
 
 export function TrendingWritersView({ initialWriters }: TrendingWritersViewProps) {
-  const [followedMap, setFollowedMap] = useState<Record<string, boolean>>({});
-
-  const toggleFollow = async (userId: string) => {
-    const currentlyFollowed = Boolean(followedMap[userId]);
-    setFollowedMap((prev) => ({ ...prev, [userId]: !currentlyFollowed }));
-    try {
-      if (currentlyFollowed) {
-        await unfollowUser(userId);
-      } else {
-        await followUser(userId);
-      }
-    } catch {
-      setFollowedMap((prev) => ({ ...prev, [userId]: currentlyFollowed }));
-    }
-  };
-
   return (
     <main className={styles.main}>
       <h1 className={styles.heading}>트렌딩 작가</h1>
@@ -35,7 +19,6 @@ export function TrendingWritersView({ initialWriters }: TrendingWritersViewProps
       ) : (
         <div className={styles.grid}>
           {initialWriters.map((writer) => {
-            const isFollowed = Boolean(followedMap[writer.user.id]);
             return (
               <article key={writer.id} className={styles.card}>
                 <div className={styles.cardHead}>
@@ -53,15 +36,12 @@ export function TrendingWritersView({ initialWriters }: TrendingWritersViewProps
                       <div className={styles.username}>@{writer.user.username}</div>
                     </div>
                   </Link>
-                  <button
-                    type="button"
-                    className={[styles.followBtn, isFollowed ? styles.followBtnActive : '']
-                      .filter(Boolean)
-                      .join(' ')}
-                    onClick={() => void toggleFollow(writer.user.id)}
-                  >
-                    {isFollowed ? '팔로잉' : '팔로우'}
-                  </button>
+                  <FollowButton
+                    userId={writer.user.id}
+                    initialFollowed={false}
+                    className={styles.followBtn}
+                    activeClassName={styles.followBtnActive}
+                  />
                 </div>
 
                 {writer.posts.length > 0 && (

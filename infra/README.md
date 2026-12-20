@@ -10,14 +10,31 @@ Terraform은 기존 VPC와 서브넷을 ID로만 참조한다. VPC, 서브넷, �
 
 ```sh
 cd infra/terraform
-cp backend.hcl.example backend.hcl
-cp terraform.tfvars.example terraform.tfvars
+cp -n backend.hcl.example backend.hcl
+cp -n terraform.tfvars.example terraform.tfvars
 ```
 
 - `backend.hcl`에 버킷과 리전을 지정하고 전용 키, 암호화, S3 잠금을 확인한다.
-- `terraform.tfvars`에 배포 리전, 기존 VPC ID(`vpc_id`), 인증서 ARN, GitHub 저장소(owner/repo)와 브랜치를 입력한다. OIDC 공급자 ARN을 생략하면 URL로 조회한다.
+- `terraform.tfvars`에 배포 리전, 기존 VPC ID(`vpc_id`), 인증서 ARN을 입력한다. 첫 배포는 Mac에서 `AWS_PROFILE=velog`로 진행하며 `enable_github_oidc = false`를 유지한다.
 - `public_subnet_ids`에는 ALB용 서브넷 ID를, `private_subnet_ids`에는 태스크용 서브넷 ID를 입력한다. `assign_public_ip`의 기본값은 `false`다. NAT 없이 기존 퍼블릭 서브넷에서 태스크를 실행할 때만 `private_subnet_ids`에 해당 퍼블릭 서브넷 ID를 넣고 `assign_public_ip = true`로 설정한다.
 - `environment`에는 공개 설정만, `secrets`에는 환경 변수 이름과 SSM 또는 Secrets Manager 전체 ARN만 넣는다. 고객 관리형 KMS 키는 별도 복호화 권한이 필요하다. 로컬 설정과 계획 파일은 커밋하지 않는다.
+
+## GA4 통계
+
+ECS 태스크를 시작하기 전에 `/<name_prefix>/` 아래에 숫자형 `GA_PROPERTY_ID`, 해당 속성을 읽을 수 있는 서비스 계정의 `GA_CLIENT_EMAIL`과 `GA_PRIVATE_KEY`를 SSM SecureString으로 등록한다. 아래 GeoIP·Turnstile 설정까지 총 7개가 필요하다. Terraform은 실행 역할에 해당 경로의 읽기 권한을 부여하고 태스크 정의에는 ARN만 넣는다. 로컬 전용 `VELOG_STATS_ENV_FILE`과 공개 측정 ID는 이 용도로 사용할 수 없다.
+
+태스크 정의 변경 시 Terraform 적용 후 새 리비전의 이미지를 확인하고 ECS 서비스에 반영한다. 서비스가 `task_definition` 변경을 무시하기 때문이다. 배포 후 로그인 상태로 `/stats?days=30`에서 요약과 순위가 모두 로드되는지 확인한다.
+
+## GeoLite2 Country
+
+포스트 상세와 웹 `/graphql`의 Turnstile 인증은 클라이언트 IP로 MaxMind GeoLite2 Country DB를 조회한다. 국가 헤더는 무시한다. 태스크가 ALB에서만 트래픽을 받고 ALB가 `X-Forwarded-For`에 접속 IP를 덧붙이면 `TURNSTILE_GATE_TRUSTED_HOPS=1`을 쓴다. 직접 연결은 0이다. 별도 API 도메인은 자체 보호가 필요하다.
+
+- **ECS 최초 설정** — [첫 배포 체크리스트](../HANDOFF.md#first-ecs-gate)에 따라 `/<name_prefix>/` 아래에 `GEOIPUPDATE_ACCOUNT_ID`, `GEOIPUPDATE_LICENSE_KEY`, `TURNSTILE_GATE_SECRET`, `TURNSTILE_SECRET_KEY`를 SSM SecureString으로 등록한다. Terraform은 ARN과 실행 역할 권한을 구성한다. `secrets`에 같은 이름의 전체 ARN을 지정하면 기본 경로를 대체한다. [ECS는 태스크 시작 시 값을 주입한다](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/secrets-envvar-ssm-paramstore.html). 키 교체 시 새 태스크를 배포한다.
+- **자동 갱신** — Docker 이미지에는 [GeoIP Update](https://dev.maxmind.com/geoip/updating-databases/) 실행 파일만 포함한다. 태스크마다 최초 실행 때 DB를 받고 24시간마다 갱신한다. HTTPS 다운로드와 리디렉션을 허용한다. 태스크를 자주 교체하는 환경에서는 계정별 다운로드 한도를 확인한다.
+- **외부 관리** — `GEOIP_COUNTRY_DB_PATH`에 읽기 가능한 Country MMDB 파일 경로를 지정하면 내장 다운로드를 끈다. 파일은 외부에서 주기적으로 교체한다. 리더가 변경을 감지해 다시 읽는다.
+- **로컬** — `geoipupdate`를 PATH 또는 `.geoip/bin/`에 설치하고 `.env.local`에 계정 ID와 키를 설정한다. `bun run geoip:update`로 `.geoip/GeoLite2-Country.mmdb`를 받을 수 있다. 실데이터와 키는 Git이나 이미지에 넣지 않는다.
+
+로컬은 기본 `off`, Terraform의 ECS 태스크는 `enforce`다. 운영 `enforce`에서 Turnstile 비밀키가 누락되면 서버가 시작하지 않는다. 국가별 `log` 또는 `enforce` 모드에서는 시작할 때 DB가 필요하다. `TURNSTILE_GATE_COUNTRIES=*`는 DB 없이 국가 미상까지 모두 인증 대상으로 삼는다. 갱신 실패 시 메모리의 기존 DB로 계속 처리하므로 경고 로그를 확인한다.
 
 ## Redis
 
@@ -90,7 +107,9 @@ Settings → Secrets and variables → Actions → Variables에 다음 값을 �
 | ECS_TASK_DEFINITION_FAMILY | task_family |
 | APP_BASE_URL | 선택 사항. 배포 후 홈 캐시를 삭제할 앱의 HTTPS 기본 주소 |
 
-기본 브랜치는 main이다. 다른 브랜치를 쓰면 워크플로 트리거와 OIDC 신뢰 조건을 함께 맞춘다. 수동 실행에서 `dry_run`을 켜면 AWS 로그인, 푸시, 배포 없이 빌드만 확인한다. `image_tag`는 현재 커밋으로 빌드할 이미지의 태그이며 생략하면 커밋 SHA를 쓴다. 재사용하지 않는 태그를 권장한다.
+첫 카나리 배포 검증 후 GitHub OIDC 공급자를 확인하고 `enable_github_oidc = true`로 바꿔 역할 생성 계획을 검토한다. 공급자 ARN을 생략하면 URL로 조회한다. 역할 생성 후에만 `AWS_DEPLOY_ROLE_ARN`을 등록한다.
+
+배포 작업은 `velog-io/velog-web`의 `main`에서만 실행한다. [GitHub OIDC의 변경 불가능한 ID 형식](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)에 맞춰 IAM에서 소유자와 저장소 ID를 포함한 정확한 브랜치 값을 검사한다. 수동 실행에서 `dry_run`을 켜면 AWS 로그인, 푸시, 배포 없이 빌드만 확인한다. `image_tag`는 현재 커밋으로 빌드할 이미지의 태그이며 생략하면 커밋 SHA를 쓴다. 재사용하지 않는 태그를 권장한다.
 
 `VITE_*`는 **빌드 시점에 공개**된다. Dockerfile의 API 주소 기본값은 운영 환경과 같다. 필요하면 같은 이름의 저장소 변수로 지정하고 다시 빌드한다. 앱이 참조하는 값만 번들에 반영된다. SSR의 `API_*_HOST` 등 런타임 설정은 별도로 맞춘다. 비밀값을 빌드 인수로 전달하지 않는다.
 

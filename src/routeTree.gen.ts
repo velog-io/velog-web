@@ -20,6 +20,7 @@ import { Route as RegisterRouteImport } from './routes/register'
 import { Route as SavesRouteImport } from './routes/saves'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as SettingRouteImport } from './routes/setting'
+import { Route as StatsRouteImport } from './routes/stats'
 import { Route as SuccessRouteImport } from './routes/success'
 import { Route as TrendingWritersRouteImport } from './routes/trending-writers'
 import { Route as WriteRouteImport } from './routes/write'
@@ -29,6 +30,7 @@ import { Route as UsernameAboutRouteImport } from './routes/$username/about'
 import { Route as UsernameFollowersRouteImport } from './routes/$username/followers'
 import { Route as UsernameFollowingsRouteImport } from './routes/$username/followings'
 import { Route as UsernamePostsRouteImport } from './routes/$username/posts'
+import { Route as ApiStatsRouteImport } from './routes/api/stats'
 import { Route as DemoPostRouteImport } from './routes/demo/post'
 import { Route as ListsIndexRouteImport } from './routes/lists/index'
 import { Route as ListsLikedRouteImport } from './routes/lists/liked'
@@ -100,6 +102,11 @@ const SettingRoute = SettingRouteImport.update({
   path: '/setting',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StatsRoute = StatsRouteImport.update({
+  id: '/stats',
+  path: '/stats',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SuccessRoute = SuccessRouteImport.update({
   id: '/success',
   path: '/success',
@@ -143,6 +150,11 @@ const UsernameFollowingsRoute = UsernameFollowingsRouteImport.update({
 const UsernamePostsRoute = UsernamePostsRouteImport.update({
   id: '/$username/posts',
   path: '/$username/posts',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiStatsRoute = ApiStatsRouteImport.update({
+  id: '/api/stats',
+  path: '/api/stats',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DemoPostRoute = DemoPostRouteImport.update({
@@ -233,6 +245,7 @@ export interface FileRoutesByFullPath {
   '/saves': typeof SavesRoute
   '/search': typeof SearchRoute
   '/setting': typeof SettingRoute
+  '/stats': typeof StatsRoute
   '/success': typeof SuccessRoute
   '/trending-writers': typeof TrendingWritersRoute
   '/write': typeof WriteRoute
@@ -241,6 +254,7 @@ export interface FileRoutesByFullPath {
   '/$username/followers': typeof UsernameFollowersRoute
   '/$username/followings': typeof UsernameFollowingsRoute
   '/$username/posts': typeof UsernamePostsRoute
+  '/api/stats': typeof ApiStatsRoute
   '/demo/post': typeof DemoPostRoute
   '/lists/liked': typeof ListsLikedRoute
   '/lists/read': typeof ListsReadRoute
@@ -270,6 +284,7 @@ export interface FileRoutesByTo {
   '/saves': typeof SavesRoute
   '/search': typeof SearchRoute
   '/setting': typeof SettingRoute
+  '/stats': typeof StatsRoute
   '/success': typeof SuccessRoute
   '/trending-writers': typeof TrendingWritersRoute
   '/write': typeof WriteRoute
@@ -278,6 +293,7 @@ export interface FileRoutesByTo {
   '/$username/followers': typeof UsernameFollowersRoute
   '/$username/followings': typeof UsernameFollowingsRoute
   '/$username/posts': typeof UsernamePostsRoute
+  '/api/stats': typeof ApiStatsRoute
   '/demo/post': typeof DemoPostRoute
   '/lists/liked': typeof ListsLikedRoute
   '/lists/read': typeof ListsReadRoute
@@ -308,6 +324,7 @@ export interface FileRoutesById {
   '/saves': typeof SavesRoute
   '/search': typeof SearchRoute
   '/setting': typeof SettingRoute
+  '/stats': typeof StatsRoute
   '/success': typeof SuccessRoute
   '/trending-writers': typeof TrendingWritersRoute
   '/write': typeof WriteRoute
@@ -316,6 +333,7 @@ export interface FileRoutesById {
   '/$username/followers': typeof UsernameFollowersRoute
   '/$username/followings': typeof UsernameFollowingsRoute
   '/$username/posts': typeof UsernamePostsRoute
+  '/api/stats': typeof ApiStatsRoute
   '/demo/post': typeof DemoPostRoute
   '/lists/liked': typeof ListsLikedRoute
   '/lists/read': typeof ListsReadRoute
@@ -347,6 +365,7 @@ export interface FileRouteTypes {
     | '/saves'
     | '/search'
     | '/setting'
+    | '/stats'
     | '/success'
     | '/trending-writers'
     | '/write'
@@ -355,6 +374,7 @@ export interface FileRouteTypes {
     | '/$username/followers'
     | '/$username/followings'
     | '/$username/posts'
+    | '/api/stats'
     | '/demo/post'
     | '/lists/liked'
     | '/lists/read'
@@ -384,6 +404,7 @@ export interface FileRouteTypes {
     | '/saves'
     | '/search'
     | '/setting'
+    | '/stats'
     | '/success'
     | '/trending-writers'
     | '/write'
@@ -392,6 +413,7 @@ export interface FileRouteTypes {
     | '/$username/followers'
     | '/$username/followings'
     | '/$username/posts'
+    | '/api/stats'
     | '/demo/post'
     | '/lists/liked'
     | '/lists/read'
@@ -421,6 +443,7 @@ export interface FileRouteTypes {
     | '/saves'
     | '/search'
     | '/setting'
+    | '/stats'
     | '/success'
     | '/trending-writers'
     | '/write'
@@ -429,6 +452,7 @@ export interface FileRouteTypes {
     | '/$username/followers'
     | '/$username/followings'
     | '/$username/posts'
+    | '/api/stats'
     | '/demo/post'
     | '/lists/liked'
     | '/lists/read'
@@ -459,6 +483,7 @@ export interface RootRouteChildren {
   SavesRoute: typeof SavesRoute
   SearchRoute: typeof SearchRoute
   SettingRoute: typeof SettingRoute
+  StatsRoute: typeof StatsRoute
   SuccessRoute: typeof SuccessRoute
   TrendingWritersRoute: typeof TrendingWritersRoute
   WriteRoute: typeof WriteRoute
@@ -467,6 +492,7 @@ export interface RootRouteChildren {
   UsernameFollowersRoute: typeof UsernameFollowersRoute
   UsernameFollowingsRoute: typeof UsernameFollowingsRoute
   UsernamePostsRoute: typeof UsernamePostsRoute
+  ApiStatsRoute: typeof ApiStatsRoute
   DemoPostRoute: typeof DemoPostRoute
   ListsLikedRoute: typeof ListsLikedRoute
   ListsReadRoute: typeof ListsReadRoute
@@ -564,6 +590,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/stats': {
+      id: '/stats'
+      path: '/stats'
+      fullPath: '/stats'
+      preLoaderRoute: typeof StatsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/success': {
       id: '/success'
       path: '/success'
@@ -625,6 +658,13 @@ declare module '@tanstack/react-router' {
       path: '/$username/posts'
       fullPath: '/$username/posts'
       preLoaderRoute: typeof UsernamePostsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/stats': {
+      id: '/api/stats'
+      path: '/api/stats'
+      fullPath: '/api/stats'
+      preLoaderRoute: typeof ApiStatsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/demo/post': {
@@ -747,6 +787,7 @@ const rootRouteChildren: RootRouteChildren = {
   SavesRoute: SavesRoute,
   SearchRoute: SearchRoute,
   SettingRoute: SettingRoute,
+  StatsRoute: StatsRoute,
   SuccessRoute: SuccessRoute,
   TrendingWritersRoute: TrendingWritersRoute,
   WriteRoute: WriteRoute,
@@ -755,6 +796,7 @@ const rootRouteChildren: RootRouteChildren = {
   UsernameFollowersRoute: UsernameFollowersRoute,
   UsernameFollowingsRoute: UsernameFollowingsRoute,
   UsernamePostsRoute: UsernamePostsRoute,
+  ApiStatsRoute: ApiStatsRoute,
   DemoPostRoute: DemoPostRoute,
   ListsLikedRoute: ListsLikedRoute,
   ListsReadRoute: ListsReadRoute,

@@ -1,12 +1,22 @@
 .grid {
+  margin: -1rem;
+}
+
+.row {
   display: flex;
   flex-wrap: wrap;
+}
+
+.centered {
   justify-content: center;
-  margin: -1rem;
 }
 
 @media (max-width: 767px) {
   .grid {
     margin: 0;
+  }
+
+  .row:not([data-index='0']) {
+    padding-top: 1rem;
   }
 }

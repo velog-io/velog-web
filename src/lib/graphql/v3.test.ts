@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
   followUser,
+  unfollowUser,
   getNotifications,
   getTrendingPosts,
   getUserFollowInfo,
@@ -52,6 +53,7 @@ describe('v3 graphql helpers', () => {
           data: {
             user: null,
             follow: true,
+            unfollow: true,
             notifications: [],
           },
         }),
@@ -62,11 +64,14 @@ describe('v3 graphql helpers', () => {
     await getUserFollowInfo('velopert');
     const followed = await followUser('user-1');
     const list = await getNotifications({ is_read: false });
+    const unfollowed = await unfollowUser('user-2');
 
     expect(calls[0]?.body.variables).toEqual({ input: { username: 'velopert' } });
-    expect(calls[1]?.body.variables).toEqual({ input: { followUserId: 'user-1' } });
+    expect(calls[1]?.body.variables).toEqual({ input: { followingUserId: 'user-1' } });
     expect(calls[2]?.body.variables).toEqual({ input: { is_read: false } });
     expect(followed).toBe(true);
+    expect(calls[3]?.body.variables).toEqual({ input: { followingUserId: 'user-2' } });
+    expect(unfollowed).toBe(true);
     expect(list).toEqual([]);
   });
 });

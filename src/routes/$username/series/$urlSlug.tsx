@@ -1,11 +1,11 @@
+import { requestViewer } from '@/server/requestViewer';
 import { seriesHead } from '@/lib/seo/pages';
 import { createFileRoute, notFound } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
-import { getRequestHeader } from '@tanstack/react-start/server';
+import { getRequest, getRequestHeader } from '@tanstack/react-start/server';
 import { Header } from '@/components/common/Header';
 import { SeriesDetailView } from '@/features/series/SeriesDetailView';
 import { getSeriesDetail } from '@/lib/graphql/series';
-import { getCurrentUser } from '@/lib/graphql/user';
 
 const fetchSeriesSSR = createServerFn({ method: 'GET' })
   .validator((data: { usernameParam: string; urlSlug: string }) => data)
@@ -16,7 +16,7 @@ const fetchSeriesSSR = createServerFn({ method: 'GET' })
     const cookie = getRequestHeader('cookie') ?? undefined;
     const [series, currentUser] = await Promise.all([
       getSeriesDetail({ username, url_slug: data.urlSlug }, cookie),
-      getCurrentUser(cookie).catch(() => null),
+      requestViewer(getRequest()).catch(() => null),
     ]);
     const isOwner = Boolean(currentUser && series && currentUser.id === series.user.id);
     return { username, series, isOwner };

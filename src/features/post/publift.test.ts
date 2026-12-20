@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { adPositions, insertArticleAds, shouldShowAds, sidebarAdShown, sidebarFixed, sidebarVisible } from './publift';
+import { adPositions, insertArticleAds, isPostAdEligible, sidebarContent, sidebarFixed, sidebarVisible } from './publift';
 
 function blocks(length: number, ...headings: number[]) {
   return Array.from({ length }, (_, i) => ({
@@ -26,26 +26,23 @@ test('first eligible heading wins in each legacy search window', () => {
   expect(adPositions(nested)).toEqual([11, 34]);
 });
 
-test('only confirmed guests on posts strictly older than ten days qualify', () => {
+test('ad eligibility uses the same ten-day cutoff on the server and client', () => {
   const released = '2026-01-01T00:00:00Z';
-  const cutoff = Date.parse('2026-01-11T00:00:00Z');
-  expect(shouldShowAds(true, released, cutoff)).toBe(false);
-  expect(shouldShowAds(true, released, cutoff + 1)).toBe(true);
-  expect(shouldShowAds(false, released, cutoff + 1)).toBe(false);
-  expect(shouldShowAds(true, 'invalid')).toBe(false);
+  const cutoff = '2026-01-11T00:00:00Z';
+  expect(isPostAdEligible(released, cutoff)).toBe(false);
+  expect(isPostAdEligible(released, '2026-01-11T00:00:00.001Z')).toBe(true);
+  expect(isPostAdEligible('invalid', cutoff)).toBe(false);
 });
 
-test('like rail hides only when a guest ad and the sidebar both fit', () => {
-  const released = '2026-01-01T00:00:00Z';
-  const tenDays = Date.parse('2026-01-11T00:00:00Z');
-  const hidden = (guest: boolean, now: number, width: number, height: number) =>
-    sidebarAdShown(shouldShowAds(guest, released, now), sidebarVisible(width, height));
-
-  expect(hidden(true, tenDays + 1, 1140, 694)).toBe(true);
-  expect(hidden(false, tenDays + 1, 1140, 694)).toBe(false);
-  expect(hidden(true, tenDays, 1140, 694)).toBe(false);
-  expect(hidden(true, tenDays + 1, 1139, 694)).toBe(false);
-  expect(hidden(true, tenDays + 1, 1140, 693)).toBe(false);
+test('the sidebar waits only while an ad is still possible', () => {
+  expect(sidebarContent(null, null)).toBe('pending');
+  expect(sidebarContent(null, true)).toBe('pending');
+  expect(sidebarContent(true, null)).toBe('pending');
+  expect(sidebarContent(true, true)).toBe('ad');
+  expect(sidebarContent(false, null)).toBe('buttons');
+  expect(sidebarContent(false, true)).toBe('buttons');
+  expect(sidebarContent(null, false)).toBe('buttons');
+  expect(sidebarContent(true, false)).toBe('buttons');
 });
 
 test('sidebar needs both dimensions and pins when its top reaches 80px', () => {

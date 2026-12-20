@@ -16,15 +16,15 @@ describe('selectUploadHost', () => {
   test('prefers explicit hosts and otherwise uses the proxy host', () => {
     expect(
       selectUploadHost({
-        viteApiV2Host: 'https://vite.example/',
-        apiV2Host: 'https://api.example',
-        proxyHost: 'http://127.0.0.1:3100/proxy/v2',
+        viteApiV3Host: 'https://vite.example/',
+        apiV3Host: 'https://api.example',
+        proxyHost: 'http://127.0.0.1:3100/proxy/v3',
       }),
     ).toBe('https://vite.example');
-    expect(selectUploadHost({ apiV2Host: 'https://api.example/' })).toBe('https://api.example');
+    expect(selectUploadHost({ apiV3Host: 'https://api.example/' })).toBe('https://api.example');
     expect(selectUploadHost({ viteApiHost: 'https://files.example' })).toBe('https://files.example');
-    expect(selectUploadHost({ proxyHost: 'http://127.0.0.1:3100/proxy/v2/' })).toBe(
-      'http://127.0.0.1:3100/proxy/v2',
+    expect(selectUploadHost({ proxyHost: 'http://127.0.0.1:3100/proxy/v3/' })).toBe(
+      'http://127.0.0.1:3100/proxy/v3',
     );
     expect(selectUploadHost({})).toBeNull();
   });
@@ -33,19 +33,19 @@ describe('selectUploadHost', () => {
     expect(getConfiguredUploadUrl()).toBeNull();
   });
 
-  test('points create-url at the local proxy when proxy mode is on', () => {
+  test('points the multipart upload at the local proxy when proxy mode is on', () => {
     const previousProxy = process.env.VELOG_LOCAL_PROXY;
     const previousPort = process.env.PORT;
-    const previousHost = process.env.API_V2_HOST;
+    const previousHost = process.env.API_V3_HOST;
     process.env.VELOG_LOCAL_PROXY = '1';
     process.env.PORT = '3100';
-    delete process.env.API_V2_HOST;
+    delete process.env.API_V3_HOST;
     try {
-      expect(getConfiguredUploadUrl()).toBe('http://127.0.0.1:3100/proxy/v2/api/v2/files/create-url');
+      expect(getConfiguredUploadUrl()).toBe('http://127.0.0.1:3100/proxy/v3/api/files/v3/upload');
     } finally {
       restoreEnv('VELOG_LOCAL_PROXY', previousProxy);
       restoreEnv('PORT', previousPort);
-      restoreEnv('API_V2_HOST', previousHost);
+      restoreEnv('API_V3_HOST', previousHost);
     }
   });
 });
@@ -78,41 +78,43 @@ describe('image upload helpers', () => {
 });
 
 describe('uploadPostImage', () => {
-  test('posts to the proxy create-url and returns the image path', async () => {
+  test('uploads new and existing post images to v3 and returns the CDN path', async () => {
     const previousProxy = process.env.VELOG_LOCAL_PROXY;
     const previousPort = process.env.PORT;
-    const previousHost = process.env.API_V2_HOST;
+    const previousHost = process.env.API_V3_HOST;
     process.env.VELOG_LOCAL_PROXY = '1';
     process.env.PORT = '3100';
-    delete process.env.API_V2_HOST;
-    const calls: Array<{ url: string; method: string; body: string }> = [];
-    const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      calls.push({ url, method: init?.method ?? 'GET', body: typeof init?.body === 'string' ? init.body : '' });
-      if (url.endsWith('/api/v2/files/create-url')) {
-        return new Response(
-          JSON.stringify({
-            image_path: 'https://cdn.example/a.png',
-            signed_url: 'https://upload.example/put',
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        );
-      }
-      return new Response(null, { status: 200 });
-    };
-
+    delete process.env.API_V3_HOST;
+    const path = 'https://velog.velcdn.com/images/author/post/id/image.png';
+    const file = new File(['png'], 'paste.png', { type: 'image/png' });
     try {
-      const file = new File([new Uint8Array([1, 2, 3])], 'paste.png', { type: 'image/png' });
-      await expect(uploadPostImage(file, 'post-1', fetchImpl)).resolves.toBe('https://cdn.example/a.png');
-      expect(calls[0]?.url).toBe('http://127.0.0.1:3100/proxy/v2/api/v2/files/create-url');
-      expect(calls[0]?.method).toBe('POST');
-      expect(calls[0]?.body).toContain('"filename":"paste.png"');
-      expect(calls[1]?.url).toBe('https://upload.example/put');
-      expect(calls[1]?.method).toBe('PUT');
+      for (const id of [null, 'post-1']) {
+        const calls: Request[] = [];
+        const result = await uploadPostImage(file, id, async (input, init) => {
+          calls.push(new Request(input, init));
+          return Response.json({ path });
+        });
+        expect(result).toBe(path);
+        expect(calls).toHaveLength(1);
+        const [request] = calls;
+        expect(request.url).toBe('http://127.0.0.1:3100/proxy/v3/api/files/v3/upload');
+        expect(request.method).toBe('POST');
+        expect(request.credentials).toBe('include');
+        const form = await request.formData();
+        expect(form.get('type')).toBe('post');
+        expect(form.get('ref_id')).toBe(id);
+        const image = form.get('image') as File;
+        expect(image.name).toBe('paste.png');
+        expect(await image.text()).toBe('png');
+      }
+      for (const invalid of [{}, { path: 'https://media.vlpt.us/images/old.png' }]) {
+        await expect(uploadPostImage(file, null, async () => Response.json(invalid)))
+          .rejects.toThrow(IMAGE_UPLOAD_RETRY_MESSAGE);
+      }
     } finally {
       restoreEnv('VELOG_LOCAL_PROXY', previousProxy);
       restoreEnv('PORT', previousPort);
-      restoreEnv('API_V2_HOST', previousHost);
+      restoreEnv('API_V3_HOST', previousHost);
     }
   });
 
@@ -138,7 +140,7 @@ describe('uploadPostImage', () => {
   });
 });
 
-function restoreEnv(name: 'VELOG_LOCAL_PROXY' | 'PORT' | 'API_V2_HOST', value: string | undefined) {
+function restoreEnv(name: 'VELOG_LOCAL_PROXY' | 'PORT' | 'API_V3_HOST', value: string | undefined) {
   if (value == null) delete process.env[name];
   else process.env[name] = value;
 }

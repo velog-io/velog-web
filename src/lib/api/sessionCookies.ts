@@ -32,3 +32,15 @@ export function sanitizeSetCookie(cookie: string, plainHttp = false): string {
   }
   return kept.join('; ');
 }
+
+const SESSION_COOKIES = ['access_token', 'refresh_token'];
+
+export function hasSessionCookie(cookieHeader: string | null): boolean {
+  if (!cookieHeader) return false;
+  for (const part of cookieHeader.split(';')) {
+    const index = part.indexOf('=');
+    const name = (index === -1 ? part : part.slice(0, index)).trim();
+    if (SESSION_COOKIES.includes(name)) return true;
+  }
+  return false;
+}

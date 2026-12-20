@@ -7,12 +7,13 @@ export const TURNSTILE_GATE_ACTION = "post_gate";
 export const SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 export const VERIFY_FAILED_MESSAGE = "Verification failed. Please try again.";
 
-const POST_DETAIL_PATH = /^\/@[^/]+\/(?!(?:posts|series|about|followers|followings)\/?$)[^/]+\/?$/;
+const POST_DETAIL_PATH = /^\/(?:@|%40)[^/]+\/(?!(?:posts|series|about|followers|followings)\/?$)[^/]+\/?$/;
 const GRAPHQL_PATH = /^\/graphql\/?$/;
 const MAX_BODY_BYTES = 8 * 1024;
 const MIN_TTL_SECONDS = 300;
 const MAX_TTL_SECONDS = 604_800;
 const DEFAULT_TTL_SECONDS = 21_600;
+const DEFAULT_COUNTRIES = ["SG", "CN", "VN", "ID", "TH"];
 const DEFAULT_TURNSTILE_SITE_KEY = "0x4AAAAAAARRng9sFKpsJomI";
 
 export type GateMode = "off" | "log" | "enforce";
@@ -41,7 +42,7 @@ export type TurnstileGateOptions = {
   env?: EnvLike;
   now?: () => number;
   verifier?: TurnstileVerifier;
-  lookupCountry?: (request: Request) => string | null;
+  lookupCountry?: (ip: string) => string | null;
   isVerifiedCrawler?: (request: Request, ip: string) => boolean | Promise<boolean>;
   fetchImpl?: FetchLike;
 };
@@ -55,7 +56,6 @@ type GateConfig = {
   ttlSeconds: number;
   trustedHops: number;
   bindIp: boolean;
-  allowLoggedIn: boolean;
   protectGraphqlProxy: boolean;
   cookieDomain?: string;
   cookieSecure: boolean;
@@ -91,7 +91,10 @@ export function resolveGateMode(env: EnvLike): GateMode {
   let mode: GateMode = "off";
   if (raw === "enforce") mode = "enforce";
   else if (raw === "log" || raw === "shadow") mode = "log";
-  if (mode === "enforce" && (!env.TURNSTILE_GATE_SECRET || !env.TURNSTILE_SECRET_KEY)) {
+  if (mode === "enforce" && (!env.TURNSTILE_GATE_SECRET?.trim() || !env.TURNSTILE_SECRET_KEY?.trim())) {
+    if (isProduction(env)) {
+      throw new Error("TURNSTILE_GATE_MODE=enforce requires TURNSTILE_GATE_SECRET and TURNSTILE_SECRET_KEY");
+    }
     if (!degradeWarned) {
       degradeWarned = true;
       console.warn(
@@ -104,12 +107,11 @@ export function resolveGateMode(env: EnvLike): GateMode {
 }
 
 function resolveCountries(value: string | undefined): string[] {
-  const source = value == null || value.trim() === "" ? "SG,CN" : value;
-  const countries = source
+  const countries = (value ?? "")
     .split(",")
     .map((part) => part.trim().toUpperCase())
     .filter(Boolean);
-  return countries.length > 0 ? countries : ["SG", "CN"];
+  return countries.length > 0 ? countries : [...DEFAULT_COUNTRIES];
 }
 
 function resolveCookieDomain(env: EnvLike): string | undefined {
@@ -131,7 +133,6 @@ export function resolveGateConfig(env: EnvLike): GateConfig {
     ttlSeconds: clampInt(env.TURNSTILE_GATE_TTL_SECONDS, DEFAULT_TTL_SECONDS, MIN_TTL_SECONDS, MAX_TTL_SECONDS),
     trustedHops: clampInt(env.TURNSTILE_GATE_TRUSTED_HOPS, 1, 0, 10),
     bindIp: parseBool(env.TURNSTILE_GATE_BIND_IP, true),
-    allowLoggedIn: parseBool(env.TURNSTILE_GATE_ALLOW_LOGGED_IN, false),
     protectGraphqlProxy: parseBool(env.TURNSTILE_GATE_PROTECT_GRAPHQL_PROXY, true),
     cookieDomain: resolveCookieDomain(env),
     cookieSecure: parseBool(env.TURNSTILE_GATE_COOKIE_SECURE, isProduction(env)),
@@ -272,19 +273,45 @@ function escapeHtml(value: string): string {
 export function renderChallengePage(input: { siteKey: string; returnTo: string; error?: string }): string {
   const siteKeyLiteral = JSON.stringify(input.siteKey).replace(/</g, "\\u003c");
   const returnTo = escapeHtml(input.returnTo);
-  const error = input.error ? `<p>${escapeHtml(input.error)}</p>` : "";
+  const error = input.error ? `<p role="alert">${escapeHtml(input.error)}</p>` : "";
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Verify you are human</title>
+<title>Verify you are human · Velog</title>
+<style>
+  body {
+    box-sizing: border-box;
+    min-height: 100vh;
+    min-height: 100svh;
+    margin: 0;
+    padding: 2rem 0;
+    display: grid;
+    place-items: center;
+    background: #fff;
+    color: #212529;
+    font: 0.9375rem/1.6 system-ui, sans-serif;
+    text-align: center;
+  }
+  img { display: block; margin: 0 auto 1.5rem; border-radius: 10px; }
+  h1 { margin: 0 1rem; font-size: 1.625rem; line-height: 1.3; letter-spacing: -0.035em; }
+  p { margin: 0.5rem 1rem 0; color: #626b73; text-wrap: balance; }
+  [role="alert"] { color: #c92a2a; }
+  #cf-widget { display: grid; justify-items: center; margin-top: 1.75rem; min-height: 65px; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #121212; color: #ececec; }
+    p { color: #acacac; }
+    [role="alert"] { color: #ff8787; }
+  }
+</style>
 </head>
 <body>
 <main>
+<img src="/favicons/favicon-96x96.png" width="48" height="48" alt="Velog">
 <h1>Verify you are human</h1>
-<p>This check protects Velog from automated traffic. No post content is shown on this page.</p>
+<p>This check helps protect Velog from bots.</p>
 ${error}
 <form id="gate-form" method="POST" action="${CHALLENGE_VERIFY_PATH}">
 <input type="hidden" name="returnTo" value="${returnTo}">
@@ -297,6 +324,7 @@ window.onVelogTurnstile = function () {
   turnstile.render("#cf-widget", {
     sitekey: ${siteKeyLiteral},
     action: "${TURNSTILE_GATE_ACTION}",
+    size: window.innerWidth < 300 ? "compact" : "normal",
     callback: function (token) {
       document.getElementById("token").value = token;
       document.getElementById("gate-form").submit();
@@ -337,20 +365,6 @@ function readCookie(header: string | null, name: string): string | null {
   return null;
 }
 
-function hasSessionCookie(header: string | null): boolean {
-  return readCookie(header, "access_token") !== null || readCookie(header, "refresh_token") !== null;
-}
-
-export function lookupCountryHeader(request: Request): string | null {
-  const raw = ["cf-ipcountry", "cloudfront-viewer-country", "x-country-code"]
-    .map((name) => request.headers.get(name)?.split(",")[0]?.trim() ?? "")
-    .find((value) => value.length > 0);
-  if (!raw) return null;
-  const code = raw.toUpperCase();
-  if (!/^[A-Z0-9]{2}$/.test(code)) return null;
-  return code;
-}
-
 export function countryIsTargeted(country: string | null, countries: string[]): boolean {
   const matchAll = countries.includes("*");
   if (!country || country === "XX" || country === "T1") return matchAll;
@@ -358,8 +372,7 @@ export function countryIsTargeted(country: string | null, countries: string[]): 
   return countries.includes(country.toUpperCase());
 }
 
-function clientContext(request: Request, config: GateConfig, nowMs: number) {
-  const ip = resolveClientIp(request, config.trustedHops);
+function clientContext(request: Request, ip: string, nowMs: number) {
   return {
     ip,
     network: toIpNetwork(ip),
@@ -483,7 +496,7 @@ async function handleVerify(request: Request, options: TurnstileGateOptions): Pr
   const token = parsed.token.trim();
   if (!token) return verifyFailure(parsed.json, config, returnTo);
   const nowMs = options.now?.() ?? Date.now();
-  const context = clientContext(request, config, nowMs);
+  const context = clientContext(request, resolveClientIp(request, config.trustedHops), nowMs);
   const verifier = options.verifier ?? ((input) => verifyTurnstileWithCloudflare(input.token, input.secret, input.ip, options.fetchImpl));
   let result: TurnstileVerifyResult;
   try {
@@ -519,49 +532,48 @@ function isProtectedRequest(request: Request, pathname: string, config: GateConf
   return false;
 }
 
-export async function handleTurnstileGate(request: Request, options: TurnstileGateOptions = {}): Promise<Response | null> {
+export async function handleTurnstileGate(request: Request, options: TurnstileGateOptions = {}, overLimit: Response | null = null): Promise<Response | null> {
   const url = new URL(request.url);
   if (url.pathname === CHALLENGE_VERIFY_PATH) return handleVerify(request, options);
   try {
     const env = options.env ?? process.env;
     const config = resolveGateConfig(env);
-    if (config.mode === "off") return null;
-    if (!isProtectedRequest(request, url.pathname, config)) return null;
-    if (isSafeBypassPath(url.pathname)) return null;
-    if (config.allowLoggedIn && hasSessionCookie(request.headers.get("cookie"))) return null;
-    const country = options.lookupCountry
-      ? options.lookupCountry(request)
-      : config.trustedHops > 0 ? lookupCountryHeader(request) : null;
-    if (!countryIsTargeted(country, config.countries)) return null;
+    if (!overLimit && (config.mode === "off" || !isProtectedRequest(request, url.pathname, config))) return null;
+    if (isSafeBypassPath(url.pathname)) return overLimit;
+    const ip = resolveClientIp(request, config.trustedHops);
+    const country = overLimit ? null : options.lookupCountry?.(ip) ?? null;
+    if (!overLimit && !countryIsTargeted(country, config.countries)) return null;
     const nowMs = options.now?.() ?? Date.now();
-    const context = clientContext(request, config, nowMs);
+    const context = clientContext(request, ip, nowMs);
     try {
       if (await options.isVerifiedCrawler?.(request, context.ip)) return null;
     } catch {
       // An unavailable crawler service cannot grant an exemption.
     }
+    if (config.mode === "off") return overLimit;
     const verdict = verifyPassCookie(readCookie(request.headers.get("cookie"), PASS_COOKIE_NAME), config.gateSecret, {
       ip: context.network,
       ua: context.ua,
       nowSec: context.nowSec,
       bindIp: config.bindIp,
     });
-    if (verdict.ok) return null;
+    if (verdict.ok) return config.mode === "enforce" ? null : overLimit;
     if (config.mode === "log") {
       console.info(`[velog-web] turnstile gate shadow ${url.pathname} reason=${verdict.reason} country=${country ?? "unknown"}`);
-      return null;
+      return overLimit;
     }
-    if (isGraphqlPath(url.pathname)) {
-      const challenge = graphqlChallenge();
-      return request.method === "HEAD" ? new Response(null, challenge) : challenge;
-    }
-    const html = renderChallengePage({ siteKey: config.siteKey, returnTo: sanitizeReturnTo(`${url.pathname}${url.search}`) });
-    if (request.method.toUpperCase() === "HEAD") {
-      return new Response(null, { status: 403, headers: challengeResponse(html).headers });
-    }
-    return challengeResponse(html);
+    const api = isGraphqlPath(url.pathname) || url.pathname.startsWith("/api/") ||
+      url.pathname.startsWith("/_serverFn/") || !["GET", "HEAD"].includes(request.method);
+    const challenge = api ? graphqlChallenge() : challengeResponse(renderChallengePage({
+      siteKey: config.siteKey, returnTo: sanitizeReturnTo(url.pathname + url.search),
+    }));
+    const headers = new Headers(overLimit?.headers);
+    challenge.headers.forEach((value, name) => headers.set(name, value));
+    return new Response(request.method === "HEAD" ? null : challenge.body, {
+      status: overLimit?.status ?? challenge.status, headers,
+    });
   } catch (error) {
-    console.warn("[velog-web] turnstile gate error; failing open", error instanceof Error ? error.message : error);
-    return null;
+    console.warn("[velog-web] turnstile gate error", error instanceof Error ? error.message : error);
+    return overLimit ?? new Response(null, { status: 503, headers: privateHeaders({}) });
   }
 }

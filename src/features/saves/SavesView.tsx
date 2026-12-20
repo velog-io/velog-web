@@ -1,3 +1,7 @@
+import { PostSkeletonLines } from '@/components/common/PostCard';
+import { VirtualPostList } from '@/components/common/VirtualPostList';
+import { usePostPagination } from '@/components/common/PostPagination';
+import { POST_PAGE_SIZE, cursorPage } from '@/components/common/postPager';
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
@@ -12,13 +16,16 @@ export type SavesViewProps = {
   username: string | null;
 };
 
-const PAGE_LIMIT = 20;
-
 export function SavesView({ initialPosts, authenticated, username }: SavesViewProps) {
-  const [posts, setPosts] = useState<PartialPost[]>(initialPosts);
   const [targetId, setTargetId] = useState<string | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(initialPosts.length >= PAGE_LIMIT);
+  const { posts, loading, pagination, remove } = usePostPagination(
+    username ?? '',
+    cursorPage(initialPosts),
+    async cursor => {
+      if (!username) return cursorPage([]);
+      return cursorPage(await getPostList({ username, temp_only: true, cursor, limit: POST_PAGE_SIZE }));
+    },
+  );
   const [error, setError] = useState<string | null>(null);
 
   const handleConfirmDelete = async () => {
@@ -28,30 +35,9 @@ export function SavesView({ initialPosts, authenticated, username }: SavesViewPr
     setError(null);
     try {
       await removePost(id);
-      setPosts((prev) => prev.filter((item) => item.id !== id));
+      remove(id);
     } catch {
       setError('임시 글을 삭제하지 못했습니다. 다시 시도해주세요.');
-    }
-  };
-
-  const handleLoadMore = async () => {
-    if (loadingMore || !hasMore || !username) return;
-    const cursor = posts[posts.length - 1]?.id;
-    if (!cursor) return;
-    setLoadingMore(true);
-    try {
-      const next = await getPostList({
-        username,
-        temp_only: true,
-        cursor,
-        limit: PAGE_LIMIT,
-      });
-      setPosts((prev) => [...prev, ...next]);
-      setHasMore(next.length >= PAGE_LIMIT);
-    } catch {
-      setHasMore(false);
-    } finally {
-      setLoadingMore(false);
     }
   };
 
@@ -65,40 +51,38 @@ export function SavesView({ initialPosts, authenticated, username }: SavesViewPr
         <div className={styles.empty}>임시 저장한 글이 없습니다.</div>
       ) : (
         <>
-          <ul className={styles.list}>
-            {posts.map((post) => (
-              <li key={post.id} className={styles.item}>
-                <Link to="/write" search={{ id: post.id }} className={styles.title}>
-                  {post.title || '제목 없음'}
-                </Link>
-                {post.short_description && (
-                  <p className={styles.description}>{post.short_description}</p>
-                )}
-                <div className={styles.footer}>
-                  <span><DisplayDate value={post.updated_at || post.released_at} /></span>
-                  <button
-                    type="button"
-                    className={styles.deleteButton}
-                    onClick={() => setTargetId(post.id)}
-                  >
-                    삭제
-                  </button>
+          <VirtualPostList
+            list
+            className={styles.list}
+            rowClassName={styles.item}
+            estimate={180}
+            count={posts.length}
+            skeleton={loading && <PostSkeletonLines />}
+            renderItem={index => {
+              const post = posts[index];
+              return (
+                <div key={post.id}>
+                  <Link to="/write" search={{ id: post.id }} className={styles.title}>
+                    {post.title || '제목 없음'}
+                  </Link>
+                  {post.short_description && (
+                    <p className={styles.description}>{post.short_description}</p>
+                  )}
+                  <div className={styles.footer}>
+                    <span><DisplayDate value={post.updated_at || post.released_at} /></span>
+                    <button
+                      type="button"
+                      className={styles.deleteButton}
+                      onClick={() => setTargetId(post.id)}
+                    >
+                      삭제
+                    </button>
+                  </div>
                 </div>
-              </li>
-            ))}
-          </ul>
-          {hasMore && (
-            <div className={styles.moreWrap}>
-              <button
-                type="button"
-                className={styles.moreButton}
-                disabled={loadingMore}
-                onClick={handleLoadMore}
-              >
-                {loadingMore ? '불러오는 중...' : '더 보기'}
-              </button>
-            </div>
-          )}
+              );
+            }}
+          />
+          {pagination}
         </>
       )}
 

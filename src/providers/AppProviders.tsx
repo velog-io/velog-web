@@ -1,4 +1,5 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fetchViewer, ViewerContext, viewerKey, type Viewer } from '@/lib/currentViewer';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import {
   createContext,
   useCallback,
@@ -120,7 +121,20 @@ export function useTheme() {
   return value;
 }
 
-export function AppProviders({ children }: { children: ReactNode }) {
+type ProviderProps = { children: ReactNode; initialViewer?: Viewer | null };
+
+function ViewerProvider({ children, initialViewer }: ProviderProps) {
+  const { data, isError } = useQuery({
+    queryKey: viewerKey,
+    queryFn: ({ signal }) => fetchViewer(undefined, signal),
+    initialData: initialViewer,
+    retry: false,
+    refetchOnWindowFocus: true,
+  });
+  return <ViewerContext.Provider value={isError && !data ? undefined : data}>{children}</ViewerContext.Provider>;
+}
+
+export function AppProviders({ children, initialViewer }: ProviderProps) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -135,7 +149,9 @@ export function AppProviders({ children }: { children: ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider>{children}</ThemeProvider>
+      <ViewerProvider initialViewer={initialViewer}>
+        <ThemeProvider>{children}</ThemeProvider>
+      </ViewerProvider>
     </QueryClientProvider>
   );
 }

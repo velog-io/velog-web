@@ -102,6 +102,13 @@
   color: var(--button-text);
 }
 
+.pending {
+  width: 4rem;
+  height: 2rem;
+  border-radius: 1rem;
+  background: var(--bg-element3);
+}
+
 .login {
   display: inline-flex;
   align-items: center;
@@ -178,10 +185,6 @@
     height: 1.5rem;
     margin-right: 0.75rem;
   }
-
-  .write {
-    display: none;
-  }
 }
 
 .badge {
@@ -257,4 +260,18 @@
 .dropdownItem:hover {
   background: var(--bg-element2);
   color: var(--primary1);
+}
+
+.menuWrite {
+  display: none;
+}
+
+@media (width < 768px) {
+  .write {
+    display: none;
+  }
+
+  .menuWrite {
+    display: block;
+  }
 }

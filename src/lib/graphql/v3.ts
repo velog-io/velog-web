@@ -72,42 +72,21 @@ export type UserTagsResult = {
   posts_count: number;
 };
 
+// The notifications query returns the action payload directly, without the mutation's type wrapper.
 export type NotificationAction = {
-  comment?: {
-    actor_display_name?: string;
-    actor_thumbnail?: string | null;
-    actor_username?: string;
-    comment_text?: string;
-    post_title?: string;
-    post_url_slug?: string;
-    post_writer_username?: string;
-  };
-  commentReply?: {
-    actor_display_name?: string;
-    actor_thumbnail?: string | null;
-    actor_username?: string;
-    reply_comment_text?: string;
-    post_url_slug?: string;
-    post_writer_username?: string;
-  };
-  postLike?: {
-    actor_display_name?: string;
-    actor_thumbnail?: string | null;
-    actor_username?: string;
-    post_title?: string;
-    post_url_slug?: string;
-    post_writer_username?: string;
-  };
-  follow?: {
-    actor_display_name?: string;
-    actor_thumbnail?: string | null;
-    actor_username?: string;
-  };
+  actor_display_name?: string;
+  actor_thumbnail?: string | null;
+  actor_username?: string;
+  post_title?: string;
+  post_url_slug?: string;
+  post_writer_username?: string;
+  comment_text?: string;
+  reply_comment_text?: string;
 };
 
 export type NotificationItem = {
   id: string;
-  type: string;
+  type: 'comment' | 'commentReply' | 'postLike' | 'follow';
   action: NotificationAction | null;
   actor_id: string | null;
   action_id: string | null;
@@ -718,21 +697,21 @@ export async function getFollowings(
   return data.followings ?? [];
 }
 
-export async function followUser(followUserId: string, cookieHeader?: string): Promise<boolean> {
+export async function followUser(followingUserId: string, cookieHeader?: string): Promise<boolean> {
   const data = await graphqlFetch<{ follow: boolean }>({
     endpoint: 'v3',
     query: FOLLOW_USER,
-    variables: { input: { followUserId } },
+    variables: { input: { followingUserId } },
     cookieHeader,
   });
   return Boolean(data.follow);
 }
 
-export async function unfollowUser(followUserId: string, cookieHeader?: string): Promise<boolean> {
+export async function unfollowUser(followingUserId: string, cookieHeader?: string): Promise<boolean> {
   const data = await graphqlFetch<{ unfollow: boolean }>({
     endpoint: 'v3',
     query: UNFOLLOW_USER,
-    variables: { input: { followUserId } },
+    variables: { input: { followingUserId } },
     cookieHeader,
   });
   return Boolean(data.unfollow);

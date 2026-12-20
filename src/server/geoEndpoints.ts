@@ -25,6 +25,7 @@ Disallow: /notifications
 Disallow: /register
 Disallow: /email-login
 Disallow: /email-change
+Disallow: /stats
 Disallow: /post-stats
 Disallow: /api/
 Disallow: /proxy/

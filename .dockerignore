@@ -3,6 +3,9 @@ dist
 build
 .git
 .github
+.geoip
+**/*.mmdb
+**/GeoIP.conf
 .aws
 .agents
 .codex

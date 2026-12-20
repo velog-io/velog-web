@@ -1,7 +1,9 @@
+import { usePostPagination } from '@/components/common/PostPagination';
+import { POST_PAGE_SIZE, offsetPage } from '@/components/common/postPager';
 import { useEffect, useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { Search } from 'lucide-react';
-import { FlatPostCard } from '@/components/common/FlatPostCard';
+import { FlatPostList } from '@/components/common/FlatPostList';
 import type { PartialPost } from '@/lib/graphql/types';
 import { searchPosts } from '@/lib/graphql/v3';
 import styles from './SearchView.module.css';
@@ -13,8 +15,6 @@ export type SearchViewProps = {
   initialPosts: PartialPost[];
 };
 
-const PAGE_LIMIT = 20;
-
 export function SearchView({
   initialQuery,
   username,
@@ -23,15 +23,17 @@ export function SearchView({
 }: SearchViewProps) {
   const navigate = useNavigate();
   const [keyword, setKeyword] = useState(initialQuery);
-  const [posts, setPosts] = useState<PartialPost[]>(initialPosts);
-  const [count, setCount] = useState(initialCount);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const listKey = JSON.stringify([username, initialQuery]);
+  const { posts, loading, pagination, total } = usePostPagination(
+    listKey,
+    offsetPage(initialPosts, 0, initialPosts.length, initialCount),
+    async offset => {
+      const page = await searchPosts({ keyword: initialQuery.trim(), username, offset, limit: POST_PAGE_SIZE });
+      return offsetPage(page.posts, offset, page.posts.length, page.count);
+    },
+  );
 
-  useEffect(() => {
-    setKeyword(initialQuery);
-    setPosts(initialPosts);
-    setCount(initialCount);
-  }, [initialQuery, initialPosts, initialCount]);
+  useEffect(() => setKeyword(initialQuery), [initialQuery]);
 
   useEffect(() => {
     const trimmed = keyword.trim();
@@ -48,27 +50,6 @@ export function SearchView({
     }, 300);
     return () => clearTimeout(timer);
   }, [keyword, initialQuery, username, navigate]);
-
-  const hasMore = posts.length < count;
-
-  const handleLoadMore = async () => {
-    if (loadingMore || !hasMore || !initialQuery.trim()) return;
-    setLoadingMore(true);
-    try {
-      const next = await searchPosts({
-        keyword: initialQuery.trim(),
-        username,
-        offset: posts.length,
-        limit: PAGE_LIMIT,
-      });
-      setPosts((prev) => [...prev, ...next.posts]);
-      setCount(next.count);
-    } catch {
-      // ignore
-    } finally {
-      setLoadingMore(false);
-    }
-  };
 
   return (
     <main className={styles.main}>
@@ -87,29 +68,14 @@ export function SearchView({
       {initialQuery.trim() ? (
         <>
           <p className={styles.count}>
-            총 <b>{count.toLocaleString()}개</b>의 포스트를 찾았습니다.
+            총 <b>{(total ?? initialCount).toLocaleString()}개</b>의 포스트를 찾았습니다.
           </p>
           {posts.length === 0 ? (
             <div className={styles.empty}>검색 결과가 없습니다.</div>
           ) : (
             <>
-              <div>
-                {posts.map((post, index) => (
-                  <FlatPostCard key={post.id} post={post} index={index} hideUser={Boolean(username)} />
-                ))}
-              </div>
-              {hasMore && (
-                <div className={styles.moreWrap}>
-                  <button
-                    type="button"
-                    className={styles.moreButton}
-                    disabled={loadingMore}
-                    onClick={() => void handleLoadMore()}
-                  >
-                    {loadingMore ? '불러오는 중...' : '더 보기'}
-                  </button>
-                </div>
-              )}
+              <FlatPostList key={listKey} posts={posts} loading={loading} hideUser={Boolean(username)} />
+              {pagination}
             </>
           )}
         </>

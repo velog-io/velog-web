@@ -14,11 +14,11 @@ const post = {
 
 test('discovery documents bypass enforced Turnstile and SSR for GET and HEAD', async () => {
   const env = { TURNSTILE_GATE_MODE: 'enforce', TURNSTILE_GATE_SECRET: 'secret', TURNSTILE_SECRET_KEY: 'key',
-    TURNSTILE_SITE_KEY: 'site', TURNSTILE_GATE_COUNTRIES: 'SG' };
+    TURNSTILE_SITE_KEY: 'site', TURNSTILE_GATE_COUNTRIES: '*' };
   for (const path of ['/robots.txt', '/llms.txt']) {
     const robots = path === '/robots.txt';
     for (const method of ['GET', 'HEAD']) {
-      const request = new Request('https://velog.io' + path, { method, headers: { 'cf-ipcountry': 'SG' } });
+      const request = new Request('https://velog.io' + path, { method });
       const res = await handleRequest(request, false, ssr, { env });
       expect(res.status).toBe(200);
       expect(res.headers.get('content-type')).toBe(robots ? 'text/plain; charset=utf-8' : 'text/markdown; charset=utf-8');
@@ -35,7 +35,7 @@ test('discovery documents bypass enforced Turnstile and SSR for GET and HEAD', a
         }
         expect(text).toContain('Allow: /\n');
         for (const route of ['write', 'saves', 'setting', 'lists', 'notifications', 'register', 'email-login',
-          'email-change', 'post-stats', 'api/', 'proxy/', 'demo/', 'success']) {
+          'email-change', 'stats', 'post-stats', 'api/', 'proxy/', 'demo/', 'success']) {
           expect(text).toContain('Disallow: /' + route + '\n');
         }
         expect(text).toContain('Sitemap: https://velog.io/sitemaps/sitemap-index.xml');

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { usePostPagination } from '@/components/common/PostPagination';
+import { POST_PAGE_SIZE, cursorPage } from '@/components/common/postPager';
 import { Link } from '@tanstack/react-router';
 import { PostCardGrid } from '@/components/common/PostCardGrid';
 import { getReadingList } from '@/lib/graphql/post';
@@ -10,33 +11,10 @@ export type ReadingListViewProps = {
   initialPosts: PartialPost[];
 };
 
-const PAGE_LIMIT = 20;
-
 export function ReadingListView({ type, initialPosts }: ReadingListViewProps) {
-  const [posts, setPosts] = useState<PartialPost[]>(initialPosts);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [hasMore, setHasMore] = useState(initialPosts.length >= PAGE_LIMIT);
-
-  useEffect(() => {
-    setPosts(initialPosts);
-    setHasMore(initialPosts.length >= PAGE_LIMIT);
-  }, [initialPosts, type]);
-
-  const handleLoadMore = async () => {
-    if (loadingMore || !hasMore) return;
-    const cursor = posts[posts.length - 1]?.id;
-    if (!cursor) return;
-    setLoadingMore(true);
-    try {
-      const next = await getReadingList({ type, cursor, limit: PAGE_LIMIT });
-      setPosts((prev) => [...prev, ...next]);
-      setHasMore(next.length >= PAGE_LIMIT);
-    } catch {
-      setHasMore(false);
-    } finally {
-      setLoadingMore(false);
-    }
-  };
+  const { posts, loading, pagination } = usePostPagination(type, cursorPage(initialPosts), async cursor =>
+    cursorPage(await getReadingList({ type, cursor, limit: POST_PAGE_SIZE })),
+  );
 
   return (
     <main className={styles.main}>
@@ -63,19 +41,8 @@ export function ReadingListView({ type, initialPosts }: ReadingListViewProps) {
         </div>
       ) : (
         <>
-          <PostCardGrid posts={posts} />
-          {hasMore && (
-            <div className={styles.moreWrap}>
-              <button
-                type="button"
-                className={styles.moreButton}
-                disabled={loadingMore}
-                onClick={handleLoadMore}
-              >
-                {loadingMore ? '불러오는 중...' : '더 보기'}
-              </button>
-            </div>
-          )}
+          <PostCardGrid posts={posts} loading={loading} />
+          {pagination}
         </>
       )}
     </main>

@@ -5,7 +5,7 @@
   line-height: 1.5;
 }
 
-.card:first-child {
+.card.first {
   padding-top: 0;
 }
 

@@ -326,6 +326,25 @@ describe('proxy boundaries', () => {
     expect(response.status).toBe(403);
   });
 
+  test('forwards only known read-only cache feeds and preserves pagination', async () => {
+    const base = 'http://localhost/proxy/cache/api/';
+    const calls: string[] = [];
+    const fetchImpl = async (input: RequestInfo | URL) => {
+      calls.push(String(input));
+      return Response.json([]);
+    };
+    const paths = [
+      'posts?cursor=a%2Bb', 'curated-posts?cursor=x', 'trending-posts?timeframe=week&limit=20&offset=20',
+      'tag-posts?tag=react&limit=20', 'sponsored-feeds',
+    ];
+    for (const path of paths) {
+      expect((await handleLocalProxy(new Request(base + path), { fetchImpl })).status).toBe(200);
+    }
+    expect((await handleLocalProxy(new Request(base + 'posts/other'), { fetchImpl })).status).toBe(404);
+    expect((await handleLocalProxy(new Request(base + 'posts', { method: 'POST' }), { fetchImpl })).status).toBe(405);
+    expect(calls).toEqual(paths.map(path => 'https://cache.velcdn.com/api/' + path));
+  });
+
   test('cache strips credentials in both directions and ignores upstream CORS', async () => {
     const response = await handleLocalProxy(new Request('http://localhost/proxy/cache/api/trending-posts', {
       headers: { Cookie: 'access_token=a', Authorization: 'Bearer test' },
@@ -357,6 +376,30 @@ describe('proxy boundaries', () => {
         'access_token=; Max-Age=0; Secure; HttpOnly; SameSite=None',
       ]);
     }
+  });
+
+  test('forwards multipart post images and session cookies only to the v3 upload path', async () => {
+    const url = 'http://localhost/proxy/v3/api/files/v3/upload';
+    const form = new FormData();
+    const size = 15 * 1024 * 1024;
+    form.append('image', new File([new Uint8Array(size)], 'test.png', { type: 'image/png' }));
+    form.append('type', 'post');
+    const cookies = 'access_token=a; refresh_token=b';
+    const req = new Request(url, { method: 'POST', headers: { Cookie: cookies }, body: form });
+    const res = await handleLocalProxy(req, {
+      fetchImpl: async (input, init) => {
+        const upstream = new Request(input, init);
+        expect(upstream.url).toBe('https://v3.velog.io/api/files/v3/upload');
+        expect(upstream.headers.get('cookie')).toBe(cookies);
+        const body = await upstream.formData();
+        expect((body.get('image') as File).size).toBe(size);
+        expect(body.get('type')).toBe('post');
+        return Response.json({ path: 'https://velog.velcdn.com/images/test.png' });
+      },
+    });
+    expect(res.status).toBe(200);
+    expect((await handleLocalProxy(new Request(url))).status).toBe(405);
+    expect((await handleLocalProxy(new Request(url + '/other'))).status).toBe(404);
   });
 
   test('rejects oversized declared and streamed requests', async () => {

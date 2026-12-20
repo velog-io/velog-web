@@ -12,6 +12,8 @@ create_dns_record = false
 # alb_ingress_cidrs = ["0.0.0.0/0", "::/0"]
 
 image_tag   = "latest"
+# Pre-create the seven GA4, GeoIP and Turnstile SSM parameters under /<name_prefix>/
+# listed in infra/README.md. Use secrets below to override ARNs or add other secrets.
 environment = {}
 secrets     = {}
 
@@ -37,7 +39,7 @@ max_capacity       = 10
 # enable_request_scaling = true
 # requests_per_target = 1000
 
-enable_github_oidc = true
-github_repository  = "OWNER/REPO"
+enable_github_oidc = false
+github_repository  = "velog-io/velog-web"
 github_branch      = "main"
 # github_oidc_provider_arn = "arn:aws:iam::111122223333:oidc-provider/token.actions.githubusercontent.com"

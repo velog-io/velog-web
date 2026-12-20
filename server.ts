@@ -4,6 +4,7 @@ import { handleCachePurge, type CachePurgeOptions } from './src/server/cachePurg
 import { compressResponse } from './src/server/compression';
 import { createCrawlerLookup } from './src/server/crawlerLookup';
 import { discoveryResponse, markdownResponse, type GeoOptions } from './src/server/geoEndpoints';
+import { createCountryLookup } from './src/server/geoIp';
 import { serve } from 'srvx';
 import {
   handleLocalProxy,
@@ -14,7 +15,7 @@ import { applyRateLimit, type RateLimitOptions } from './src/server/rateLimit';
 import type { EnvLike } from './src/server/redisClient';
 import { proxySitemap } from './src/server/sitemap';
 import { applySsrCache, type SsrCacheOptions } from './src/server/ssrCache';
-import { handleTurnstileGate, isPostDetailPath, type FetchLike, type TurnstileGateOptions } from './src/server/turnstileGate';
+import { handleTurnstileGate, isPostDetailPath, resolveGateConfig, type FetchLike, type TurnstileGateOptions } from './src/server/turnstileGate';
 
 const CLIENT_DIR = path.resolve(process.cwd(), 'dist/client');
 const PUBLIC_DIR = path.resolve(process.cwd(), 'public');
@@ -115,6 +116,18 @@ export async function handleRequest(
   options: HandleRequestOptions = {},
 ) {
   const url = new URL(request.url);
+  const response = await routeRequest(request, proxyMode, ssrHandler, options, url);
+  // The SSR cache is shared across hosts. Apply host policy only to the outgoing response.
+  if (url.hostname.replace(/\.$/, '') !== 'canary.velog.io') return response;
+  const robots = response.headers.get('X-Robots-Tag');
+  if (robots && /\bnoindex\b/i.test(robots)) return response;
+  return withExtraHeaders(response, { 'X-Robots-Tag': robots ? robots + ', noindex' : 'noindex' });
+}
+
+async function routeRequest(
+  request: Request, proxyMode: boolean, ssrHandler: SsrHandler,
+  options: HandleRequestOptions, url: URL,
+) {
   let decodedPath: string;
   try {
     decodedPath = decodeURIComponent(url.pathname);
@@ -166,11 +179,16 @@ async function dispatch(
   }
 
   // Turnstile runs before the SSR cache so a challenge can never be stored or replayed as post HTML.
-  const challenged = await handleTurnstileGate(request, { ...options.turnstile, env });
+  const gateOptions = { ...options.turnstile, env };
+  const challenged = await handleTurnstileGate(request, gateOptions);
   if (challenged) return challenged;
 
   const limit = await applyRateLimit(request, { ...options.rateLimit, env });
-  if (limit.limited) return limit.response;
+  if (limit.limited) {
+    const blocked = await handleTurnstileGate(request, gateOptions, limit.response);
+    if (blocked) return blocked;
+  }
+  const limitHeaders = limit.limited ? undefined : limit.headers;
   if (sitemap) return proxySitemap(request, decodedPath.slice('/sitemap/'.length));
 
   const markdown = await markdownResponse(request, url.pathname, options.geo);
@@ -183,17 +201,20 @@ async function dispatch(
   if (!markdown && isPostDetailPath(url.pathname) && /^text\/html\b/i.test(response.headers.get('content-type') ?? '')) {
     const vary = response.headers.get('vary');
     if (!vary?.split(',').some(name => ['accept', '*'].includes(name.trim().toLowerCase()))) {
-      return withExtraHeaders(response, { ...limit.headers, Vary: vary ? vary + ', Accept' : 'Accept' });
+      return withExtraHeaders(response, { ...limitHeaders, Vary: vary ? vary + ', Accept' : 'Accept' });
     }
   }
-  return limit.headers ? withExtraHeaders(response, limit.headers) : response;
+  return limitHeaders ? withExtraHeaders(response, limitHeaders) : response;
 }
 
-export function productionOptions(env: EnvLike, fetchRanges?: FetchLike): HandleRequestOptions {
+export async function productionOptions(env: EnvLike, fetchRanges?: FetchLike): Promise<HandleRequestOptions> {
+  const gate = resolveGateConfig(env);
   return {
     env,
     turnstile: {
-      isVerifiedCrawler: env.TURNSTILE_GATE_VERIFY_CRAWLERS === 'true' ? createCrawlerLookup(fetchRanges) : undefined,
+      lookupCountry: gate.mode !== 'off' && !gate.countries.includes('*')
+        ? await createCountryLookup(env) : undefined,
+      isVerifiedCrawler: createCrawlerLookup(fetchRanges),
     },
   };
 }
@@ -201,12 +222,16 @@ export function productionOptions(env: EnvLike, fetchRanges?: FetchLike): Handle
 if (import.meta.main) {
   const { default: ssrHandler }: { default: SsrHandler } = await import(SERVER_ENTRY);
   const { port, hostname, proxyMode } = serverConfig(process.env);
-  const options = productionOptions(process.env);
+  const options = await productionOptions(process.env);
   const server = serve({
     gracefulShutdown: false,
     port,
     hostname,
-    fetch: (request) => handleRequest(request, proxyMode, ssrHandler, options),
+    fetch: (request) => {
+      // GA can exceed Bun's default idle timeout on a cold report.
+      if (new URL(request.url).pathname === '/api/stats') request.runtime?.bun?.server.timeout(request, 85);
+      return handleRequest(request, proxyMode, ssrHandler, options);
+    },
   });
   let closing = false;
   async function shutdown() {

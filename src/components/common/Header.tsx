@@ -1,18 +1,17 @@
-import { getBrowserViewer } from '@/lib/currentViewer';
-import { gtag, measurementId } from '@/lib/gtag';
+import { useViewer, viewerKey } from '@/lib/currentViewer';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useRouter } from '@tanstack/react-router';
 import { Bell, ChevronDown, Search } from 'lucide-react';
 import userThumbnail from '@/assets/user-thumbnail.png';
 import { logoutApi } from '@/lib/api/auth';
-import { getNotNoticeNotificationCount, getV3CurrentUser, logoutV3, type V3CurrentUser } from '@/lib/graphql/v3';
+import { getNotNoticeNotificationCount, getV3CurrentUser, logoutV3 } from '@/lib/graphql/v3';
 import { AuthModal } from './AuthModal';
 import styles from './Header.module.css';
 
 type HeaderProps = {
   username?: string | null;
   velogTitle?: string | null;
-  initialUser?: V3CurrentUser | null;
 };
 
 function VelogWordmark() {
@@ -48,11 +47,12 @@ export async function logoutSession() {
   }
 }
 
-export function Header({ username, velogTitle, initialUser = null }: HeaderProps) {
+export function Header({ username, velogTitle }: HeaderProps) {
   const navigate = useNavigate();
   const router = useRouter();
   const [authVisible, setAuthVisible] = useState(false);
-  const [currentUser, setCurrentUser] = useState<V3CurrentUser | null>(initialUser);
+  const currentUser = useViewer();
+  const queryClient = useQueryClient();
   const [unreadCount, setUnreadCount] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -61,24 +61,16 @@ export function Header({ username, velogTitle, initialUser = null }: HeaderProps
   const searchTo = username ? '/search?username=' + encodeURIComponent(username) : '/search';
 
   useEffect(() => {
+    setUnreadCount(0);
+    if (!currentUser) return;
     let active = true;
-    getBrowserViewer()
-      .then((user) => {
-        if (!active) return;
-        setCurrentUser(user);
-        if (user) {
-          getNotNoticeNotificationCount()
-            .then((count) => {
-              if (active) setUnreadCount(count);
-            })
-            .catch(() => {});
-        }
+    getNotNoticeNotificationCount()
+      .then((count) => {
+        if (active) setUnreadCount(count);
       })
       .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
+    return () => { active = false; };
+  }, [currentUser]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -97,9 +89,10 @@ export function Header({ username, velogTitle, initialUser = null }: HeaderProps
       window.alert('로그아웃을 확인하지 못했습니다. 다시 시도해주세요.');
       return;
     }
-    gtag('config', measurementId(), { user_id: null, send_page_view: false });
-    setCurrentUser(null);
+    await queryClient.cancelQueries({ queryKey: viewerKey });
+    queryClient.setQueryData(viewerKey, null);
     setUnreadCount(0);
+    router.clearCache();
     await navigate({ to: '/' });
     await router.invalidate();
   };
@@ -164,6 +157,16 @@ export function Header({ username, velogTitle, initialUser = null }: HeaderProps
                   >
                     내 벨로그
                   </Link>
+                  <Link
+                    to="/write"
+                    className={`${styles.dropdownItem} ${styles.menuWrite}`}
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    새 글 작성
+                  </Link>
+                  <Link to="/stats" className={styles.dropdownItem} onClick={() => setMenuOpen(false)}>
+                    내 통계
+                  </Link>
                   <Link to="/saves" className={styles.dropdownItem} onClick={() => setMenuOpen(false)}>
                     임시 글
                   </Link>
@@ -183,6 +186,8 @@ export function Header({ username, velogTitle, initialUser = null }: HeaderProps
                 </div>
               )}
             </div>
+          ) : currentUser === undefined ? (
+            <span className={styles.pending} aria-label="로그인 확인 중" />
           ) : (
             <button type="button" className={styles.login} onClick={() => setAuthVisible(true)}>
               로그인

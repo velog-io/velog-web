@@ -49,7 +49,7 @@ describe('ssr cache key and eligibility', () => {
     expect(hasSessionCookie('access_token=abc')).toBe(true);
     expect(hasSessionCookie('a=1; refresh_token=')).toBe(true);
     expect(hasSessionCookie('not_access_token=1')).toBe(false);
-    for (const path of ['/write', '/write/1', '/saves', '/lists/liked', '/notifications', '/setting', '/post-stats/1', '/register', '/email-login', '/email-change', '/proxy/v3/graphql', '/api/trending-posts', '/assets/app.js', '/__challenge/verify', '/healthz', '/ads.txt', '/robots.txt', '/llms.txt', '/@a/b.md']) {
+    for (const path of ['/write', '/write/1', '/saves', '/lists/liked', '/notifications', '/setting', '/post-stats/1', '/stats', '/api/stats', '/register', '/email-login', '/email-change', '/proxy/v3/graphql', '/api/trending-posts', '/assets/app.js', '/__challenge/verify', '/healthz', '/ads.txt', '/robots.txt', '/llms.txt', '/@a/b.md']) {
       expect(isSsrBypassPath(path)).toBe(true);
     }
     expect(isSsrBypassPath('/@user/hello')).toBe(false);
@@ -58,6 +58,22 @@ describe('ssr cache key and eligibility', () => {
 });
 
 describe('applySsrCache', () => {
+  test('session HTML always bypasses shared storage and the browser cache', async () => {
+    const cache = memoryStore();
+    const url = 'http://localhost/@user/post';
+    const guest = () => applySsrCache(new Request(url), async () => html('anonymous'), { store: cache.store });
+    expect(await (await guest()).text()).toBe('anonymous');
+    for (const cookie of ['access_token=owner', 'refresh_token=reader']) {
+      const request = new Request(url, { headers: { cookie } });
+      const page = await applySsrCache(request, async () => html('personalized'), { store: cache.store });
+      expect(page.headers.get('cache-control')).toBe('private, no-store');
+      expect(page.headers.get('x-velog-cache')).toBe('BYPASS');
+      expect(await page.text()).toBe('personalized');
+    }
+    expect(cache.stats()).toEqual({ gets: 1, sets: 1 });
+    expect(await (await guest()).text()).toBe('anonymous');
+  });
+
   test('MISS then HIT for anonymous HTML and serves HEAD without rewriting', async () => {
     const cache = memoryStore();
     let rendered = 0;
