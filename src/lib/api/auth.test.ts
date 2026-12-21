@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import {
   emailCodeLogin,
   getRegisterToken,
+  getSocialProfile,
   getSocialRedirectUrl,
   localEmailRegister,
   logoutApi,
@@ -55,6 +56,17 @@ describe('auth api', () => {
     const calls = mockFetch({ registered: true });
     await sendAuthEmail('user@velog.io');
     expect(calls[0]?.init.credentials).toBe('include');
+  });
+
+  test('social signup uses the API host cookie for both profile and submission', async () => {
+    (globalThis as { window?: unknown }).window = {};
+    const calls = mockFetch({ email: 'user@example.com', name: '테스트' });
+    const profile = await getSocialProfile();
+    await socialRegister({ displayName: profile.name, username: 'tester', shortBio: '' });
+    expect(calls.map(({ url, init }) => [url, init.method, init.credentials])).toEqual([
+      ['https://v2.velog.io/api/v2/auth/social/profile', 'GET', 'include'],
+      ['https://v2.velog.io/api/v2/auth/social/register', 'POST', 'include'],
+    ]);
   });
 
   test('getRegisterToken and emailCodeLogin hit the code endpoint', async () => {

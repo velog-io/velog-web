@@ -1,12 +1,11 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { viewerKey } from '@/lib/currentViewer';
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { localEmailRegister, socialRegister } from '@/lib/api/auth';
+import { getSocialProfile, localEmailRegister, socialRegister } from '@/lib/api/auth';
 import styles from './AuthPages.module.css';
 
 export type RegisterViewProps = {
-  code?: string;
   isSocial: boolean;
   initialEmail: string;
   initialDisplayName: string;
@@ -14,6 +13,53 @@ export type RegisterViewProps = {
   registerToken: string | null;
   tokenError: string | null;
 };
+
+export function SocialRegisterView() {
+  // The OAuth callback sets a host-only register_token on v2.velog.io.
+  // Only the browser can send it to the profile and registration endpoints.
+  const { data: profile, isPending, refetch } = useQuery({
+    queryKey: ['social-registration-profile'],
+    queryFn: () => getSocialProfile(),
+    enabled: typeof window !== 'undefined',
+    retry: false,
+    gcTime: 0,
+    staleTime: Infinity,
+  });
+
+  if (!profile) {
+    return (
+      <main className={styles.main}>
+        <h1 className={styles.heading}>환영합니다!</h1>
+        {isPending ? (
+          <p role="status" className={styles.sub}>소셜 로그인 정보를 불러오는 중입니다.</p>
+        ) : (
+          <>
+            <p role="alert" className={styles.error}>
+              소셜 로그인 정보를 불러오지 못했습니다. 문제가 계속되면 다시 로그인해주세요.
+            </p>
+            <div className={styles.actions}>
+              <Link to="/" className={styles.homeLink}>홈으로 이동</Link>
+              <button type="button" className={styles.submitBtn} onClick={() => void refetch()}>
+                다시 시도
+              </button>
+            </div>
+          </>
+        )}
+      </main>
+    );
+  }
+
+  return (
+    <RegisterView
+      isSocial
+      initialEmail={profile.email ?? ''}
+      initialDisplayName={profile.name ?? ''}
+      initialUsername={profile.username ?? ''}
+      registerToken={null}
+      tokenError={null}
+    />
+  );
+}
 
 export function RegisterView({
   isSocial,

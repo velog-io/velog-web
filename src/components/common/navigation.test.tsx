@@ -4,7 +4,7 @@ import { renderToString } from 'react-dom/server';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { DEMO_POST } from '@/lib/graphql/demoPost';
 import { PostHead } from '@/features/post/PostHead';
-import { isSocialRegistration } from '@/routes/register';
+import { isSocialRegistration, Route as Register } from '@/routes/register';
 import { Route as Profile } from '@/routes/$username/index';
 import { Route as Tag } from '@/routes/tags/$tag';
 import { FlatPostCard } from './FlatPostCard';
@@ -12,6 +12,14 @@ import { FlatPostCard } from './FlatPostCard';
 test('recognizes parsed social callbacks and rejects false or unsupported values', () => {
   for (const value of [1, '1', true, 'true']) expect(isSocialRegistration(value)).toBe(true);
   for (const value of [0, '0', false, 'false', undefined, 2]) expect(isSocialRegistration(value)).toBe(false);
+});
+
+test('social callbacks skip the web server loader even when a code is present', async () => {
+  const loader = Register.options.loader!;
+  if (typeof loader !== 'function') throw new Error('Expected registration loader');
+  for (const code of [undefined, 'ignored']) {
+    expect(await loader({ deps: { social: true, code } } as Parameters<typeof loader>[0])).toBeNull();
+  }
 });
 
 test('profile navigation redirects and router-decoded tags keep literal escapes', () => {
