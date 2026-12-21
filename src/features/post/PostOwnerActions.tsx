@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useRouter } from '@tanstack/react-router';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
-import { STATS_ENABLED } from '@/features/stats/availability';
 import { removePost } from '@/lib/graphql/post';
 import styles from './PostHead.module.css';
 
@@ -24,11 +23,11 @@ export function PostOwnerActions({ postId, username }: { postId: string; usernam
 
   return (
     <div className={styles.ownerActions}>
-      {STATS_ENABLED && <Link to="/post-stats/$postId" params={{ postId }}>통계</Link>}
       <Link to="/write" search={{ id: postId }} disabled={status === 'removing'}>수정</Link>
       <button type="button" disabled={status === 'removing'} onClick={() => setStatus('confirm')}>
         {status === 'removing' ? '삭제 중…' : '삭제'}
       </button>
+      <Link to="/stats" search={{ postId }} disabled={status === 'removing'}>통계</Link>
       {status === 'failed' && <span role="alert">삭제 결과를 확인하지 못했습니다.</span>}
       <ConfirmModal
         visible={status === 'confirm'}

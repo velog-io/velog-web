@@ -1,6 +1,5 @@
 import { optimizeImage } from '@/lib/optimizeImage';
 import { useViewer, viewerKey } from '@/lib/currentViewer';
-import { STATS_ENABLED } from '@/features/stats/availability';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useRouter } from '@tanstack/react-router';
@@ -166,11 +165,9 @@ export function Header({ username, velogTitle }: HeaderProps) {
                   >
                     새 글 작성
                   </Link>
-                  {STATS_ENABLED && (
-                    <Link to="/stats" className={styles.dropdownItem} onClick={() => setMenuOpen(false)}>
-                      내 통계
-                    </Link>
-                  )}
+                  <Link to="/stats" search={{}} className={styles.dropdownItem} onClick={() => setMenuOpen(false)}>
+                    내 통계
+                  </Link>
                   <Link to="/saves" className={styles.dropdownItem} onClick={() => setMenuOpen(false)}>
                     임시 글
                   </Link>

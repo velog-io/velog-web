@@ -3,7 +3,6 @@ import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { AppProviders } from '@/providers/AppProviders';
-import { STATS_ENABLED } from '@/features/stats/availability';
 import { DEMO_POST } from '@/lib/graphql/demoPost';
 import { PostHead } from './PostHead';
 import { PostViewer } from './PostViewer';
@@ -57,13 +56,15 @@ test('hiding the rail for the sidebar ad leaves the mobile like button', async (
 test('only the author gets post controls in place of follow', async () => {
   const own = await markup(<PostHead {...headProps} isAuthor />);
   expect(own).toContain(`href="/write?id=${DEMO_POST.id}"`);
-  expect(own.includes(`href="/post-stats/${DEMO_POST.id}"`)).toBe(STATS_ENABLED);
   expect(own).toContain('>삭제</button>');
+  const statsLink = `href="/stats?postId=${DEMO_POST.id}"`;
+  expect(own.indexOf(statsLink)).toBeGreaterThan(own.indexOf('>삭제</button>'));
   expect(own).not.toContain('팔로우');
   const reader = await markup(<PostHead {...headProps} />);
   expect(reader).toContain('팔로우');
   expect(reader).not.toContain('>삭제</button>');
   expect(reader).not.toContain('/write?id=');
+  expect(reader).not.toContain('/stats');
 });
 
 test('a pending viewer sees neither follow nor author controls during SSR', async () => {
