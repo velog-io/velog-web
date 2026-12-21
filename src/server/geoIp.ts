@@ -1,61 +1,12 @@
+import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { AddressNotFoundError, Reader, ValueError } from '@maxmind/geoip2-node';
-import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { mkdir } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
-import { promisify } from 'node:util';
+import { resolve } from 'node:path';
 import type { EnvLike } from './redisClient';
 
-const run = promisify(execFile);
-const edition = 'GeoLite2-Country';
-const directory = resolve('.geoip');
-const database = join(directory, edition + '.mmdb');
+const objectKey = 'GeoLite2-Country.mmdb';
 const day = 24 * 60 * 60 * 1000;
 
-export async function updateCountryDatabase(env: EnvLike) {
-  const account = env.GEOIPUPDATE_ACCOUNT_ID?.trim();
-  const key = env.GEOIPUPDATE_LICENSE_KEY?.trim();
-  if (!account || !key) {
-    throw new Error('GeoIP update requires GEOIPUPDATE_ACCOUNT_ID and GEOIPUPDATE_LICENSE_KEY');
-  }
-  await mkdir(directory, { recursive: true, mode: 0o700 });
-  const local = join(directory, 'bin', 'geoipupdate');
-  try {
-    await run(existsSync(local) ? local : 'geoipupdate', ['-f', '/dev/null', '-d', directory], {
-      timeout: 60_000,
-      env: {
-        PATH: env.PATH,
-        GEOIPUPDATE_ACCOUNT_ID: account,
-        GEOIPUPDATE_LICENSE_KEY: key,
-        GEOIPUPDATE_EDITION_IDS: edition,
-      },
-    });
-  } catch (error) {
-    // Never log command output, which may include credentials or signed download URLs.
-    const { code, stderr } = error as NodeJS.ErrnoException & { stderr?: string };
-    if (/\b401\b/.test(stderr ?? '')) {
-      throw new Error('MaxMind authentication failed (401). New keys may take up to five minutes to activate. Check the account ID and license key.');
-    }
-    if (/\b429\b/.test(stderr ?? '')) {
-      throw new Error('MaxMind download limit reached (429). Check the account quota before retrying.');
-    }
-    throw new Error(`geoipupdate failed (${code ?? 'timeout'}). Check the executable, MaxMind credentials and network.`);
-  }
-}
-
-export async function createCountryLookup(env: EnvLike) {
-  const external = env.GEOIP_COUNTRY_DB_PATH?.trim();
-  const file = external || database;
-  const autoUpdate = !external && Boolean(env.GEOIPUPDATE_ACCOUNT_ID || env.GEOIPUPDATE_LICENSE_KEY);
-  const refresh = () => updateCountryDatabase(env).catch(error => console.warn('[velog-web]', error.message));
-  if (autoUpdate && !existsSync(file)) await updateCountryDatabase(env);
-  else if (autoUpdate) await refresh();
-
-  const reader = await Reader.open(file, {
-    watchForUpdates: true,
-    watchForUpdatesNonPersistent: true,
-    watchForUpdatesErrorHook: () => console.warn('[velog-web] Invalid GeoIP update, keeping previous database'),
-  });
+function countryLookup(reader: ReturnType<typeof Reader.openBuffer>) {
   const lookup = (ip: string): string | null => {
     if (ip === 'unknown') return null;
     try {
@@ -65,14 +16,49 @@ export async function createCountryLookup(env: EnvLike) {
       throw error;
     }
   };
-  // A valid MMDB of the wrong edition must fail before the server accepts traffic.
+  // Check the edition before accepting traffic or replacing the active reader.
   lookup('127.0.0.1');
-
-  if (autoUpdate) setInterval(refresh, day).unref();
   return lookup;
 }
 
-if (import.meta.main) {
-  await updateCountryDatabase(process.env);
-  console.log('[velog-web] GeoLite2 Country is up to date');
+export function openCountryBuffer(data: Uint8Array) {
+  return countryLookup(Reader.openBuffer(Buffer.from(data)));
+}
+
+function s3Loader(bucket: string, region: string | undefined) {
+  const client = new S3Client({ region });
+  return async () => {
+    const result = await client.send(new GetObjectCommand({ Bucket: bucket, Key: objectKey }), {
+      abortSignal: AbortSignal.timeout(15_000),
+    });
+    if (!result.Body) throw new Error('Empty GeoIP object');
+    return result.Body.transformToByteArray();
+  };
+}
+
+export async function createCountryLookup(
+  env: EnvLike,
+  load = s3Loader,
+  schedule: (refresh: () => Promise<void>) => void = refresh => setInterval(refresh, day).unref(),
+) {
+  const external = env.GEOIP_COUNTRY_DB_PATH?.trim();
+  const bucket = env.GEOIP_BUCKET?.trim();
+  if (external || !bucket) {
+    return countryLookup(await Reader.open(external || resolve('.geoip', objectKey), {
+      watchForUpdates: true,
+      watchForUpdatesNonPersistent: true,
+      watchForUpdatesErrorHook: () => console.warn('[velog-web] Invalid GeoIP update, keeping previous database'),
+    }));
+  }
+
+  const download = load(bucket, env.AWS_REGION);
+  let lookup = openCountryBuffer(await download());
+  schedule(async () => {
+    try {
+      lookup = openCountryBuffer(await download());
+    } catch {
+      console.warn('[velog-web] GeoIP S3 refresh failed, keeping previous database');
+    }
+  });
+  return (ip: string) => lookup(ip);
 }

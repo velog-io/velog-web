@@ -1,0 +1,65 @@
+name: Refresh GeoLite2 Country
+on:
+  schedule:
+    # 09:17 Asia/Seoul
+    - cron: '17 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: velog-web-geoip
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.repository == 'velog-io/velog-web' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BUCKET: ${{ vars.GEOIP_BUCKET }}
+      KEY: GeoLite2-Country.mmdb
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - name: Install validator and pinned updater
+        run: |
+          bun install --frozen-lockfile --production --ignore-scripts
+          mkdir -p .geoip/bin
+          image=ghcr.io/maxmind/geoipupdate:v8.0.0@sha256:51e70dd6f16cd3e4d845ac02d09940b10772a75b9d741427d235a78570923c1d
+          container=$(docker create "$image")
+          trap 'docker rm "$container" >/dev/null' EXIT
+          docker cp "$container:/usr/bin/geoipupdate" .geoip/bin/geoipupdate
+          .geoip/bin/geoipupdate -V
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-region: ${{ vars.AWS_REGION }}
+          role-to-assume: ${{ vars.GEOIP_UPDATE_ROLE_ARN }}
+          mask-aws-account-id: true
+      - name: Update and publish only a changed, validated Country database
+        run: |
+          set -euo pipefail
+          umask 077
+          file=".geoip/$KEY"
+          etag=$(aws s3api get-object --bucket "$BUCKET" --key "$KEY" --query ETag --output text "$file")
+          before=$(sha256sum "$file")
+          (
+            GEOIPUPDATE_ACCOUNT_ID=$(aws ssm get-parameter --name /velog-web/GEOIPUPDATE_ACCOUNT_ID --with-decryption --query Parameter.Value --output text)
+            GEOIPUPDATE_LICENSE_KEY=$(aws ssm get-parameter --name /velog-web/GEOIPUPDATE_LICENSE_KEY --with-decryption --query Parameter.Value --output text)
+            echo "::add-mask::$GEOIPUPDATE_ACCOUNT_ID"
+            echo "::add-mask::$GEOIPUPDATE_LICENSE_KEY"
+            export GEOIPUPDATE_ACCOUNT_ID GEOIPUPDATE_LICENSE_KEY
+            bun run geoip:update
+          )
+          if [[ "$before" == "$(sha256sum "$file")" ]]; then
+            echo "Country database is current"
+            exit 0
+          fi
+          aws s3api put-object --bucket "$BUCKET" --key "$KEY" --body "$file" \
+            --if-match "$etag" --checksum-algorithm SHA256 >/dev/null

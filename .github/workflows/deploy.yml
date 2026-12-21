@@ -74,19 +74,28 @@ jobs:
             VITE_API_CACHE_HOST=${{ vars.VITE_API_CACHE_HOST || 'https://cache.velcdn.com' }}
             VITE_SITE_URL=${{ vars.VITE_SITE_URL || 'https://velog.io' }}
             VITE_TURNSTILE_SITE_KEY=${{ vars.VITE_TURNSTILE_SITE_KEY }}
-      - name: Download the service's active revision
+      - name: Prepare the active revision for S3-only GeoIP reads
+        env:
+          GEOIP_BUCKET: ${{ vars.GEOIP_BUCKET }}
+          CONTAINER: ${{ vars.ECS_CONTAINER_NAME }}
         if: ${{ !inputs.dry_run }}
         run: |
-          set -o pipefail
+          set -euo pipefail
+          : "${GEOIP_BUCKET:?Missing GEOIP_BUCKET}" "${CONTAINER:?Missing ECS_CONTAINER_NAME}"
           current=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
             --query 'services[0].taskDefinition' --output text)
           [[ "$current" == */"$FAMILY":* ]]
           # Resize once when upgrading from velog-web:12. Later deploys inherit the active size.
           aws ecs describe-task-definition --task-definition "$current" \
-            --query taskDefinition --output json | jq -e '
+            --query taskDefinition --output json | jq -e --arg bucket "$GEOIP_BUCKET" --arg container "$CONTAINER" '
               if .family == "velog-web" and .revision == 12 and .cpu == "1024" and .memory == "2048"
               then .cpu = "2048" | .memory = "4096"
               else . end
+              | (.containerDefinitions[] | select(.name == $container)) |= (
+                  .secrets = [ .secrets[]? | select(.name | startswith("GEOIPUPDATE_") | not) ]
+                  | .environment = ([ .environment[]? | select(.name | startswith("GEOIP") | not) ]
+                      + [{name: "GEOIP_BUCKET", value: $bucket}])
+                )
             ' > task.json
       - uses: aws-actions/amazon-ecs-render-task-definition@v1
         if: ${{ !inputs.dry_run }}

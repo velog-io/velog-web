@@ -21,7 +21,7 @@ cp -n terraform.tfvars.example terraform.tfvars
 
 ## GA4 통계
 
-ECS 태스크를 시작하기 전에 `/<name_prefix>/` 아래에 숫자형 `GA_PROPERTY_ID`, 해당 속성을 읽을 수 있는 서비스 계정의 `GA_CLIENT_EMAIL`과 `GA_PRIVATE_KEY`를 SSM SecureString으로 등록한다. 아래 GeoIP·Turnstile 설정까지 총 8개가 필요하다. Terraform은 실행 역할에 해당 경로의 읽기 권한을 부여하고 태스크 정의에는 ARN만 넣는다. 로컬 전용 `VELOG_STATS_ENV_FILE`과 공개 측정 ID는 이 용도로 사용할 수 없다.
+ECS 태스크를 시작하기 전에 `/<name_prefix>/` 아래에 숫자형 `GA_PROPERTY_ID`, 해당 속성을 읽을 수 있는 서비스 계정의 `GA_CLIENT_EMAIL`과 `GA_PRIVATE_KEY`를 SSM SecureString으로 등록한다. 아래 GeoIP·Turnstile 설정까지 총 8개가 필요하다. 이 중 GeoIP 2개는 예약 작업 전용이다. 나머지 6개의 ARN만 ECS 태스크에 전달한다. 로컬 전용 `VELOG_STATS_ENV_FILE`과 공개 측정 ID는 이 용도로 사용할 수 없다.
 
 태스크 정의 변경 시 Terraform 적용 후 새 리비전의 이미지를 확인하고 ECS 서비스에 반영한다. 서비스가 `task_definition` 변경을 무시하기 때문이다. 배포 후 로그인 상태로 `/stats?days=30`에서 요약과 순위가 모두 로드되는지 확인한다.
 
@@ -29,9 +29,11 @@ ECS 태스크를 시작하기 전에 `/<name_prefix>/` 아래에 숫자형 `GA_P
 
 포스트 상세와 웹 `/graphql`의 Turnstile 인증은 클라이언트 IP로 MaxMind GeoLite2 Country DB를 조회한다. 국가 헤더는 무시한다. 태스크가 ALB에서만 트래픽을 받고 ALB가 `X-Forwarded-For`에 접속 IP를 덧붙이면 `TURNSTILE_GATE_TRUSTED_HOPS=1`을 쓴다. 직접 연결은 0이다. 별도 API 도메인은 자체 보호가 필요하다.
 
-- **ECS 최초 설정** — [첫 배포 체크리스트](../HANDOFF.md#first-ecs-gate)에 따라 `/<name_prefix>/` 아래에 `GEOIPUPDATE_ACCOUNT_ID`, `GEOIPUPDATE_LICENSE_KEY`, `TURNSTILE_GATE_SECRET`, `TURNSTILE_GATE_SITE_KEY`, `TURNSTILE_GATE_SECRET_KEY`를 SSM SecureString으로 등록한다. Terraform은 ARN과 실행 역할 권한을 구성한다. `secrets`에 같은 이름의 전체 ARN을 지정하면 기본 경로를 대체한다. [ECS는 태스크 시작 시 값을 주입한다](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/secrets-envvar-ssm-paramstore.html). 키 교체 시 새 태스크를 배포한다.
+- **인증 정보** — `/<name_prefix>/` 아래에 `GEOIPUPDATE_ACCOUNT_ID`, `GEOIPUPDATE_LICENSE_KEY`, `TURNSTILE_GATE_SECRET`, `TURNSTILE_GATE_SITE_KEY`, `TURNSTILE_GATE_SECRET_KEY`를 SSM SecureString으로 등록한다. 운영 갱신 작업은 `/velog-web/` 아래 두 GeoIP 값만 읽는다. ECS는 Turnstile과 GA4 설정만 읽으며 이 값들은 `secrets`에서 ARN을 대체할 수 있다.
+- **최초 설정** — Terraform으로 비공개 버킷과 역할을 만든 다음 검증한 Country MMDB를 버킷 루트의 `GeoLite2-Country.mmdb`에 한 번 올린다. GitHub 저장소 변수 `GEOIP_BUCKET`, `GEOIP_UPDATE_ROLE_ARN`에는 각각 Terraform 출력 `geoip_bucket`, `geoip_update_role_arn`을 등록한다. 기존 태스크에서 이전할 때는 새 배포와 롤백 가능 기간이 끝날 때까지 기존 실행 역할의 GeoIP 읽기 권한을 유지한다.
 - **페이지뷰 인증** — `TURNSTILE_GATE_SITE_KEY`와 `TURNSTILE_GATE_SECRET_KEY`는 페이지뷰 전용 위젯의 키 쌍이다. `TURNSTILE_GATE_SECRET`은 `vl_clear` 쿠키 서명에만 쓰며 위젯을 바꿔도 유지한다. 글쓰기 위젯은 기존 빌드 변수 `VITE_TURNSTILE_SITE_KEY`를 사용한다.
-- **자동 갱신** — Docker 이미지에는 [GeoIP Update](https://dev.maxmind.com/geoip/updating-databases/) 실행 파일만 포함한다. 태스크마다 최초 실행 때 DB를 받고 24시간마다 갱신한다. HTTPS 다운로드와 리디렉션을 허용한다. 태스크를 자주 교체하는 환경에서는 계정별 다운로드 한도를 확인한다.
+- **자동 갱신** — [예약 작업](../.github/workflows/geoip.yml)은 KST 매일 09시 17분에 S3의 현행 파일을 기준으로 GeoIP Update를 실행한다. 변경된 파일이 Country 조회 검증을 통과할 때만 S3에 조건부로 교체한다. 실패 시 기존 파일을 유지한다. 수동 실행도 main에서 가능하다.
+- **서버** — 배포와 태스크 시작 시 MaxMind에 접속하지 않는다. 태스크는 시작 시 S3에서 유효한 DB를 읽어야 하며 이후 24시간마다 다시 읽는다. 갱신 실패 시 메모리에 있는 직전 DB를 유지한다.
 - **외부 관리** — `GEOIP_COUNTRY_DB_PATH`에 읽기 가능한 Country MMDB 파일 경로를 지정하면 내장 다운로드를 끈다. 파일은 외부에서 주기적으로 교체한다. 리더가 변경을 감지해 다시 읽는다.
 - **로컬** — `geoipupdate`를 PATH 또는 `.geoip/bin/`에 설치하고 `.env.local`에 계정 ID와 키를 설정한다. `bun run geoip:update`로 `.geoip/GeoLite2-Country.mmdb`를 받을 수 있다. 실데이터와 키는 Git이나 이미지에 넣지 않는다.
 
@@ -58,7 +60,7 @@ Velog의 SSR HTML 캐시와 요청 횟수 제한에는 기본값인 **ElastiCach
 
 `environment.REDIS_URL`은 자동 설정을 덮어쓴다. 인증 정보가 포함된 URL은 `secrets.REDIS_URL`에 비밀 ARN으로만 지정한다. 이 경우 일반 환경 변수에는 URL을 추가하지 않는다. URL을 재정의해도 리소스는 선택한 모드대로 생성된다. 출력 `redis_mode`는 선택한 모드이며 `redis_endpoint`, `redis_port`, `redis_url`은 Terraform이 만든 캐시 기준이다. `none`이면 세 연결 값은 모두 `null`이다.
 
-**Redis 연결 설정을 변경한 뒤에는 Terraform이 만든 새 태스크 정의 리비전의 이미지를 확인하고 ECS 서비스에 수동으로 반영한다.** Terraform은 서비스의 `task_definition` 변경을 무시한다. 이후 `deploy.yml`은 서비스가 현재 사용하는 태스크 정의를 복사해 이미지만 교체하므로 반영한 설정이 유지된다.
+**Redis 연결 설정을 변경한 뒤에는 Terraform이 만든 새 태스크 정의 리비전의 이미지를 확인하고 ECS 서비스에 수동으로 반영한다.** Terraform은 서비스의 `task_definition` 변경을 무시한다. 이후 `deploy.yml`은 서비스가 현재 사용하는 태스크 정의를 복사해 이미지와 GeoIP 설정을 교체하므로 반영한 설정이 유지된다.
 
 ### Redis 월 비용 비교
 
