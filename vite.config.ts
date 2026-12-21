@@ -1,4 +1,4 @@
-import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { Readable } from 'node:stream';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { pipeline } from 'node:stream/promises';
@@ -70,12 +70,14 @@ async function proxyNodeRequest(req: IncomingMessage, res: ServerResponse): Prom
   await pipeline(stream, res);
 }
 
+const resolvePackage = createRequire(import.meta.url).resolve;
+
 export default defineConfig({
   // Use the DOM-free entries for Markdown dependencies shared with the preview worker.
   resolve: {
     alias: {
-      'hast-util-from-html-isomorphic': fileURLToPath(import.meta.resolve('hast-util-from-html-isomorphic')),
-      'decode-named-character-reference': fileURLToPath(import.meta.resolve('decode-named-character-reference')),
+      'hast-util-from-html-isomorphic': resolvePackage('hast-util-from-html-isomorphic'),
+      'decode-named-character-reference': resolvePackage('decode-named-character-reference'),
     },
   },
   plugins: [
