@@ -1,5 +1,5 @@
 import { optimizeImage } from '@/lib/optimizeImage';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Minus, Plus } from 'lucide-react';
 import { ApiError } from '@/lib/api/rest';
@@ -98,6 +98,38 @@ function useComposer(onSubmit: (value: string) => Promise<void>, isReply = false
   };
   const error = message && <p role="alert">{message}</p>;
   return { text, setText, pending, submit, error };
+}
+
+function fitComment(field: HTMLTextAreaElement) {
+  field.style.height = 'auto';
+  if (field.scrollHeight > field.clientHeight) {
+    const borders = field.offsetHeight - field.clientHeight;
+    field.style.height = `${field.scrollHeight + borders}px`;
+  }
+}
+
+function CommentTextarea(props: ComponentPropsWithoutRef<'textarea'>) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+
+  // Older browsers need an explicit measurement on edits and when lines rewrap.
+  useLayoutEffect(() => {
+    if (!CSS.supports('field-sizing', 'content')) fitComment(ref.current!);
+  }, [props.value]);
+
+  useLayoutEffect(() => {
+    if (CSS.supports('field-sizing', 'content') || typeof ResizeObserver === 'undefined') return;
+    const field = ref.current!;
+    let width = field.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (width === field.clientWidth) return;
+      width = field.clientWidth;
+      fitComment(field);
+    });
+    observer.observe(field);
+    return () => observer.disconnect();
+  }, []);
+
+  return <textarea ref={ref} maxLength={10000} rows={3} {...props} />;
 }
 
 function Avatar({ src, name }: { src: string | null | undefined; name: string }) {
@@ -203,12 +235,10 @@ function CommentBody({ comment, thread }: { comment: Comment; thread: Thread }) 
       )}
       {draft !== null && can.edit ? (
         <div className={styles.composer}>
-          <textarea
-            maxLength={10000}
+          <CommentTextarea
             autoFocus
             aria-label="댓글 수정"
             value={draft}
-            rows={Math.max(3, draft.split('\n').length)}
             disabled={pending}
             onChange={event => setDraft(event.target.value)}
           />
@@ -251,13 +281,11 @@ function CommentBody({ comment, thread }: { comment: Comment; thread: Thread }) 
             <CommentBody key={child.id} comment={child} thread={thread} />
           ))}
           <div className={styles.replyBox}>
-            <textarea
-              maxLength={10000}
+            <CommentTextarea
               value={composer.text}
               disabled={composer.pending}
               onChange={(event) => composer.setText(event.target.value)}
               placeholder="답글을 작성하세요"
-              rows={3}
             />
             {composer.error}
             <div className={styles.actions}>
@@ -327,8 +355,7 @@ export function PostComments({ postId, viewerId, authorId, comments, count, rend
     <section className={styles.comments}>
       <h2>{total}개의 댓글</h2>
       <div className={styles.composer}>
-        <textarea
-          maxLength={10000}
+        <CommentTextarea
           value={composer.text}
           disabled={composer.pending}
           onChange={(event) => composer.setText(event.target.value)}
