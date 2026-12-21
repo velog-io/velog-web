@@ -20,8 +20,6 @@ RUN bun run build --base="$ASSET_BASE_URL"
 
 FROM base AS runtime
 ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0
-COPY --from=ghcr.io/maxmind/geoipupdate:v8.0.0@sha256:51e70dd6f16cd3e4d845ac02d09940b10772a75b9d741427d235a78570923c1d /usr/bin/geoipupdate /usr/local/bin/geoipupdate
-RUN mkdir /app/.geoip && chown bun:bun /app/.geoip
 COPY --from=production-deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY public ./public

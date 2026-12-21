@@ -8,12 +8,13 @@
     "dev:live": "VITE_VELOG_LOCAL_PROXY=1 VELOG_LOCAL_PROXY=1 PORT=3000 vite dev --port 3000",
     "build": "vite build",
     "start": "bun run server.ts",
-    "geoip:update": "bun run src/server/geoIp.ts",
+    "geoip:update": "bun run scripts/updateGeoIp.ts",
     "start:live": "VITE_VELOG_LOCAL_PROXY=1 bun run build && VELOG_LOCAL_PROXY=1 PORT=3100 bun run server.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1194.0",
     "@codemirror/commands": "^6.11.0",
     "@codemirror/lang-markdown": "^6.3.2",
     "@codemirror/language": "^6.11.0",

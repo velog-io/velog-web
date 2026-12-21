@@ -41,14 +41,21 @@ run "ecs_enforces_with_ssm_references" {
     error_message = "The first ECS revision must enforce Turnstile."
   }
   assert {
+    condition = one([
+      for item in jsondecode(aws_ecs_task_definition.app.container_definitions)[0].environment :
+      item.value if item.name == "GEOIP_BUCKET"
+    ]) == aws_s3_bucket.geoip.bucket && jsondecode(aws_iam_role_policy.geoip_reader.policy).Statement[0].Action == "s3:GetObject"
+    error_message = "ECS must read GeoIP from the private bucket."
+  }
+  assert {
     condition = {
       for item in jsondecode(aws_ecs_task_definition.app.container_definitions)[0].secrets :
       item.name => item.valueFrom
       } == {
-      for name in ["GA_CLIENT_EMAIL", "GA_PRIVATE_KEY", "GA_PROPERTY_ID", "GEOIPUPDATE_ACCOUNT_ID", "GEOIPUPDATE_LICENSE_KEY", "TURNSTILE_GATE_SECRET", "TURNSTILE_GATE_SITE_KEY", "TURNSTILE_GATE_SECRET_KEY"] :
+      for name in ["GA_CLIENT_EMAIL", "GA_PRIVATE_KEY", "GA_PROPERTY_ID", "TURNSTILE_GATE_SECRET", "TURNSTILE_GATE_SITE_KEY", "TURNSTILE_GATE_SECRET_KEY"] :
       name => "arn:aws:ssm:ap-northeast-2:111122223333:parameter/velog-web/${name}"
     }
-    error_message = "ECS must resolve GA4, GeoIP and Turnstile parameters at task startup."
+    error_message = "ECS must resolve only GA4 and Turnstile parameters at task startup."
   }
   assert {
     condition = toset(jsondecode(aws_iam_role_policy.secrets[0].policy).Statement[0].Resource) == toset([
@@ -71,7 +78,7 @@ run "preserve_existing_secret_arns" {
     condition = alltrue([
       for item in jsondecode(aws_ecs_task_definition.app.container_definitions)[0].secrets :
       item.valueFrom == lookup(var.secrets, item.name, "arn:aws:ssm:ap-northeast-2:111122223333:parameter/velog-stage/${item.name}")
-    ]) && length(jsondecode(aws_ecs_task_definition.app.container_definitions)[0].secrets) == 9
+    ]) && length(jsondecode(aws_ecs_task_definition.app.container_definitions)[0].secrets) == 7
     error_message = "Custom ARNs must override defaults without dropping other secrets."
   }
   assert {

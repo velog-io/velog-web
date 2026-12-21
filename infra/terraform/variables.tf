@@ -156,8 +156,8 @@ variable "environment" {
   type    = map(string)
   default = {}
   validation {
-    condition     = length(setintersection(keys(var.environment), concat(local.task_secret_names, ["TURNSTILE_GATE_MODE"]))) == 0
-    error_message = "ECS enforces Turnstile. Set GA4, GeoIP and Turnstile credentials via secret ARNs only."
+    condition     = length(setintersection(keys(var.environment), concat(local.task_secret_names, local.geoip_parameters, ["TURNSTILE_GATE_MODE", "GEOIP_BUCKET", "GEOIP_COUNTRY_DB_PATH"]))) == 0
+    error_message = "ECS enforces Turnstile. Use secret ARNs for GA4 and Turnstile. GeoIP is managed separately."
   }
 }
 
@@ -168,7 +168,7 @@ variable "secrets" {
   validation {
     condition = alltrue([for name, arn in var.secrets :
       can(regex("^arn:aws:(ssm:[^:]+:[0-9]+:parameter/.+|secretsmanager:[^:]+:[0-9]+:secret:[^:]+)$", arn)) &&
-      !contains(concat(keys(var.environment), ["PORT", "NODE_ENV", "HOST", "TURNSTILE_GATE_MODE"]), name)
+      !contains(concat(keys(var.environment), local.geoip_parameters, ["GEOIP_BUCKET", "GEOIP_COUNTRY_DB_PATH", "PORT", "NODE_ENV", "HOST", "TURNSTILE_GATE_MODE"]), name)
     ])
     error_message = "Use full secret or parameter ARNs and distinct environment names."
   }

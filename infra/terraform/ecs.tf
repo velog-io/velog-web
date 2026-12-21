@@ -4,8 +4,6 @@ locals {
     "GA_CLIENT_EMAIL",
     "GA_PRIVATE_KEY",
     "GA_PROPERTY_ID",
-    "GEOIPUPDATE_ACCOUNT_ID",
-    "GEOIPUPDATE_LICENSE_KEY",
     "TURNSTILE_GATE_SECRET",
     "TURNSTILE_GATE_SITE_KEY",
     "TURNSTILE_GATE_SECRET_KEY",
@@ -50,7 +48,7 @@ resource "aws_ecs_task_definition" "app" {
     environment = [for name, value in merge(
       var.redis_mode != "none" && !contains(keys(var.secrets), "REDIS_URL") ? { REDIS_URL = local.redis_url } : {},
       var.environment,
-      { NODE_ENV = "production", PORT = "3000", HOST = "0.0.0.0", TURNSTILE_GATE_MODE = "enforce" }
+      { NODE_ENV = "production", PORT = "3000", HOST = "0.0.0.0", TURNSTILE_GATE_MODE = "enforce", GEOIP_BUCKET = aws_s3_bucket.geoip.bucket }
     ) : { name = name, value = value }]
     secrets = [for name, arn in local.task_secrets : { name = name, valueFrom = arn }]
     logConfiguration = {
@@ -92,7 +90,7 @@ resource "aws_ecs_service" "app" {
   }
   depends_on = [
     aws_lb_listener.https, aws_iam_role_policy_attachment.execution,
-    aws_iam_role_policy.secrets, aws_vpc_security_group_ingress_rule.task,
+    aws_iam_role_policy.secrets, aws_iam_role_policy.geoip_reader, aws_vpc_security_group_ingress_rule.task,
     aws_vpc_security_group_egress_rule.task, aws_vpc_security_group_egress_rule.alb
   ]
 }
