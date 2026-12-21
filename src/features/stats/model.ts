@@ -3,8 +3,6 @@ export type Period = typeof periods[number];
 
 export type StatsPeriod = { days: Period; startDate?: never; endDate?: never }
   | { days?: never; startDate: string; endDate: string };
-export type PeriodSearch = { days?: Period; startDate?: string; endDate?: string };
-export type StatsSearch = PeriodSearch & { slug?: string; view?: 'posts' };
 
 const dayMs = 86400000;
 export const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -34,18 +32,6 @@ export function parsePeriod(input: Record<string, unknown>): StatsPeriod | null 
   if (days == null) return { days: 30 };
   const preset = periods.find(d => d === days || String(d) === days);
   return preset ? { days: preset } : null;
-}
-
-export function periodSearch(input: Record<string, unknown>): PeriodSearch {
-  return parsePeriod(input) ?? { days: 30 };
-}
-
-export function statsSearch(input: Record<string, unknown>): StatsSearch {
-  return {
-    ...periodSearch(input),
-    view: input.view === 'posts' ? 'posts' : undefined,
-    slug: typeof input.slug === 'string' && input.slug ? input.slug : undefined,
-  };
 }
 
 export type Counts = { views: number; users: number };

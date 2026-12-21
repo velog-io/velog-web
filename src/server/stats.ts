@@ -1,5 +1,4 @@
 import { parsePeriod, type StatsResponse } from '../features/stats/model';
-import { STATS_ENABLED } from '../features/stats/availability';
 import { graphqlFetch } from '../lib/graphql/client';
 import { requestViewer } from './requestViewer';
 import { createStatsCache } from './statsCache';
@@ -25,7 +24,8 @@ function json(status: number, body: StatsResponse | { error: string }) {
   } });
 }
 
-const services = { enabled: STATS_ENABLED, requestViewer, findPost, read: createStatsCache(fetchStats) };
+// The embedded dashboard uses its own API. Keep the legacy GA reports disabled.
+const services = { enabled: false, requestViewer, findPost, read: createStatsCache(fetchStats) };
 
 export async function statsApi(request: Request, deps = services) {
   if (!deps.enabled) return json(404, { error: 'STATS_DISABLED' });

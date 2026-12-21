@@ -1,16 +1,7 @@
-import { createFileRoute } from '@tanstack/react-router';
-import { PostStatsView } from '@/features/stats/PostStatsView';
-import { requireStatsEnabled, STATS_ENABLED } from '@/features/stats/availability';
-import { periodSearch } from '@/features/stats/model';
-import { noIndexHead } from '@/lib/seo/geo';
+import { createFileRoute, redirect } from '@tanstack/react-router';
 
 export const Route = createFileRoute('/post-stats/$postId')({
-  beforeLoad: requireStatsEnabled,
-  validateSearch: STATS_ENABLED ? periodSearch : undefined,
-  head: () => noIndexHead('포스트 통계 - velog'),
-  component: PostStatsRoute,
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: '/stats', search: { postId: params.postId }, replace: true });
+  },
 });
-
-function PostStatsRoute() {
-  return <PostStatsView postId={Route.useParams().postId} {...Route.useSearch()} />;
-}
