@@ -92,12 +92,6 @@ export const READ_POST = `
   }
 `;
 
-export const POST_VIEW = `
-  mutation PostView($id: ID!) {
-    postView(id: $id)
-  }
-`;
-
 export const WRITE_POST = `
   mutation WritePost($input: WritePostInput!) {
     writePost(input: $input) {
@@ -435,15 +429,6 @@ export async function getPostStats(postId: string, cookieHeader?: string): Promi
     cookieHeader,
   });
   return data.getStats;
-}
-
-export async function postView(id: string): Promise<boolean> {
-  const data = await graphqlFetch<{ postView: boolean }>({
-    endpoint: 'v2',
-    query: POST_VIEW,
-    variables: { id },
-  });
-  return data.postView;
 }
 
 export async function removePost(id: string, cookieHeader?: string): Promise<boolean> {
