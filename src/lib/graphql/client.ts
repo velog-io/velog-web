@@ -1,3 +1,4 @@
+import { checkChallenge } from '../api/challenge';
 import { requestV3 } from '../api/client';
 
 type GraphqlFetchOptions = {
@@ -39,6 +40,7 @@ export async function graphqlFetch<T>({
   } | null;
 
   if (!response.ok) {
+    checkChallenge(response.status, json, 'graphql');
     throw new GraphqlError(
       json?.errors?.[0]?.message ?? `GraphQL request failed with ${response.status}`,
       json?.errors,

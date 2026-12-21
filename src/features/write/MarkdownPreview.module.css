@@ -23,3 +23,12 @@
 .body :global(code) {
   font-family: 'Fira Mono', source-code-pro, Menlo, Monaco, Consolas, 'Courier New', monospace;
 }
+
+.section {
+  display: contents;
+}
+
+/* Keep the typography's paragraph-to-heading spacing at section boundaries. */
+.section:has(> p:last-child) + .section > :is(h1, h2, h3, h4):first-child {
+  margin-top: 2.5rem;
+}

@@ -1,3 +1,4 @@
+import { fetchViewer } from '../currentViewer';
 import { getApiV3Host } from './client';
 import { apiFetch, apiNoContent } from './rest';
 
@@ -65,6 +66,14 @@ export function socialRegister(form: RegisterFormData) {
 
 export function logoutApi() {
   return apiNoContent('/api/auth/v3/logout', { method: 'POST' });
+}
+
+// Check a protected, read-only v3 operation with the browser's cookies before leaving the page.
+// The public ping/check endpoints always pass, even with an expired clearance.
+export async function checkSocialRedirect(provider: SocialProvider, next: string, signal: AbortSignal) {
+  await fetchViewer(undefined, signal);
+  signal.throwIfAborted();
+  return getSocialRedirectUrl(provider, next);
 }
 
 export function getSocialRedirectUrl(provider: SocialProvider, next?: string): string {

@@ -1,3 +1,4 @@
+import { challengePending } from '@/lib/api/challenge';
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import type { EditorView } from '@codemirror/view';
 import { applyMarkdownCommand, type MarkdownCommand, type TextEdit, type TextRange } from './editorCommands';
@@ -13,6 +14,7 @@ export type CodeMirrorEditorHandle = {
   applyCommand: (command: MarkdownCommand) => void;
   insertImageFile: (file: File) => void;
   focus: () => void;
+  isEditingLastLine: () => boolean;
 };
 
 type CodeMirrorEditorProps = {
@@ -32,6 +34,7 @@ export function CodeMirrorEditor({ value, postId, onChange, onUploadError, onUpl
   const onChangeRef = useRef(onChange);
   const onUploadErrorRef = useRef(onUploadError);
   const applyingExternal = useRef(false);
+  const editedLastLine = useRef(false);
   const insertFilesRef = useRef<(view: EditorView, files: File[], coords?: { x: number; y: number }) => void>(
     () => {},
   );
@@ -66,6 +69,12 @@ export function CodeMirrorEditor({ value, postId, onChange, onUploadError, onUpl
         const view = viewRef.current;
         if (!view) return;
         insertFilesRef.current(view, [file]);
+      },
+      isEditingLastLine() {
+        const view = viewRef.current;
+        if (!view?.hasFocus || !editedLastLine.current) return false;
+        const { doc, selection } = view.state;
+        return selection.main.empty && doc.lineAt(selection.main.head).number === doc.lines;
       },
       focus() {
         viewRef.current?.focus();
@@ -147,6 +156,11 @@ export function CodeMirrorEditor({ value, postId, onChange, onUploadError, onUpl
           codeFontPlugin,
           placeholder('당신의 이야기를 적어보세요...'),
           EditorView.lineWrapping,
+          EditorView.coveredMargins.of((view) => {
+            // Keep keyboard navigation and selections below the sticky toolbar.
+            const toolbar = view.dom.ownerDocument.getElementById('toolbar');
+            return toolbar ? { elt: toolbar, top: toolbar.getBoundingClientRect().bottom } : null;
+          }),
           EditorView.theme({
             '&': { backgroundColor: 'transparent', color: 'var(--text1)' },
             '&.cm-focused': { outline: 'none' },
@@ -184,8 +198,10 @@ export function CodeMirrorEditor({ value, postId, onChange, onUploadError, onUpl
             ...historyKeymap,
           ]),
           EditorView.updateListener.of((update) => {
-            if (!update.docChanged || applyingExternal.current) return;
-            onChangeRef.current(update.state.doc.toString());
+            if (!update.docChanged) return;
+            const { doc, selection } = update.state;
+            editedLastLine.current = !applyingExternal.current && doc.lineAt(selection.main.head).number === doc.lines;
+            if (!applyingExternal.current) onChangeRef.current(doc.toString());
           }),
           EditorView.domEventHandlers({
             paste(event, current) {
@@ -284,12 +300,15 @@ async function insertImageFiles(
   }
 
   for (const file of files) {
+    if (challengePending()) break;
     const active = getView();
     if (!active) break;
     const blobUrl = URL.createObjectURL(file);
+    const selection = selectionOf(active);
+    const selected = active.state.doc.sliceString(selection.from, selection.to);
     dispatchEdit(
       active,
-      applyMarkdownCommand(active.state.doc.toString(), selectionOf(active), {
+      applyMarkdownCommand(active.state.doc.toString(), selection, {
         type: 'image',
         url: blobUrl,
         alt: 'image',
@@ -304,7 +323,7 @@ async function insertImageFiles(
     }
     const latest = getView();
     if (latest) {
-      const edit = pastedImageEdit(latest.state.doc.toString(), blobUrl, uploaded);
+      const edit = pastedImageEdit(latest.state.doc.toString(), blobUrl, uploaded, selected);
       if (edit) latest.dispatch({ changes: edit });
     }
     URL.revokeObjectURL(blobUrl);

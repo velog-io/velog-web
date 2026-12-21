@@ -1,3 +1,4 @@
+import { challengePending } from '@/lib/api/challenge';
 import { optimizeImage } from '@/lib/optimizeImage';
 import { useEffect, useRef, useState } from 'react';
 import { skipToken, useQuery } from '@tanstack/react-query';
@@ -89,7 +90,7 @@ export function PublishModal({
   // Wait for the render containing the final image URLs and the current token.
   useEffect(() => {
     if (!queued) return;
-    if (!open || error || turnstile.failed) {
+    if (!open || error || turnstile.failed || challengePending()) {
       setQueued(false);
       return;
     }

@@ -1,3 +1,4 @@
+import { ChallengeRequiredError } from '@/lib/api/challenge';
 import { optimizeImage } from '@/lib/optimizeImage';
 import { useEffect, useState } from 'react';
 import { Link } from '@tanstack/react-router';
@@ -82,15 +83,17 @@ export function NotificationsView({ filter, initialItems }: NotificationsViewPro
         ? prev.filter((item) => item.id !== id)
         : prev.map((item) => (item.id === id ? { ...item, is_read: true } : item)),
     );
-    void readNotification([id]).catch(() => {});
+    void readNotification([id]).catch(cause => {
+      if (cause instanceof ChallengeRequiredError) setItems(items);
+    });
   };
 
   const handleReadAll = async () => {
     setItems((prev) => (filter === 'unread' ? [] : prev.map((item) => ({ ...item, is_read: true }))));
     try {
       await readAllNotifications();
-    } catch {
-      // ignore
+    } catch (cause) {
+      if (cause instanceof ChallengeRequiredError) setItems(items);
     }
   };
 
@@ -99,8 +102,8 @@ export function NotificationsView({ filter, initialItems }: NotificationsViewPro
     setItems([]);
     try {
       await removeAllNotifications();
-    } catch {
-      // ignore
+    } catch (cause) {
+      if (cause instanceof ChallengeRequiredError) setItems(items);
     }
   };
 

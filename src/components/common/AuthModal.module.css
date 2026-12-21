@@ -184,6 +184,8 @@
 }
 
 .social {
+  border: none;
+  padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -192,6 +194,11 @@
   border-radius: 1.5rem;
   color: #fff;
   transition: 0.125s all ease-in;
+}
+
+.social:disabled {
+  cursor: wait;
+  opacity: 0.65;
 }
 
 .social:focus-visible {

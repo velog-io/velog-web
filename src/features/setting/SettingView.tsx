@@ -1,3 +1,4 @@
+import { ChallengeRequiredError } from '@/lib/api/challenge';
 import { optimizeImage } from '@/lib/optimizeImage';
 import { useQueryClient } from '@tanstack/react-query';
 import { viewerKey } from '@/lib/currentViewer';
@@ -185,8 +186,11 @@ export function SettingView({ initialUser, initialVelogTitle }: SettingViewProps
     setEmailPromo(nextPromo);
     try {
       await updateEmailRules({ notification: nextNotif, promotion: nextPromo });
-    } catch {
-      // ignore
+    } catch (cause) {
+      if (cause instanceof ChallengeRequiredError) {
+        setEmailNotif(emailNotif);
+        setEmailPromo(emailPromo);
+      }
     }
   };
 

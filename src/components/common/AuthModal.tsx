@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { ChallengeRequiredError } from '@/lib/api/challenge';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, X } from 'lucide-react';
-import { getSocialRedirectUrl, sendAuthEmail, type SocialProvider } from '@/lib/api/auth';
+import { checkSocialRedirect, sendAuthEmail, type SocialProvider } from '@/lib/api/auth';
 import { rememberEmailLogin } from '@/features/auth/emailLoginReturn';
 import joyrideUrl from '@/assets/undraw-joyride.svg';
 import styles from './AuthModal.module.css';
@@ -82,6 +83,8 @@ function currentNextPath() {
 export function AuthModal({ visible, onClose, initialMode = 'LOGIN' }: AuthModalProps) {
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [email, setEmail] = useState('');
+  const socialRequest = useRef<AbortController | null>(null);
+  const [checking, setChecking] = useState(false);
   const [sending, setSending] = useState(false);
   const [registered, setRegistered] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -91,6 +94,7 @@ export function AuthModal({ visible, onClose, initialMode = 'LOGIN' }: AuthModal
     setMode(initialMode);
     setEmail('');
     setSending(false);
+    setChecking(false);
     setRegistered(null);
     setError(null);
   }, [visible, initialMode]);
@@ -110,10 +114,37 @@ export function AuthModal({ visible, onClose, initialMode = 'LOGIN' }: AuthModal
     };
   }, [visible, onClose]);
 
+  useEffect(() => () => {
+    socialRequest.current?.abort();
+    socialRequest.current = null;
+  }, [visible]);
+
   if (!visible) return null;
 
   const modeText = mode === 'REGISTER' ? '회원가입' : '로그인';
   const next = currentNextPath();
+
+  const startSocial = async (provider: SocialProvider) => {
+    if (socialRequest.current || sending) return;
+    const request = new AbortController();
+    socialRequest.current = request;
+    setChecking(true);
+    setError(null);
+    try {
+      const url = await checkSocialRedirect(provider, next, request.signal);
+      if (!request.signal.aborted) window.location.assign(url);
+    } catch (cause) {
+      if (!request.signal.aborted) {
+        setError(cause instanceof ChallengeRequiredError
+          ? '접속 인증 후 소셜 계정을 다시 선택해주세요.' : '소셜 로그인에 연결하지 못했습니다. 다시 시도해주세요.');
+      }
+    } finally {
+      if (socialRequest.current === request) {
+        socialRequest.current = null;
+        setChecking(false);
+      }
+    }
+  };
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -129,8 +160,8 @@ export function AuthModal({ visible, onClose, initialMode = 'LOGIN' }: AuthModal
       const result = await sendAuthEmail(value);
       rememberEmailLogin(result.registered ? window.location.pathname : '/');
       setRegistered(result.registered);
-    } catch {
-      setError('이메일 전송에 실패했습니다.');
+    } catch (cause) {
+      setError(cause instanceof ChallengeRequiredError ? cause.message : '이메일 전송에 실패했습니다.');
     } finally {
       setSending(false);
     }
@@ -182,7 +213,7 @@ export function AuthModal({ visible, onClose, initialMode = 'LOGIN' }: AuthModal
                       disabled={sending}
                       onChange={(event) => setEmail(event.target.value)}
                     />
-                    <button type="submit" disabled={sending}>
+                    <button type="submit" disabled={sending || checking}>
                       {modeText}
                     </button>
                   </form>
@@ -195,14 +226,15 @@ export function AuthModal({ visible, onClose, initialMode = 'LOGIN' }: AuthModal
                   {PROVIDERS.map((provider) => {
                     const Icon = ICONS[provider.id];
                     return (
-                      <a
+                      <button type="button"
                         key={provider.id}
                         className={`${styles.social} ${provider.className}`}
-                        href={getSocialRedirectUrl(provider.id, next)}
+                        disabled={checking || sending}
+                        onClick={() => void startSocial(provider.id)}
                         aria-label={provider.label}
                       >
                         <Icon />
-                      </a>
+                      </button>
                     );
                   })}
                 </div>

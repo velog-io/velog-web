@@ -598,6 +598,12 @@ export async function handleTurnstileGate(
   try {
     const env = options.env ?? process.env;
     const config = resolveGateConfig(env);
+    // A tab can outlive its cookie. Use the current page gate key even if the document was cached.
+    if (url.pathname === "/__challenge/config" && request.method === "GET") {
+      if (limit?.blocked) return limit.response;
+      if (config.mode !== "enforce") return new Response(null, { status: 404, headers: privateHeaders() });
+      return Response.json({ siteKey: config.siteKey, action: TURNSTILE_GATE_ACTION }, { headers: privateHeaders() });
+    }
     if (!overLimit && (config.mode === "off" || !isProtectedRequest(request, url.pathname, config))) return null;
     if (isSafeBypassPath(url.pathname)) return overLimit;
     const ip = resolveClientIp(request, config.trustedHops);

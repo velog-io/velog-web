@@ -1,3 +1,4 @@
+import { ChallengeRequiredError } from '@/lib/api/challenge';
 import { useEffect, useState } from 'react';
 import { useRouter } from '@tanstack/react-router';
 import { useViewer } from '@/lib/currentViewer';
@@ -35,8 +36,9 @@ export function useFollow(userId: string | undefined, initialFollowed: boolean, 
         filter: match => match.routeId === '/feed' || match.routeId.startsWith('/$username/'),
       });
       setChange(current => current === next ? { ...next, pending: false } : current);
-    } catch {
+    } catch (cause) {
       setChange(current => current === next ? change : current);
+      if (cause instanceof ChallengeRequiredError) return;
       window.alert('팔로우 상태를 변경하지 못했습니다. 다시 시도해 주세요.');
     }
   }

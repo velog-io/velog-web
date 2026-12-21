@@ -1,3 +1,4 @@
+import { challengePending } from '@/lib/api/challenge';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { slugify } from '@/lib/utils/slugify';
 import {
@@ -92,7 +93,7 @@ export function useWriteDraft({
   }, [ready, recovery, blocked, draft, flush]);
 
   const tempSave = useCallback(async (automatic = false) => {
-    if (!ready || recovery || publishing || finished.current || inFlight.current) return;
+    if (!ready || recovery || publishing || finished.current || inFlight.current || challengePending()) return;
     if (blocked) return showNotice(uploadNotice, { error: true });
     if (automatic && sameDraft(draft, lastAttempt.current)) return;
     if (!draft.title.trim() && !draft.body.trim()) {

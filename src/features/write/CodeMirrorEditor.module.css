@@ -1,19 +1,18 @@
 .host {
   position: relative;
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }
 
 .mount {
-  flex: 1;
-  min-height: 0;
-  height: 100%;
+  display: flex;
+  flex: 1 0 auto;
 }
 
 .host :global(.cm-editor) {
-  height: 100%;
+  width: 100%;
   background: transparent;
   color: var(--text1);
 }
@@ -23,7 +22,10 @@
 }
 
 .host :global(.cm-scroller) {
-  overflow: auto;
+  /* The title, tags and document share the left pane's scroll position. */
+  flex: 1 0 auto;
+  height: auto;
+  overflow: visible;
   font-family: inherit;
   line-height: 1.5;
 }

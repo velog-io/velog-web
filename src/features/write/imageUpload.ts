@@ -1,3 +1,4 @@
+import { checkChallenge } from '@/lib/api/challenge';
 import { getApiV3Host, isLocalProxyActive } from '@/lib/api/client';
 
 function readProcessEnv(name: string): string | undefined {
@@ -66,6 +67,7 @@ export function pastedImageEdit(
   markdown: string,
   blobUrl: string,
   uploadedUrl: string | null,
+  selected = '',
 ): { from: number; to: number; insert: string } | null {
   const target = `](${blobUrl})`;
   const end = markdown.indexOf(target);
@@ -73,12 +75,12 @@ export function pastedImageEdit(
   const start = end + 2;
   if (uploadedUrl) return { from: start, to: start + blobUrl.length, insert: uploadedUrl };
 
-  // If the author changed the surrounding syntax, only remove the broken URL.
-  const from = markdown.lastIndexOf('![', end);
-  if (from < 0 || markdown.slice(from, end).includes('](')) {
-    return { from: start, to: start + blobUrl.length, insert: '' };
-  }
-  return { from, to: end + target.length, insert: '' };
+  // The placeholder temporarily wraps the original selection as its alt text.
+  // If the author edited the marker in the meantime, remove only the broken URL.
+  const marker = pastedImageMarker(blobUrl, selected || 'image');
+  const to = end + target.length;
+  if (markdown.endsWith(marker, to)) return { from: to - marker.length, to, insert: selected };
+  return { from: start, to: start + blobUrl.length, insert: '' };
 }
 
 export function imagesUnresolved(pending: number, body: string, thumbnail: string | null) {
@@ -143,6 +145,9 @@ export async function uploadPostImage(
   }
 
   if (!response.ok) {
+    if (response.status === 403) {
+      checkChallenge(response.status, await response.json().catch(() => null), 'upload');
+    }
     throw new ImageUploadError(imageUploadFailureMessage({ status: response.status }), response.status);
   }
 

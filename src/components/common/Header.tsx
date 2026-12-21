@@ -1,3 +1,4 @@
+import { challengePending } from '@/lib/api/challenge';
 import { optimizeImage } from '@/lib/optimizeImage';
 import { useViewer, viewerKey } from '@/lib/currentViewer';
 import { useQueryClient } from '@tanstack/react-query';
@@ -86,6 +87,7 @@ export function Header({ username, velogTitle }: HeaderProps) {
   const handleLogout = async () => {
     setMenuOpen(false);
     if (!(await logoutSession())) {
+      if (challengePending()) return;
       window.alert('로그아웃을 확인하지 못했습니다. 다시 시도해주세요.');
       return;
     }

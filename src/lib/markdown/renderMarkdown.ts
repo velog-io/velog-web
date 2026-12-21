@@ -1,4 +1,4 @@
-import { optimizeImage, optimizeImagesFromPost } from '@/lib/optimizeImage';
+import { optimizeImage, optimizeImagesFromPost } from '../optimizeImage';
 import { visit, SKIP } from 'unist-util-visit';
 import type { Root } from 'hast';
 import { unified } from 'unified';

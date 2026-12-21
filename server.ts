@@ -26,6 +26,7 @@ const SERVER_ENTRY = path.resolve(process.cwd(), 'dist/server/server.js');
 const ADS_TXT_BODY = readFileSync(path.join(PUBLIC_DIR, 'ads.txt'));
 
 const MIME_TYPES: Record<string, string> = {
+  '.wasm': 'application/wasm',
   '.js': 'application/javascript; charset=utf-8',
   '.mjs': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',

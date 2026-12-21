@@ -1,3 +1,4 @@
+import { checkChallenge } from './challenge';
 import { requestV3, type ApiOptions } from './client';
 
 export class ApiError extends Error {
@@ -31,6 +32,7 @@ async function request(path: string, options: ApiOptions) {
       requestSignal.throwIfAborted();
       return null;
     });
+    checkChallenge(response.status, body, 'rest');
     throw new ApiError(errorMessage(body, response.status), response.status, body);
   }
   return response;

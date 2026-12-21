@@ -1,3 +1,4 @@
+import { ChallengePrompt } from '@/components/common/ChallengeDialog';
 import { fetchViewer, ViewerContext, viewerKey, type Viewer } from '@/lib/currentViewer';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import {
@@ -150,7 +151,10 @@ export function AppProviders({ children, initialViewer }: ProviderProps) {
   return (
     <QueryClientProvider client={queryClient}>
       <ViewerProvider initialViewer={initialViewer}>
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+          {children}
+          <ChallengePrompt />
+        </ThemeProvider>
       </ViewerProvider>
     </QueryClientProvider>
   );

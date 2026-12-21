@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { pipeline } from 'node:stream/promises';
@@ -70,6 +71,13 @@ async function proxyNodeRequest(req: IncomingMessage, res: ServerResponse): Prom
 }
 
 export default defineConfig({
+  // Use the DOM-free entries for Markdown dependencies shared with the preview worker.
+  resolve: {
+    alias: {
+      'hast-util-from-html-isomorphic': fileURLToPath(import.meta.resolve('hast-util-from-html-isomorphic')),
+      'decode-named-character-reference': fileURLToPath(import.meta.resolve('decode-named-character-reference')),
+    },
+  },
   plugins: [
     tsconfigPaths(),
     tanstackStart(),

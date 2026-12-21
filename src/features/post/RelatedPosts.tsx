@@ -1,3 +1,4 @@
+import { ChallengeRequiredError } from '@/lib/api/challenge';
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { PostCardGrid } from '@/components/common/PostCardGrid';
@@ -37,7 +38,7 @@ function RecommendationGrid({ postId, contained }: RelatedPostsProps) {
     queryKey: ['recommendedPosts', postId],
     queryFn: ({ signal }) => getRecommendedPosts(postId, signal),
     staleTime: 5 * 60_000,
-    retry: 1,
+    retry: (count, error) => count < 1 && !(error instanceof ChallengeRequiredError),
   });
   if (!data?.length) return null;
 

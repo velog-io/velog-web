@@ -49,6 +49,8 @@ function EditorSession({ loader, onCreated }: { loader: WriteLoaderData; onCreat
   const [bodyUploads, setBodyUploads] = useState(0);
   const navigate = useNavigate();
   const router = useRouter();
+  const headerRef = useRef<HTMLDivElement>(null);
+  const previewRef = useRef<HTMLElement>(null);
   const editorRef = useRef<CodeMirrorEditorHandle>(null);
   const slugTouched = useRef(Boolean(initial.post?.url_slug));
   const descriptionTouched = useRef(Boolean(initial.post?.short_description));
@@ -254,11 +256,12 @@ function EditorSession({ loader, onCreated }: { loader: WriteLoaderData; onCreat
         left={
           <div className={styles.column}>
             <div className={styles.body}>
-              <div className={styles.head}>
+              <div ref={headerRef} className={styles.head}>
                 <TitleTextarea value={title} onChange={setTitle} />
                 <TagInput tags={tags} onChange={setTags} />
               </div>
               <Toolbar
+                headerRef={headerRef}
                 onCommand={(command) => editorRef.current?.applyCommand(command)}
                 onImageFile={(file) => editorRef.current?.insertImageFile(file)}
               />
@@ -290,7 +293,15 @@ function EditorSession({ loader, onCreated }: { loader: WriteLoaderData; onCreat
             />
           </div>
         }
-        right={<MarkdownPreview title={title} body={body} />}
+        rightRef={previewRef}
+        right={
+          <MarkdownPreview
+            title={title}
+            body={body}
+            paneRef={previewRef}
+            editorRef={editorRef}
+          />
+        }
       />
       <PublishModal
         editing={editing}

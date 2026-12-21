@@ -228,3 +228,20 @@ test('the country challenge itself never counts toward repeat violations', async
   expect((await run('/@a/b')).status).toBe(200);
   expect(await (await run('/@a/b')).text()).toContain('rate_limit_blocked');
 });
+
+test('a tab can fetch only the public widget config and renew after expiry', async () => {
+  const { run, verify, advance } = fixture({}, 'XA');
+  expect((await verify()).status).toBe(200);
+  advance(900_000);
+  expect((await run('/graphql')).status).toBe(403);
+  const config = await run('/__challenge/config');
+  expect(config.status).toBe(200);
+  expect(config.headers.get('cache-control')).toBe('private, no-store');
+  expect(await config.json()).toEqual({ siteKey: 'public', action: 'post_gate' });
+  expect(config.headers.has('set-cookie')).toBe(false);
+  expect((await verify('bad')).status).toBe(403);
+  expect((await run('/graphql')).status).toBe(403);
+  expect((await verify()).status).toBe(200);
+  expect((await run('/graphql')).status).toBe(200);
+  expect((await fixture({ TURNSTILE_GATE_MODE: 'off' }).run('/__challenge/config')).status).toBe(404);
+});
