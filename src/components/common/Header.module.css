@@ -1,5 +1,22 @@
 .header {
-  height: 4rem;
+  /* Let the page carry the header offscreen before it sticks above the viewport. */
+  position: sticky;
+  top: calc(-1 * var(--site-header-height));
+  height: var(--site-header-height);
+  z-index: 10;
+}
+
+.header[data-revealed='true'] {
+  top: 0;
+  background-color: var(--bg-element1);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 8%);
+  transition-delay: 0s;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .header {
+    transition: top 160ms ease-out, box-shadow 160ms ease-out, background-color 0s 160ms;
+  }
 }
 
 .inner {

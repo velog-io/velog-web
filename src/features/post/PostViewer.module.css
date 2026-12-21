@@ -13,6 +13,10 @@ body:has(main > .viewer) {
   margin-top: 5rem;
 }
 
+.body :is(h1, h2, h3, h4, h5, h6)[id] {
+  scroll-margin-top: var(--site-header-height);
+}
+
 @media (max-width: 1024px) {
   .viewer {
     width: 100%;

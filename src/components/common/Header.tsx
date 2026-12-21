@@ -9,6 +9,7 @@ import userThumbnail from '@/assets/user-thumbnail.png';
 import { logoutApi } from '@/lib/api/auth';
 import { getNotNoticeNotificationCount, getV3CurrentUser } from '@/lib/graphql/v3';
 import { AuthModal } from './AuthModal';
+import { trackHeaderScroll } from './headerScroll';
 import styles from './Header.module.css';
 
 type HeaderProps = {
@@ -56,10 +57,13 @@ export function Header({ username, velogTitle }: HeaderProps) {
   const queryClient = useQueryClient();
   const [unreadCount, setUnreadCount] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [revealed, setRevealed] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const personalTitle = username ? velogTitle || username + '.log' : null;
   const searchTo = username ? '/search?username=' + encodeURIComponent(username) : '/search';
+
+  useEffect(() => trackHeaderScroll(setRevealed), []);
 
   useEffect(() => {
     setUnreadCount(0);
@@ -100,7 +104,15 @@ export function Header({ username, velogTitle }: HeaderProps) {
   };
 
   return (
-    <header className={styles.header}>
+    <header
+      className={styles.header}
+      data-revealed={revealed || menuOpen}
+      onFocusCapture={(event) => {
+        if (window.scrollY > 0 && event.currentTarget.contains(event.target) && event.target.matches(':focus-visible')) {
+          setRevealed(true);
+        }
+      }}
+    >
       <div className={styles.inner}>
         {personalTitle && username ? (
           <div className={styles.brand}>

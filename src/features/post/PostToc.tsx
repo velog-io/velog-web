@@ -34,9 +34,10 @@ export function PostToc({ headings }: PostTocProps) {
       positions = headings.map((heading) => {
         const element = document.getElementById(heading.id);
         if (!element) return { id: heading.id, top: 0 };
+        const margin = parseFloat(getComputedStyle(element).scrollMarginTop) || 0;
         return {
           id: heading.id,
-          top: element.getBoundingClientRect().top + top,
+          top: element.getBoundingClientRect().top + top - margin,
         };
       });
       updateActive();
