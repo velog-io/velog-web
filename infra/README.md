@@ -27,7 +27,7 @@ ECS 태스크를 시작하기 전에 `/<name_prefix>/` 아래에 숫자형 `GA_P
 
 ## GeoLite2 Country
 
-포스트 상세와 웹 `/graphql`의 Turnstile 인증은 클라이언트 IP로 MaxMind GeoLite2 Country DB를 조회한다. 국가 헤더는 무시한다. 태스크가 ALB에서만 트래픽을 받고 ALB가 `X-Forwarded-For`에 접속 IP를 덧붙이면 `TURNSTILE_GATE_TRUSTED_HOPS=1`을 쓴다. 직접 연결은 0이다. 별도 API 도메인은 자체 보호가 필요하다.
+모든 웹 페이지와 웹 `/graphql`의 Turnstile 인증은 클라이언트 IP로 MaxMind GeoLite2 Country DB를 조회한다. 국가 헤더는 무시한다. 태스크가 ALB에서만 트래픽을 받고 ALB가 `X-Forwarded-For`에 접속 IP를 덧붙이면 `TURNSTILE_GATE_TRUSTED_HOPS=1`을 쓴다. 직접 연결은 0이다. 별도 API 도메인은 자체 보호가 필요하다.
 
 - **인증 정보** — `/<name_prefix>/` 아래에 `GEOIPUPDATE_ACCOUNT_ID`, `GEOIPUPDATE_LICENSE_KEY`, `TURNSTILE_GATE_SECRET`, `TURNSTILE_GATE_SITE_KEY`, `TURNSTILE_GATE_SECRET_KEY`를 SSM SecureString으로 등록한다. 운영 갱신 작업은 `/velog-web/` 아래 두 GeoIP 값만 읽는다. ECS는 Turnstile과 GA4 설정만 읽으며 이 값들은 `secrets`에서 ARN을 대체할 수 있다.
 - **최초 설정** — Terraform으로 비공개 버킷과 역할을 만든 다음 검증한 Country MMDB를 버킷 루트의 `GeoLite2-Country.mmdb`에 한 번 올린다. GitHub 저장소 변수 `GEOIP_BUCKET`, `GEOIP_UPDATE_ROLE_ARN`에는 각각 Terraform 출력 `geoip_bucket`, `geoip_update_role_arn`을 등록한다. 기존 태스크에서 이전할 때는 새 배포와 롤백 가능 기간이 끝날 때까지 기존 실행 역할의 GeoIP 읽기 권한을 유지한다.

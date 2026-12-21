@@ -48,6 +48,35 @@ test('ALB appends the real address. The IP endpoint and rate limit use the same 
   }
 });
 
+for (const country of ['XA', 'CN', 'XD']) {
+  test(`${country}: documents and SPA navigations across page types share one IP limit`, async () => {
+    const { run, verify } = fixture({}, country);
+    if (country !== 'XD') {
+      expect((await run('/@writer/article')).status).toBe(403);
+      expect((await verify()).status).toBe(200);
+    }
+
+    const paths = [
+      '/', '/recent', '/trending/week', '/search?q=react', '/tags', '/tags/react',
+      '/@writer', '/@writer/posts', '/%40writer/posts', '/@writer/posts?tag=react',
+      '/@writer/about', '/@writer/followers', '/@writer/followings',
+      '/@writer/series', '/@writer/series/example', '/@writer/article',
+    ];
+    const document = { headers: { 'sec-fetch-dest': 'document' } };
+    const spa = { headers: { 'x-velog-pageview': '1', 'sec-fetch-dest': 'empty' } };
+    for (let i = 0; i < 32; i++) {
+      const path = paths[i % paths.length];
+      const navigation = i < paths.length ? document : spa;
+      const response = await run(path, navigation);
+      expect(response.status, path).toBe(navigation === document ? 200 : 204);
+      expect(response.headers.get('x-ratelimit-remaining'), path).toBe(String(31 - i));
+    }
+    const limited = await run('/@writer/series/example', spa);
+    expect(limited.status).toBe(429);
+    expect(await limited.text()).toContain('rate_limit_challenge_shown');
+  });
+}
+
 test('the page view limit includes SPA navigation, excludes API, prefetch and HEAD, and persists until verification', async () => {
   const { run, advance, verify } = fixture();
   for (let i = 0; i < 31; i++) expect((await run(i % 2 ? '/@writer/post' : '/')).status).toBe(200);
@@ -96,8 +125,33 @@ test('repeated violations outside the gate group trigger a temporary block', asy
   expect((await run()).status).toBe(200);
 });
 
+test('country verification covers all page routes and SPA checks with one shared pass', async () => {
+  const { run, verify, advance } = fixture({}, 'XA');
+  const paths = [
+    '/', '/recent', '/trending/week', '/tags/react', '/search?q=react&sort=new',
+    '/@writer', '/@writer/posts', '/%40writer/posts', '/@writer/about', '/@writer/followers',
+    '/@writer/followings', '/@writer/series', '/@writer/series/example', '/@writer/article',
+    '/write', '/setting', '/register', '/policy/terms',
+  ];
+  const spa = { headers: { 'x-velog-pageview': '1', 'sec-fetch-dest': 'empty' } };
+  for (const path of paths) {
+    const response = await run(path);
+    expect(response.status, path).toBe(403);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(await response.text()).toContain('value="' + path.replaceAll('&', '&amp;') + '"');
+  }
+  expect((await run('/@writer/posts', spa)).status).toBe(403);
+  expect((await run('/search', { headers: { 'sec-purpose': 'prefetch' } })).status).toBe(403);
+  expect((await verify()).status).toBe(200);
+  for (const path of paths) expect((await run(path)).status, path).toBe(200);
+  expect((await run('/tags/react', spa)).status).toBe(204);
+  advance(900_000);
+  expect((await run('/tags/react', spa)).status).toBe(403);
+});
+
 test('rolling window drops only the oldest strike', async () => {
   const { run, advance, verify } = fixture({ RATE_LIMIT_MAX_REQUESTS: '1' }, 'XA');
+  expect((await verify()).status).toBe(200);
   for (let i = 0; i < 3; i++) {
     expect((await run()).status).toBe(200);
     expect(await (await run()).text()).toContain('rate_limit_challenge_shown');
