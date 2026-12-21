@@ -119,12 +119,33 @@ export async function handleRequest(
   options: HandleRequestOptions = {},
 ) {
   const url = new URL(request.url);
+  // Old subscriptions and notification emails outlive the API that issued them.
+  if (url.hostname.replace(/\.$/, '') === 'v2.velog.io') {
+    return redirectLegacyLink(request.method, url.pathname);
+  }
   const response = await routeRequest(request, proxyMode, ssrHandler, options, url);
   // The SSR cache is shared across hosts. Apply host policy only to the outgoing response.
   if (url.hostname.replace(/\.$/, '') !== 'canary.velog.io') return response;
   const robots = response.headers.get('X-Robots-Tag');
   if (robots && /\bnoindex\b/i.test(robots)) return response;
   return withExtraHeaders(response, { 'X-Robots-Tag': robots ? robots + ', noindex' : 'noindex' });
+}
+
+function redirectLegacyLink(method: string, pathname: string) {
+  const headers = new Headers({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+  if (method !== 'GET' && method !== 'HEAD') {
+    headers.set('Allow', 'GET, HEAD');
+    return new Response(null, { status: 405, headers });
+  }
+  if (/^\/api\/v2\/common\/email\/unsubscribe\/?$/.test(pathname)) {
+    // Some old reply emails identify the post author instead of the recipient.
+    headers.set('Location', 'https://velog.io/unsubscribe');
+  } else {
+    const feed = /^\/(?:rss|atom)(?:\/((?:@|%40)?[\w-]+))?\/?$/.exec(pathname);
+    if (!feed) return new Response(null, { status: 404, headers });
+    headers.set('Location', 'https://v3.velog.io/rss' + (feed[1] ? '/' + feed[1] : ''));
+  }
+  return new Response(null, { status: 302, headers });
 }
 
 async function routeRequest(

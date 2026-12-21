@@ -1,5 +1,4 @@
-import { graphqlFetch } from '@/lib/graphql/client';
-import { EDIT_COMMENT, REMOVE_COMMENT } from '@/lib/graphql/post';
+import { apiFetch, apiNoContent } from '@/lib/api/rest';
 import type { Comment } from '@/lib/graphql/types';
 
 export function commentPermissions(comment: Comment, viewerId: string | undefined, authorId: string) {
@@ -10,23 +9,36 @@ export function commentPermissions(comment: Comment, viewerId: string | undefine
   };
 }
 
+const commentsPath = '/api/comments/v3';
+
+export async function writeComment(postId: string, text: string, parentId: string | null) {
+  const comment = await apiFetch<Comment>(commentsPath, {
+    method: 'POST',
+    body: { post_id: postId, text, comment_id: parentId },
+  });
+  if (!comment?.id) throw new Error('Missing comment ID');
+  return comment;
+}
+
+export async function getReplies(parentId: string) {
+  const replies = await apiFetch<Comment[]>(`${commentsPath}/${encodeURIComponent(parentId)}/replies`);
+  if (!Array.isArray(replies)) throw new Error('Invalid comment replies');
+  return replies;
+}
+
 export async function editComment(postId: string, id: string, text: string) {
   if (postId.startsWith('demo-')) return text;
-  const { editComment } = await graphqlFetch<{ editComment: Pick<Comment, 'id' | 'text'> | null }>({
-    query: EDIT_COMMENT,
-    variables: { id, text },
+  const comment = await apiFetch<Pick<Comment, 'id' | 'text'>>(`${commentsPath}/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: { text },
   });
-  if (editComment?.id !== id || editComment.text == null) throw new Error('Comment update failed');
-  return editComment.text;
+  if (comment?.id !== id || comment.text == null) throw new Error('Comment update failed');
+  return comment.text;
 }
 
 export async function removeComment(postId: string, id: string) {
   if (postId.startsWith('demo-')) return;
-  const { removeComment } = await graphqlFetch<{ removeComment: boolean | null }>({
-    query: REMOVE_COMMENT,
-    variables: { id },
-  });
-  if (removeComment !== true) throw new Error('Comment removal failed');
+  await apiNoContent(`${commentsPath}/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 // A deleted parent remains visible until its last reply is removed.

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp } from 'lucide-react';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
-import { editSeries, removeSeries } from '@/lib/graphql/series';
+import { editSeries, removeSeries } from '@/lib/api/series';
 import type { SeriesDetail, SeriesPostPreview } from '@/lib/graphql/types';
 import { DisplayDate } from '@/components/common/DisplayDate';
 import styles from './SeriesDetailView.module.css';
@@ -59,16 +59,8 @@ export function SeriesDetailView({ username, initialSeries, isOwner }: SeriesDet
     setSaving(true);
     setError(null);
     try {
-      const updated = await editSeries({
-        id: series.id,
-        name: editName.trim(),
-        series_order: editPosts.map((sp) => sp.post.id),
-      });
-      if (updated) {
-        setSeries(updated);
-      } else {
-        setSeries({ ...series, name: editName.trim(), series_posts: editPosts });
-      }
+      const updated = await editSeries(series, editName.trim(), editPosts);
+      setSeries(updated);
       setEditing(false);
     } catch {
       setError('시리즈를 수정하지 못했습니다.');
@@ -170,7 +162,7 @@ export function SeriesDetailView({ username, initialSeries, isOwner }: SeriesDet
             >
               <div className={styles.editItemTitle}>
                 <span className={styles.number}>{idx + 1}.</span>
-                <span>{sp.post.title}</span>
+                <span>{sp.post?.title || '글을 불러올 수 없습니다.'}</span>
               </div>
               <div className={styles.reorderBtns}>
                 <button
@@ -200,6 +192,7 @@ export function SeriesDetailView({ username, initialSeries, isOwner }: SeriesDet
       ) : (
         <div className={styles.list}>
           {displayPosts.map((sp, idx) => {
+            if (!sp.post) return null;
             const displayNumber = asc ? idx + 1 : displayPosts.length - idx;
             return (
               <article key={sp.id} className={styles.item}>
@@ -225,7 +218,9 @@ export function SeriesDetailView({ username, initialSeries, isOwner }: SeriesDet
                     {sp.post.short_description && (
                       <p className={styles.desc}>{sp.post.short_description}</p>
                     )}
-                    <div className={styles.date}><DisplayDate value={sp.post.released_at} /></div>
+                    {sp.post.released_at && (
+                      <div className={styles.date}><DisplayDate value={sp.post.released_at} /></div>
+                    )}
                   </div>
                 </div>
               </article>

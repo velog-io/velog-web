@@ -11,12 +11,10 @@ export type RegisterViewProps = {
   initialDisplayName: string;
   initialUsername: string;
   registerToken: string | null;
-  tokenError: string | null;
+  next?: string;
 };
 
-export function SocialRegisterView() {
-  // The OAuth callback sets a host-only register_token on v2.velog.io.
-  // Only the browser can send it to the profile and registration endpoints.
+export function SocialRegisterView({ next }: { next?: string }) {
   const { data: profile, isPending, refetch } = useQuery({
     queryKey: ['social-registration-profile'],
     queryFn: () => getSocialProfile(),
@@ -56,7 +54,7 @@ export function SocialRegisterView() {
       initialDisplayName={profile.name ?? ''}
       initialUsername={profile.username ?? ''}
       registerToken={null}
-      tokenError={null}
+      next={next}
     />
   );
 }
@@ -67,7 +65,7 @@ export function RegisterView({
   initialDisplayName,
   initialUsername,
   registerToken,
-  tokenError,
+  next,
 }: RegisterViewProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -77,7 +75,7 @@ export function RegisterView({
   const [shortBio, setShortBio] = useState('');
   const [agreed, setAgreed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(tokenError);
+  const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -89,6 +87,10 @@ export function RegisterView({
     }
     if (!/^[a-z0-9-_]{3,16}$/.test(username.trim())) {
       setError('아이디는 3~16자의 알파벳 소문자, 숫자, 혹은 - _ 로 이루어져야 합니다.');
+      return;
+    }
+    if (displayName.trim().length > 45 || shortBio.trim().length > 140) {
+      setError('이름은 45자, 한 줄 소개는 140자까지 입력할 수 있습니다.');
       return;
     }
     if (!agreed) {
@@ -113,8 +115,12 @@ export function RegisterView({
         }
         await localEmailRegister({ registerToken, form });
       }
+      if (isSocial && next && next !== '/') {
+        window.location.replace(next);
+        return;
+      }
       void queryClient.invalidateQueries({ queryKey: viewerKey });
-      void navigate({ to: '/' });
+      void navigate({ to: '/', replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : '회원가입 처리 중 오류가 발생했습니다.');
     } finally {
@@ -134,6 +140,7 @@ export function RegisterView({
           </label>
           <input
             id="reg-display-name"
+            maxLength={45}
             type="text"
             className={styles.input}
             placeholder="이름을 입력하세요"
@@ -162,6 +169,7 @@ export function RegisterView({
           </label>
           <input
             id="reg-username"
+            maxLength={16}
             type="text"
             className={styles.input}
             placeholder="아이디를 입력하세요"
@@ -176,6 +184,7 @@ export function RegisterView({
           </label>
           <input
             id="reg-short-bio"
+            maxLength={140}
             type="text"
             className={styles.input}
             placeholder="당신을 한 줄로 소개해보세요"

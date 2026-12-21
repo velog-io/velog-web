@@ -35,7 +35,7 @@ test('discovery documents bypass enforced Turnstile and SSR for GET and HEAD', a
         }
         expect(text).toContain('Allow: /\n');
         for (const route of ['write', 'saves', 'setting', 'lists', 'notifications', 'register', 'email-login',
-          'email-change', 'stats', 'post-stats', 'api/', 'proxy/', 'demo/', 'success']) {
+          'email-change', 'unsubscribe', 'stats', 'post-stats', 'api/', 'proxy/', 'demo/', 'success']) {
           expect(text).toContain('Disallow: /' + route + '\n');
         }
         expect(text.match(/^Sitemap: .*$/gm)).toEqual(['Sitemap: https://velog.io/sitemap/sitemap.xml']);
@@ -44,14 +44,15 @@ test('discovery documents bypass enforced Turnstile and SSR for GET and HEAD', a
         expect(text).toStartWith('# velog\n\n> ');
         expect(text).toContain('Korean developer blogging platform');
         expect(text.match(/^## /gm)).toHaveLength(5);
-        for (const route of ['', 'trending', 'recent', 'tags', 'trending-writers', '@{username}/posts',
+        for (const route of ['', 'trending', 'recent', 'trending-writers', '@{username}/posts',
           '@{username}/{url_slug}', '@{username}/series/{url_slug}', 'tags/{tag}', '@{username}/{url_slug}.md',
           'policy/terms', 'policy/privacy']) {
           expect(text).toContain('](https://velog.io/' + route + ')');
         }
+        expect(text).not.toContain('](https://velog.io/tags)');
         expect(text).toContain('Accept: text/markdown');
-        expect(text).toContain('](https://v2.velog.io/rss)');
-        expect(text).toContain('](https://v2.velog.io/rss/@{username})');
+        expect(text).toContain('](https://v3.velog.io/rss)');
+        expect(text).toContain('](https://v3.velog.io/rss/@{username})');
       }
     }
   }

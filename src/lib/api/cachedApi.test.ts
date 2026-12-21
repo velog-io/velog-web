@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { getApiCacheHost } from '@/lib/graphql/client';
+import { getApiCacheHost } from '@/lib/api/client';
 import {
   getCachedTrendingPosts,
   getCachedCuratedPosts, getCachedRecentPosts, getCachedTagPosts, getSponsoredFeeds,

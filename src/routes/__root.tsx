@@ -18,7 +18,7 @@ import {
   Scripts,
 } from '@tanstack/react-router';
 import { Header } from '@/components/common/Header';
-import { proxyBootstrapValue } from '@/lib/graphql/client';
+import { proxyBootstrapValue } from '@/lib/api/client';
 import { AppProviders } from '@/providers/AppProviders';
 import tokensCss from '@/styles/tokens.css?url';
 import globalCss from '@/styles/global.css?url';

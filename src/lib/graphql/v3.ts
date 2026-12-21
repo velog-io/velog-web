@@ -479,18 +479,11 @@ export const UNREGISTER = `
   }
 `;
 
-export const V3_LOGOUT = `
-  mutation logout {
-    logout
-  }
-`;
-
 export async function getTrendingPosts(
   input: { timeframe?: TrendingTimeframe; limit?: number; offset?: number },
   cookieHeader?: string,
 ): Promise<PartialPost[]> {
   const data = await graphqlFetch<{ trendingPosts: PartialPost[] | null }>({
-    endpoint: 'v3',
     query: TRENDING_POSTS,
     variables: { input: { timeframe: input.timeframe ?? 'week', limit: input.limit ?? 20, offset: input.offset ?? 0 } },
     cookieHeader,
@@ -504,7 +497,6 @@ export async function getRecentPosts(
   cookieHeader?: string,
 ): Promise<PartialPost[]> {
   const data = await graphqlFetch<{ recentPosts: PartialPost[] | null }>({
-    endpoint: 'v3',
     query: RECENT_POSTS,
     variables: { input: { cursor: input.cursor, limit: input.limit ?? 20 } },
     cookieHeader,
@@ -518,7 +510,6 @@ export async function getFeedPosts(
   cookieHeader?: string,
 ): Promise<PartialPost[]> {
   const data = await graphqlFetch<{ feedPosts: PartialPost[] | null }>({
-    endpoint: 'v3',
     query: FEED_POSTS,
     variables: { input: { offset: input.offset ?? 0, limit: input.limit ?? 20 } },
     cookieHeader,
@@ -532,7 +523,6 @@ export async function getTrendingWriters(
   cookieHeader?: string,
 ): Promise<TrendingWriter[]> {
   const data = await graphqlFetch<{ trendingWriters: TrendingWriter[] | null }>({
-    endpoint: 'v3',
     query: TRENDING_WRITERS,
     variables: { input: { cursor: input.cursor ?? 0, limit: input.limit ?? 20 } },
     cookieHeader,
@@ -547,7 +537,6 @@ export async function searchPosts(
   const data = await graphqlFetch<{
     searchPosts: { count: number; posts: Array<PartialPost & { updated_at?: string | null }> } | null;
   }>({
-    endpoint: 'v3',
     query: SEARCH_POSTS,
     variables: {
       input: {
@@ -570,16 +559,16 @@ export async function searchPosts(
 }
 
 export async function getUserPosts(
-  input: { username: string; tag?: string; cursor?: string; limit?: number },
+  input: { username: string; tag?: string; temp_only?: boolean; cursor?: string; limit?: number },
   cookieHeader?: string,
 ): Promise<PartialPost[]> {
   const data = await graphqlFetch<{ posts: PartialPost[] | null }>({
-    endpoint: 'v3',
     query: VELOG_POSTS,
     variables: {
       input: {
         username: input.username,
         tag: input.tag || undefined,
+        temp_only: input.temp_only,
         cursor: input.cursor,
         limit: input.limit ?? 20,
       },
@@ -594,7 +583,6 @@ export async function getUserFollowInfo(
   cookieHeader?: string,
 ): Promise<UserFollowInfo | null> {
   const data = await graphqlFetch<{ user: UserFollowInfo | null }>({
-    endpoint: 'v3',
     query: GET_USER_FOLLOW_INFO,
     variables: { input: { username } },
     cookieHeader,
@@ -607,7 +595,6 @@ export async function getVelogConfig(
   cookieHeader?: string,
 ): Promise<VelogConfig | null> {
   const data = await graphqlFetch<{ velogConfig: VelogConfig | null }>({
-    endpoint: 'v3',
     query: GET_VELOG_CONFIG,
     variables: { input: { username } },
     cookieHeader,
@@ -620,7 +607,6 @@ export async function getUserTags(
   cookieHeader?: string,
 ): Promise<UserTagsResult> {
   const data = await graphqlFetch<{ userTags: UserTagsResult | null }>({
-    endpoint: 'v3',
     query: GET_USER_TAGS,
     variables: { input: { username } },
     cookieHeader,
@@ -633,7 +619,6 @@ export async function getUserSeriesListV3(
   cookieHeader?: string,
 ): Promise<UserSeriesItem[]> {
   const data = await graphqlFetch<{ user: { series_list: UserSeriesItem[] | null } | null }>({
-    endpoint: 'v3',
     query: GET_USER_SERIES_LIST_V3,
     variables: { input: { username } },
     cookieHeader,
@@ -648,7 +633,6 @@ export async function getUserAbout(
   const data = await graphqlFetch<{
     user: { id: string; profile: { id: string; about: string | null; display_name: string } } | null;
   }>({
-    endpoint: 'v3',
     query: GET_USER_ABOUT,
     variables: { input: { username } },
     cookieHeader,
@@ -663,7 +647,6 @@ export async function getUserAbout(
 
 export async function updateAbout(about: string, cookieHeader?: string): Promise<string> {
   const data = await graphqlFetch<{ updateAbout: { id: string; about: string } }>({
-    endpoint: 'v3',
     query: UPDATE_ABOUT,
     variables: { input: { about } },
     cookieHeader,
@@ -676,7 +659,6 @@ export async function getFollowers(
   cookieHeader?: string,
 ): Promise<FollowUserItem[]> {
   const data = await graphqlFetch<{ followers: FollowUserItem[] | null }>({
-    endpoint: 'v3',
     query: GET_FOLLOWERS,
     variables: { input: { username: input.username, cursor: input.cursor, limit: input.limit ?? 30 } },
     cookieHeader,
@@ -689,7 +671,6 @@ export async function getFollowings(
   cookieHeader?: string,
 ): Promise<FollowUserItem[]> {
   const data = await graphqlFetch<{ followings: FollowUserItem[] | null }>({
-    endpoint: 'v3',
     query: GET_FOLLOWINGS,
     variables: { input: { username: input.username, cursor: input.cursor, limit: input.limit ?? 30 } },
     cookieHeader,
@@ -699,7 +680,6 @@ export async function getFollowings(
 
 export async function followUser(followingUserId: string, cookieHeader?: string): Promise<boolean> {
   const data = await graphqlFetch<{ follow: boolean }>({
-    endpoint: 'v3',
     query: FOLLOW_USER,
     variables: { input: { followingUserId } },
     cookieHeader,
@@ -709,7 +689,6 @@ export async function followUser(followingUserId: string, cookieHeader?: string)
 
 export async function unfollowUser(followingUserId: string, cookieHeader?: string): Promise<boolean> {
   const data = await graphqlFetch<{ unfollow: boolean }>({
-    endpoint: 'v3',
     query: UNFOLLOW_USER,
     variables: { input: { followingUserId } },
     cookieHeader,
@@ -722,7 +701,6 @@ export async function getNotifications(
   cookieHeader?: string,
 ): Promise<NotificationItem[]> {
   const data = await graphqlFetch<{ notifications: NotificationItem[] | null }>({
-    endpoint: 'v3',
     query: GET_NOTIFICATIONS,
     variables: { input: { is_read: input.is_read } },
     cookieHeader,
@@ -732,7 +710,6 @@ export async function getNotifications(
 
 export async function getNotNoticeNotificationCount(cookieHeader?: string): Promise<number> {
   const data = await graphqlFetch<{ notNoticeNotificationCount: number | null }>({
-    endpoint: 'v3',
     query: GET_NOT_NOTICE_NOTIFICATION_COUNT,
     cookieHeader,
   });
@@ -741,7 +718,6 @@ export async function getNotNoticeNotificationCount(cookieHeader?: string): Prom
 
 export async function readNotification(notificationIds: string[], cookieHeader?: string): Promise<boolean> {
   const data = await graphqlFetch<{ readNotification: boolean }>({
-    endpoint: 'v3',
     query: READ_NOTIFICATION,
     variables: { input: { notification_ids: notificationIds } },
     cookieHeader,
@@ -751,7 +727,6 @@ export async function readNotification(notificationIds: string[], cookieHeader?:
 
 export async function readAllNotifications(cookieHeader?: string): Promise<boolean> {
   const data = await graphqlFetch<{ readAllNotifications: boolean }>({
-    endpoint: 'v3',
     query: READ_ALL_NOTIFICATIONS,
     cookieHeader,
   });
@@ -760,7 +735,6 @@ export async function readAllNotifications(cookieHeader?: string): Promise<boole
 
 export async function removeAllNotifications(cookieHeader?: string): Promise<boolean> {
   const data = await graphqlFetch<{ removeAllNotifications: boolean }>({
-    endpoint: 'v3',
     query: REMOVE_ALL_NOTIFICATIONS,
     cookieHeader,
   });
@@ -769,7 +743,6 @@ export async function removeAllNotifications(cookieHeader?: string): Promise<boo
 
 export async function getV3CurrentUser(cookieHeader?: string): Promise<V3CurrentUser | null> {
   const data = await graphqlFetch<{ currentUser: V3CurrentUser | null }>({
-    endpoint: 'v3',
     query: V3_CURRENT_USER,
     cookieHeader,
   });
@@ -784,7 +757,6 @@ export async function updateProfile(
   const data = await graphqlFetch<{
     updateProfile: { id: string; display_name: string; short_bio: string };
   }>({
-    endpoint: 'v3',
     query: UPDATE_PROFILE,
     variables: { input },
     cookieHeader,
@@ -794,7 +766,6 @@ export async function updateProfile(
 
 export async function updateThumbnail(thumbnail: string | null, cookieHeader?: string): Promise<string | null> {
   const data = await graphqlFetch<{ updateThumbnail: { id: string; thumbnail: string | null } }>({
-    endpoint: 'v3',
     query: UPDATE_THUMBNAIL,
     variables: { input: { url: thumbnail } },
     cookieHeader,
@@ -804,7 +775,6 @@ export async function updateThumbnail(thumbnail: string | null, cookieHeader?: s
 
 export async function updateVelogTitle(title: string, cookieHeader?: string): Promise<string> {
   const data = await graphqlFetch<{ updateVelogTitle: { id: string; title: string } }>({
-    endpoint: 'v3',
     query: UPDATE_VELOG_TITLE,
     variables: { input: { title } },
     cookieHeader,
@@ -817,7 +787,6 @@ export async function updateSocialInfo(
   cookieHeader?: string,
 ): Promise<ProfileLinks> {
   const data = await graphqlFetch<{ updateSocialInfo: { id: string; profile_links: ProfileLinks } }>({
-    endpoint: 'v3',
     query: UPDATE_SOCIAL_INFO,
     variables: { input: { profile_links: profileLinks } },
     cookieHeader,
@@ -832,7 +801,6 @@ export async function updateEmailRules(
   const data = await graphqlFetch<{
     updateEmailRules: { email_notification: boolean; email_promotion: boolean };
   }>({
-    endpoint: 'v3',
     query: UPDATE_EMAIL_RULES,
     variables: { input },
     cookieHeader,
@@ -842,7 +810,6 @@ export async function updateEmailRules(
 
 export async function initiateChangeEmail(email: string, cookieHeader?: string): Promise<boolean> {
   const data = await graphqlFetch<{ initiateChangeEmail: boolean }>({
-    endpoint: 'v3',
     query: INITIATE_CHANGE_EMAIL,
     variables: { input: { email } },
     cookieHeader,
@@ -852,7 +819,6 @@ export async function initiateChangeEmail(email: string, cookieHeader?: string):
 
 export async function confirmChangeEmail(code: string, cookieHeader?: string): Promise<boolean> {
   const data = await graphqlFetch<{ confirmChangeEmail: boolean }>({
-    endpoint: 'v3',
     query: CONFIRM_CHANGE_EMAIL,
     variables: { input: { code } },
     cookieHeader,
@@ -862,7 +828,6 @@ export async function confirmChangeEmail(code: string, cookieHeader?: string): P
 
 export async function getUnregisterToken(cookieHeader?: string): Promise<string> {
   const data = await graphqlFetch<{ unregisterToken: string }>({
-    endpoint: 'v3',
     query: GET_UNREGISTER_TOKEN,
     cookieHeader,
   });
@@ -871,19 +836,9 @@ export async function getUnregisterToken(cookieHeader?: string): Promise<string>
 
 export async function unregisterUser(token: string, cookieHeader?: string): Promise<boolean> {
   const data = await graphqlFetch<{ unregister: boolean }>({
-    endpoint: 'v3',
     query: UNREGISTER,
     variables: { input: { token } },
     cookieHeader,
   });
   return Boolean(data.unregister);
-}
-
-export async function logoutV3(cookieHeader?: string): Promise<boolean> {
-  const data = await graphqlFetch<{ logout: boolean }>({
-    endpoint: 'v3',
-    query: V3_LOGOUT,
-    cookieHeader,
-  });
-  return Boolean(data.logout);
 }

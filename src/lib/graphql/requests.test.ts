@@ -147,14 +147,17 @@ test('null write and edit results are failures, including for drafts', async () 
 });
 
 test('real comment IDs are used for replies and failure rejects publication', async () => {
-  mockFetch((_, init) => {
-    const { variables } = JSON.parse(String(init?.body));
-    return Response.json({ data: { writeComment: { id: variables.comment_id === 'server' ? 'child' : 'server' } } });
+  mockFetch((url, init) => {
+    expect(url).toBe('https://v3.velog.io/api/comments/v3');
+    expect(init?.method).toBe('POST');
+    const body = JSON.parse(String(init?.body));
+    expect(body.post_id).toBe('post');
+    return Response.json({ id: body.comment_id === 'server' ? 'child' : 'server' }, { status: 201 });
   });
   const parent = await submitComment('post', 'hello', null, 0);
   expect(parent.id).toBe('server');
   expect((await submitComment('post', 'reply', parent.id, 1)).id).toBe('child');
-  mockFetch(() => Response.json({ data: { writeComment: null } }));
+  mockFetch(() => Response.json({}));
   await expect(submitComment('post', 'hello', null, 0)).rejects.toThrow();
 });
 
@@ -163,12 +166,17 @@ test('logout requires a successful API result and confirmed session invalidation
   expect(await logoutSession()).toBe(false);
   for (const logout of [false, true]) {
     for (const currentUser of [null, { id: 'me' }]) {
-      mockFetch((url, init) => {
-        if (url.endsWith('/logout')) return new Response(null, { status: 500 });
-        const { query } = JSON.parse(String(init?.body));
-        return Response.json({ data: query.includes('mutation') ? { logout } : { currentUser } });
+      const urls: string[] = [];
+      mockFetch((url) => {
+        urls.push(url);
+        if (url.endsWith('/logout')) return new Response(null, { status: logout ? 204 : 500 });
+        return Response.json({ data: { currentUser } });
       });
       expect(await logoutSession()).toBe(logout && !currentUser);
+      expect(urls).toEqual([
+        'https://v3.velog.io/api/auth/v3/logout',
+        ...(logout ? ['https://v3.velog.io/graphql'] : []),
+      ]);
     }
   }
 });

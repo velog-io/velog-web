@@ -28,7 +28,7 @@ test('public article metadata, discovery and structured data share the productio
   expect(head.links).toEqual(expect.arrayContaining([
     { rel: 'canonical', href: url },
     { rel: 'alternate', type: 'text/markdown', href: url + '.md', title: post.title },
-    expect.objectContaining({ type: 'application/rss+xml', href: 'https://v2.velog.io/rss/@velopert' }),
+    expect.objectContaining({ type: 'application/rss+xml', href: 'https://v3.velog.io/rss/@velopert' }),
   ]));
   const [article, trail] = head.scripts.map(script => JSON.parse(script.children));
   expect(article).toMatchObject({

@@ -9,7 +9,7 @@ type PostSeriesInfoProps = {
   urlSlug: string;
   username: string;
   postId: string;
-  posts: SeriesPost['post'][];
+  posts: NonNullable<SeriesPost['post']>[];
 };
 
 export function PostSeriesInfo({ name, urlSlug, username, postId, posts }: PostSeriesInfoProps) {

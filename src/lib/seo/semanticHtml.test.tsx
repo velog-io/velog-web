@@ -9,9 +9,9 @@ import { PostCardGrid } from '@/components/common/PostCardGrid';
 import { VelogPostsView } from '@/features/velog/VelogPostsView';
 import { HomeFeedView } from '@/features/home/HomeFeedView';
 import { PostViewer } from '@/features/post/PostViewer';
+import { PostComments } from '@/features/post/PostComments';
 import { SeriesDetailView } from '@/features/series/SeriesDetailView';
 import { TagDetailView } from '@/features/tags/TagDetailView';
-import { TagListView } from '@/features/tags/TagListView';
 import { UserProfileHeader } from '@/features/velog/UserProfileHeader';
 import { VelogAboutView } from '@/features/velog/VelogAboutView';
 import { DEMO_POST } from '@/lib/graphql/demoPost';
@@ -69,6 +69,26 @@ describe('semantic HTML in server-rendered views', () => {
     for (const comment of post.comments) {
       expect(html).toContain(`id="comment-${comment.id}"`);
       expect(html).toContain(`<time dateTime="${comment.created_at}">`);
+    }
+  });
+
+  test('missing parents at either level keep their reply toggle without author or date', async () => {
+    for (const level of [0, 1]) {
+      const parent = {
+        id: 'missing', level, deleted: true, user: null, text: null,
+        replies_count: 2, created_at: '2018-10-01T12:00:00.000Z',
+      };
+      const html = await renderView(
+        <PostComments postId={post.id} comments={[parent]} count={2} authorId={user.id}
+          viewerId={user.id} renderedAt={post.released_at} />,
+      );
+      expect(html.replaceAll('<!-- -->', '')).toContain('2개의 댓글');
+      expect(html).toContain('id="comment-missing"');
+      expect(html).toContain('삭제된 댓글입니다.');
+      expect(html).toContain('2개의 답글');
+      expect(html).not.toContain('<time');
+      expect(html).not.toContain('알 수 없음');
+      expect(html).not.toContain('>삭제</button>');
     }
   });
 
@@ -156,8 +176,7 @@ describe('semantic HTML in server-rendered views', () => {
     expect(html).not.toContain('target="_blank"');
   });
 
-  test('tag list and detail have one heading each', async () => {
-    expectPage(await renderView(<TagListView initialTags={[]} sort="trending" />), '벨로그 태그 목록');
+  test('tag detail has one heading', async () => {
     const detail = await renderView(
       <TagDetailView tagName="React" tagInfo={null} initialPosts={[post]} count={1234} nextCursor="token" />,
     );

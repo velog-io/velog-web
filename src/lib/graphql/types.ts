@@ -30,8 +30,8 @@ export type Comment = {
     profile: {
       id: string;
       thumbnail: string | null;
-      display_name: string;
-    };
+      display_name: string | null;
+    } | null;
   } | null;
   text: string | null;
   replies_count: number;
@@ -51,7 +51,7 @@ export type SeriesPost = {
       id: string;
       username: string;
     };
-  };
+  } | null;
 };
 
 export type Series = {
@@ -124,19 +124,7 @@ export type Tag = {
   posts_count: number;
 };
 
-export type TagSort = 'trending' | 'alphabetical';
-
 export type ReadingListType = 'LIKED' | 'READ';
-
-export type DailyStat = {
-  count: number;
-  day: string;
-};
-
-export type PostStats = {
-  total: number;
-  count_by_day: DailyStat[];
-};
 
 export type SeriesPostPreview = {
   id: string;
@@ -148,8 +136,8 @@ export type SeriesPostPreview = {
     thumbnail: string | null;
     short_description: string;
     url_slug: string;
-    released_at: string;
-  };
+    released_at: string | null;
+  } | null;
 };
 
 export type SeriesDetail = {
@@ -167,16 +155,4 @@ export type SeriesDetail = {
     };
   };
   series_posts: SeriesPostPreview[];
-};
-
-export type CurrentUser = {
-  id: string;
-  username: string;
-  email: string | null;
-  is_trusted: boolean;
-  profile: {
-    id: string;
-    thumbnail: string | null;
-    display_name: string;
-  };
 };

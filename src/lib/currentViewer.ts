@@ -14,7 +14,6 @@ export const viewerKey = ['viewer'] as const;
 
 export async function fetchViewer(cookieHeader?: string, signal?: AbortSignal): Promise<Viewer | null> {
   const { currentUser } = await graphqlFetch<{ currentUser: Viewer | null }>({
-    endpoint: 'v3',
     query: 'query currentUser { currentUser { id username profile { thumbnail } } }',
     cookieHeader,
     signal,

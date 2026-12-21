@@ -9,7 +9,7 @@
 - 기존 운영 웹 ALB의 2026-12-20 14:22~17:21 UTC 1분 합계 180개를 각각 60으로 나누면 평균 78.7 RPS, p95 106.8 RPS, 최대 137.4 RPS다. 이 수치에는 정적 요청 등이 섞일 수 있으며 실제 초 단위 피크와 SSR 비중은 접근 로그에서 확인해야 한다.
 - 카나리 첫 회차는 공유 API 영향을 제한하기 위해 **발생기 합계 40 RPS**로 제한한다. CPU가 목표에 도달하지 않으면 후속 격리 실험에서 증설을 확인한다.
 - [SSR 캐시](../src/server/ssrCache.ts)는 기본 60초 TTL이며 응답 스트림이 끝난 뒤 비동기로 저장한다. 같은 키가 만료될 때 여러 요청이 동시에 MISS가 될 수 있다. 공유 Valkey는 배포 기록상 단일 노드다. 캐시 조회에 실패하면 SSR로 진행한다.
-- [기본 API 호스트](../src/lib/graphql/client.ts)는 `cache.velcdn.com`, `v2.velog.io`, `v3.velog.io`다. 홈은 트렌딩과 스폰서 피드를 조회하며 트렌딩 실패 시 v3를 사용한다. [최신 피드](../src/lib/api/cachedApi.ts)는 최대 3회 시도한다. [글 상세](../src/routes/$username/$urlSlug.tsx)는 v2에서 글을 읽은 뒤 태스크 내부의 [Markdown 캐시](../src/server/postBody.ts)를 확인한다. **HTML MISS 한 건과 API 요청 한 건은 일치하지 않는다.** 공유 API가 있는 카나리에서 한계점까지 밀어붙이는 실험은 제외한다.
+- [기본 API 호스트](../src/lib/api/client.ts)는 `cache.velcdn.com`, `v3.velog.io`다. 홈은 트렌딩과 스폰서 피드를 조회하며 트렌딩 실패 시 v3를 사용한다. [최신 피드](../src/lib/api/cachedApi.ts)는 최대 3회 시도한다. [글 상세](../src/routes/$username/$urlSlug.tsx)는 v3에서 글을 읽은 뒤 태스크 내부의 [Markdown 캐시](../src/server/postBody.ts)를 확인한다. **HTML MISS 한 건과 API 요청 한 건은 일치하지 않는다.** 공유 API가 있는 카나리에서 한계점까지 밀어붙이는 실험은 제외한다.
 
 ## 시작 전 확인
 

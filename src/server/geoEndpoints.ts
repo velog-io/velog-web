@@ -17,6 +17,7 @@ Disallow: /notifications
 Disallow: /register
 Disallow: /email-login
 Disallow: /email-change
+Disallow: /unsubscribe
 Disallow: /stats
 Disallow: /post-stats
 Disallow: /api/
@@ -37,7 +38,6 @@ const llms = `# velog
 - [Home](https://velog.io/)
 - [Trending posts](https://velog.io/trending)
 - [Recent posts](https://velog.io/recent)
-- [Tags](https://velog.io/tags)
 - [Trending writers](https://velog.io/trending-writers)
 
 ## Public content URL patterns
@@ -54,8 +54,8 @@ const llms = `# velog
 
 ## RSS Feeds
 
-- [All posts](https://v2.velog.io/rss)
-- [Author feed](https://v2.velog.io/rss/@{username})
+- [All posts](https://v3.velog.io/rss)
+- [Author feed](https://v3.velog.io/rss/@{username})
 
 ## Policies
 

@@ -4,7 +4,7 @@ import { renderToString } from 'react-dom/server';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { DEMO_POST } from '@/lib/graphql/demoPost';
 import { PostHead } from '@/features/post/PostHead';
-import { isSocialRegistration, Route as Register } from '@/routes/register';
+import { isSocialRegistration, registrationNext, Route as Register } from '@/routes/register';
 import { Route as Profile } from '@/routes/$username/index';
 import { Route as Tag } from '@/routes/tags/$tag';
 import { FlatPostCard } from './FlatPostCard';
@@ -14,11 +14,13 @@ test('recognizes parsed social callbacks and rejects false or unsupported values
   for (const value of [0, '0', false, 'false', undefined, 2]) expect(isSocialRegistration(value)).toBe(false);
 });
 
-test('social callbacks skip the web server loader even when a code is present', async () => {
-  const loader = Register.options.loader!;
-  if (typeof loader !== 'function') throw new Error('Expected registration loader');
-  for (const code of [undefined, 'ignored']) {
-    expect(await loader({ deps: { social: true, code } } as Parameters<typeof loader>[0])).toBeNull();
+test('registration never consumes a code in the server loader and preserves only local return paths', () => {
+  expect(Register.options.loader).toBeUndefined();
+  expect(registrationNext('/search?q=velog&sort=recent')).toBe('/search?q=velog&sort=recent');
+  expect(registrationNext('/@name/한글')).toBe('/@name/%ED%95%9C%EA%B8%80');
+  expect(registrationNext('/@name/%ED%95%9C')).toBe('/@name/%ED%95%9C');
+  for (const value of [undefined, 123, 'https://example.com', '//example.com', '/\\example.com', '/..//example.com']) {
+    expect(registrationNext(value)).toBe('/');
   }
 });
 

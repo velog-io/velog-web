@@ -1,4 +1,4 @@
-import { isLocalProxyActive } from '@/lib/graphql/client';
+import { isLocalProxyActive } from '@/lib/api/client';
 
 export async function recordPostView(pathname: string, referrer: string) {
   const host = isLocalProxyActive() ? '/proxy/analytics' : 'https://analytics.velog.io';

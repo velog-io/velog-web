@@ -1,9 +1,9 @@
 import { graphqlFetch } from './client';
-import type { PartialPost, Post, PostStats, ReadingListType } from './types';
+import type { PartialPost, Post, ReadingListType } from './types';
 
 export const READ_POST = `
-  query ReadPost($username: String, $url_slug: String) {
-    post(username: $username, url_slug: $url_slug) {
+  query ReadPost($input: ReadPostInput!) {
+    post(input: $input) {
       id
       title
       released_at
@@ -18,7 +18,7 @@ export const READ_POST = `
       comments_count
       url_slug
       likes
-      liked
+      liked: is_liked
       user {
         id
         username
@@ -112,12 +112,6 @@ export const EDIT_POST = `
   }
 `;
 
-export const REMOVE_POST = `
-  mutation RemovePost($id: ID!) {
-    removePost(id: $id)
-  }
-`;
-
 export const LIKE_POST = `
   mutation LikePost($input: LikePostInput!) {
     likePost(input: $input) {
@@ -141,7 +135,6 @@ export const UNLIKE_POST = `
 export async function setPostLiked(postId: string, liked: boolean) {
   type Result = { id: string; likes: number | null; is_liked: boolean | null };
   const data = await graphqlFetch<{ likePost?: Result; unlikePost?: Result }>({
-    endpoint: 'v3',
     query: liked ? LIKE_POST : UNLIKE_POST,
     variables: { input: { postId } },
   });
@@ -152,98 +145,8 @@ export async function setPostLiked(postId: string, liked: boolean) {
   return { liked: post.is_liked, likes: post.likes };
 }
 
-export const WRITE_COMMENT = `
-  mutation WriteComment($post_id: ID!, $text: String!, $comment_id: ID) {
-    writeComment(post_id: $post_id, text: $text, comment_id: $comment_id) {
-      id
-      user {
-        id
-        username
-        profile {
-          id
-          thumbnail
-          display_name
-        }
-      }
-      text
-      replies_count
-      level
-      created_at
-      deleted
-    }
-  }
-`;
-
-export const EDIT_COMMENT = `
-  mutation EditComment($id: ID!, $text: String!) {
-    editComment(id: $id, text: $text) {
-      id
-      text
-    }
-  }
-`;
-
-export const REMOVE_COMMENT = `
-  mutation RemoveComment($id: ID!) {
-    removeComment(id: $id)
-  }
-`;
-
-export const GET_REPLIES = `
-  query ReloadReplies($id: ID!) {
-    comment(comment_id: $id) {
-      id
-      replies {
-        id
-        user {
-          id
-          username
-          profile {
-            id
-            thumbnail
-            display_name
-          }
-        }
-        text
-        replies_count
-        created_at
-        level
-        deleted
-      }
-    }
-  }
-`;
-
-export const GET_LAST_POST_HISTORY = `
-  query GetLastPostHistory($post_id: ID!) {
-    lastPostHistory(post_id: $post_id) {
-      title
-      body
-      created_at
-    }
-  }
-`;
-
-export const CREATE_POST_HISTORY = `
-  mutation CreatePostHistory(
-    $post_id: ID!
-    $title: String!
-    $body: String!
-    $is_markdown: Boolean!
-  ) {
-    createPostHistory(
-      post_id: $post_id
-      title: $title
-      body: $body
-      is_markdown: $is_markdown
-    ) {
-      id
-    }
-  }
-`;
-
 const WRITE_SERIES_LIST = `
-  seriesList(username: $username) {
+  seriesList(input: $input) {
     id
     url_slug
     name
@@ -251,29 +154,18 @@ const WRITE_SERIES_LIST = `
 `;
 
 export const GET_WRITE_SERIES_LIST = `
-  query GetWriteSeriesList($username: String!) {
+  query GetWriteSeriesList($input: GetSeriesListInput!) {
     ${WRITE_SERIES_LIST}
   }
 `;
 
 export const GET_PUBLISH_SETTINGS = `
-  query GetPublishSettings($username: String) {
-    auth {
+  query GetPublishSettings($input: GetSeriesListInput!) {
+    currentUser {
       id
       is_trusted
     }
     ${WRITE_SERIES_LIST}
-  }
-`;
-
-export const CREATE_SERIES = `
-  mutation CreateSeries($name: String!, $url_slug: String!) {
-    createSeries(name: $name, url_slug: $url_slug) {
-      id
-      name
-      url_slug
-      created_at
-    }
   }
 `;
 
@@ -301,8 +193,8 @@ const POST_CARD_FIELDS = `
 `;
 
 export const GET_RECOMMENDED_POSTS = `
-  query GetRecommendedPosts($id: ID) {
-    post(id: $id) {
+  query GetRecommendedPosts($input: ReadPostInput!) {
+    post(input: $input) {
       recommended_posts {
         ${POST_CARD_FIELDS}
         is_temp
@@ -317,7 +209,7 @@ export async function getRecommendedPosts(id: string, signal?: AbortSignal): Pro
     post: { recommended_posts: Array<Recommendation | null> | null } | null;
   }>({
     query: GET_RECOMMENDED_POSTS,
-    variables: { id },
+    variables: { input: { id } },
     signal,
   });
   const seen = new Set([id]);
@@ -329,79 +221,18 @@ export async function getRecommendedPosts(id: string, signal?: AbortSignal): Pro
   });
 }
 
-export const GET_POST_LIST = `
-  query Posts(
-    $cursor: ID
-    $username: String
-    $temp_only: Boolean
-    $tag: String
-    $limit: Int
-  ) {
-    posts(
-      cursor: $cursor
-      username: $username
-      temp_only: $temp_only
-      tag: $tag
-      limit: $limit
-    ) {
-      ${POST_CARD_FIELDS}
-    }
-  }
-`;
-
 export const GET_READING_LIST = `
-  query ReadingList($type: ReadingListOption, $cursor: ID, $limit: Int) {
-    readingList(type: $type, cursor: $cursor, limit: $limit) {
+  query ReadingList($input: ReadingListInput!) {
+    readingList(input: $input) {
       ${POST_CARD_FIELDS}
     }
   }
 `;
-
-export const GET_STATS = `
-  query GetStats($post_id: ID!) {
-    getStats(post_id: $post_id) {
-      total
-      count_by_day {
-        count
-        day
-      }
-    }
-  }
-`;
-
-export type PostListInput = {
-  username?: string;
-  temp_only?: boolean;
-  tag?: string;
-  cursor?: string | null;
-  limit?: number;
-  cookieHeader?: string;
-};
-
-export async function getPostList(
-  input: PostListInput = {},
-  cookieHeader?: string,
-): Promise<PartialPost[]> {
-  const data = await graphqlFetch<{ posts: PartialPost[] | null }>({
-    endpoint: 'v2',
-    query: GET_POST_LIST,
-    variables: {
-      username: input.username,
-      temp_only: input.temp_only,
-      tag: input.tag,
-      cursor: input.cursor,
-      limit: input.limit,
-    },
-    cookieHeader: cookieHeader ?? input.cookieHeader,
-  });
-  return data.posts ?? [];
-}
 
 export type ReadingListInput = {
   type: ReadingListType;
   cursor?: string | null;
   limit?: number;
-  cookieHeader?: string;
 };
 
 export async function getReadingList(
@@ -409,36 +240,11 @@ export async function getReadingList(
   cookieHeader?: string,
 ): Promise<PartialPost[]> {
   const data = await graphqlFetch<{ readingList: PartialPost[] | null }>({
-    endpoint: 'v2',
     query: GET_READING_LIST,
-    variables: {
-      type: input.type,
-      cursor: input.cursor,
-      limit: input.limit,
-    },
-    cookieHeader: cookieHeader ?? input.cookieHeader,
+    variables: { input },
+    cookieHeader,
   });
   return data.readingList ?? [];
-}
-
-export async function getPostStats(postId: string, cookieHeader?: string): Promise<PostStats> {
-  const data = await graphqlFetch<{ getStats: PostStats }>({
-    endpoint: 'v2',
-    query: GET_STATS,
-    variables: { post_id: postId },
-    cookieHeader,
-  });
-  return data.getStats;
-}
-
-export async function removePost(id: string, cookieHeader?: string): Promise<boolean> {
-  const data = await graphqlFetch<{ removePost: boolean }>({
-    endpoint: 'v2',
-    query: REMOVE_POST,
-    variables: { id },
-    cookieHeader,
-  });
-  return data.removePost;
 }
 
 export async function getPostBySlug(
@@ -447,9 +253,8 @@ export async function getPostBySlug(
   cookieHeader?: string,
 ): Promise<Post | null> {
   const data = await graphqlFetch<{ post: Post | null }>({
-    endpoint: 'v2',
     query: READ_POST,
-    variables: { username, url_slug: urlSlug },
+    variables: { input: { username, url_slug: urlSlug } },
     cookieHeader,
   });
   if (data.post !== null && !data.post?.id) throw new Error('Invalid GraphQL post field');

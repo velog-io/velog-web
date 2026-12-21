@@ -22,6 +22,7 @@ import { Route as SettingRouteImport } from './routes/setting'
 import { Route as StatsRouteImport } from './routes/stats'
 import { Route as SuccessRouteImport } from './routes/success'
 import { Route as TrendingWritersRouteImport } from './routes/trending-writers'
+import { Route as UnsubscribeRouteImport } from './routes/unsubscribe'
 import { Route as WriteRouteImport } from './routes/write'
 import { Route as UsernameIndexRouteImport } from './routes/$username/index'
 import { Route as UsernameUrlSlugRouteImport } from './routes/$username/$urlSlug'
@@ -39,7 +40,6 @@ import { Route as NotificationsNotReadRouteImport } from './routes/notifications
 import { Route as PolicyIndexRouteImport } from './routes/policy/index'
 import { Route as PolicyTypeRouteImport } from './routes/policy/$type'
 import { Route as PostStatsPostIdRouteImport } from './routes/post-stats/$postId'
-import { Route as TagsIndexRouteImport } from './routes/tags/index'
 import { Route as TagsTagRouteImport } from './routes/tags/$tag'
 import { Route as TrendingIndexRouteImport } from './routes/trending/index'
 import { Route as TrendingTimeframeRouteImport } from './routes/trending/$timeframe'
@@ -109,6 +109,11 @@ const SuccessRoute = SuccessRouteImport.update({
 const TrendingWritersRoute = TrendingWritersRouteImport.update({
   id: '/trending-writers',
   path: '/trending-writers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UnsubscribeRoute = UnsubscribeRouteImport.update({
+  id: '/unsubscribe',
+  path: '/unsubscribe',
   getParentRoute: () => rootRouteImport,
 } as any)
 const WriteRoute = WriteRouteImport.update({
@@ -196,11 +201,6 @@ const PostStatsPostIdRoute = PostStatsPostIdRouteImport.update({
   path: '/post-stats/$postId',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TagsIndexRoute = TagsIndexRouteImport.update({
-  id: '/tags/',
-  path: '/tags/',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const TagsTagRoute = TagsTagRouteImport.update({
   id: '/tags/$tag',
   path: '/tags/$tag',
@@ -241,6 +241,7 @@ export interface FileRoutesByFullPath {
   '/stats': typeof StatsRoute
   '/success': typeof SuccessRoute
   '/trending-writers': typeof TrendingWritersRoute
+  '/unsubscribe': typeof UnsubscribeRoute
   '/write': typeof WriteRoute
   '/$username/$urlSlug': typeof UsernameUrlSlugRoute
   '/$username/about': typeof UsernameAboutRoute
@@ -260,7 +261,6 @@ export interface FileRoutesByFullPath {
   '/lists/': typeof ListsIndexRoute
   '/notifications/': typeof NotificationsIndexRoute
   '/policy/': typeof PolicyIndexRoute
-  '/tags/': typeof TagsIndexRoute
   '/trending/': typeof TrendingIndexRoute
   '/$username/series/$urlSlug': typeof UsernameSeriesUrlSlugRoute
   '/$username/series/': typeof UsernameSeriesIndexRoute
@@ -279,6 +279,7 @@ export interface FileRoutesByTo {
   '/stats': typeof StatsRoute
   '/success': typeof SuccessRoute
   '/trending-writers': typeof TrendingWritersRoute
+  '/unsubscribe': typeof UnsubscribeRoute
   '/write': typeof WriteRoute
   '/$username/$urlSlug': typeof UsernameUrlSlugRoute
   '/$username/about': typeof UsernameAboutRoute
@@ -298,7 +299,6 @@ export interface FileRoutesByTo {
   '/lists': typeof ListsIndexRoute
   '/notifications': typeof NotificationsIndexRoute
   '/policy': typeof PolicyIndexRoute
-  '/tags': typeof TagsIndexRoute
   '/trending': typeof TrendingIndexRoute
   '/$username/series/$urlSlug': typeof UsernameSeriesUrlSlugRoute
   '/$username/series': typeof UsernameSeriesIndexRoute
@@ -318,6 +318,7 @@ export interface FileRoutesById {
   '/stats': typeof StatsRoute
   '/success': typeof SuccessRoute
   '/trending-writers': typeof TrendingWritersRoute
+  '/unsubscribe': typeof UnsubscribeRoute
   '/write': typeof WriteRoute
   '/$username/$urlSlug': typeof UsernameUrlSlugRoute
   '/$username/about': typeof UsernameAboutRoute
@@ -337,7 +338,6 @@ export interface FileRoutesById {
   '/lists/': typeof ListsIndexRoute
   '/notifications/': typeof NotificationsIndexRoute
   '/policy/': typeof PolicyIndexRoute
-  '/tags/': typeof TagsIndexRoute
   '/trending/': typeof TrendingIndexRoute
   '/$username/series/$urlSlug': typeof UsernameSeriesUrlSlugRoute
   '/$username/series/': typeof UsernameSeriesIndexRoute
@@ -358,6 +358,7 @@ export interface FileRouteTypes {
     | '/stats'
     | '/success'
     | '/trending-writers'
+    | '/unsubscribe'
     | '/write'
     | '/$username/$urlSlug'
     | '/$username/about'
@@ -377,7 +378,6 @@ export interface FileRouteTypes {
     | '/lists/'
     | '/notifications/'
     | '/policy/'
-    | '/tags/'
     | '/trending/'
     | '/$username/series/$urlSlug'
     | '/$username/series/'
@@ -396,6 +396,7 @@ export interface FileRouteTypes {
     | '/stats'
     | '/success'
     | '/trending-writers'
+    | '/unsubscribe'
     | '/write'
     | '/$username/$urlSlug'
     | '/$username/about'
@@ -415,7 +416,6 @@ export interface FileRouteTypes {
     | '/lists'
     | '/notifications'
     | '/policy'
-    | '/tags'
     | '/trending'
     | '/$username/series/$urlSlug'
     | '/$username/series'
@@ -434,6 +434,7 @@ export interface FileRouteTypes {
     | '/stats'
     | '/success'
     | '/trending-writers'
+    | '/unsubscribe'
     | '/write'
     | '/$username/$urlSlug'
     | '/$username/about'
@@ -453,7 +454,6 @@ export interface FileRouteTypes {
     | '/lists/'
     | '/notifications/'
     | '/policy/'
-    | '/tags/'
     | '/trending/'
     | '/$username/series/$urlSlug'
     | '/$username/series/'
@@ -473,6 +473,7 @@ export interface RootRouteChildren {
   StatsRoute: typeof StatsRoute
   SuccessRoute: typeof SuccessRoute
   TrendingWritersRoute: typeof TrendingWritersRoute
+  UnsubscribeRoute: typeof UnsubscribeRoute
   WriteRoute: typeof WriteRoute
   UsernameUrlSlugRoute: typeof UsernameUrlSlugRoute
   UsernameAboutRoute: typeof UsernameAboutRoute
@@ -492,7 +493,6 @@ export interface RootRouteChildren {
   ListsIndexRoute: typeof ListsIndexRoute
   NotificationsIndexRoute: typeof NotificationsIndexRoute
   PolicyIndexRoute: typeof PolicyIndexRoute
-  TagsIndexRoute: typeof TagsIndexRoute
   TrendingIndexRoute: typeof TrendingIndexRoute
   UsernameSeriesUrlSlugRoute: typeof UsernameSeriesUrlSlugRoute
   UsernameSeriesIndexRoute: typeof UsernameSeriesIndexRoute
@@ -589,6 +589,13 @@ declare module '@tanstack/react-router' {
       path: '/trending-writers'
       fullPath: '/trending-writers'
       preLoaderRoute: typeof TrendingWritersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/unsubscribe': {
+      id: '/unsubscribe'
+      path: '/unsubscribe'
+      fullPath: '/unsubscribe'
+      preLoaderRoute: typeof UnsubscribeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/write': {
@@ -710,13 +717,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PostStatsPostIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/tags/': {
-      id: '/tags/'
-      path: '/tags'
-      fullPath: '/tags/'
-      preLoaderRoute: typeof TagsIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/tags/$tag': {
       id: '/tags/$tag'
       path: '/tags/$tag'
@@ -769,6 +769,7 @@ const rootRouteChildren: RootRouteChildren = {
   StatsRoute: StatsRoute,
   SuccessRoute: SuccessRoute,
   TrendingWritersRoute: TrendingWritersRoute,
+  UnsubscribeRoute: UnsubscribeRoute,
   WriteRoute: WriteRoute,
   UsernameUrlSlugRoute: UsernameUrlSlugRoute,
   UsernameAboutRoute: UsernameAboutRoute,
@@ -788,7 +789,6 @@ const rootRouteChildren: RootRouteChildren = {
   ListsIndexRoute: ListsIndexRoute,
   NotificationsIndexRoute: NotificationsIndexRoute,
   PolicyIndexRoute: PolicyIndexRoute,
-  TagsIndexRoute: TagsIndexRoute,
   TrendingIndexRoute: TrendingIndexRoute,
   UsernameSeriesUrlSlugRoute: UsernameSeriesUrlSlugRoute,
   UsernameSeriesIndexRoute: UsernameSeriesIndexRoute,

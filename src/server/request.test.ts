@@ -16,6 +16,29 @@ test('proxy mode defaults to loopback and honors explicit HOST', () => {
   expect(serverConfig({ VELOG_LOCAL_PROXY: '1', HOST: 'localhost' }).hostname).toBe('localhost');
 });
 
+test('old subscriptions and email links redirect without forwarding query strings or rendering HTML', async () => {
+  const ssr = { fetch: async () => { throw new Error('Unexpected SSR'); } };
+  const base = 'https://v2.velog.io';
+  for (const method of ['GET', 'HEAD']) {
+    for (const path of ['/rss', '/atom/', '/rss/@velopert', '/atom/@velopert/', '/rss/user-name', '/atom/%40a_b']) {
+      const res = await handleRequest(new Request(base + path + '?test=1', { method }), false, ssr);
+      expect(res.status).toBe(302);
+      expect(res.headers.get('location')).toBe('https://v3.velog.io' + path.replace('/atom', '/rss').replace(/\/$/, ''));
+    }
+    const url = base + '/api/v2/common/email/unsubscribe?token=old&next=https://example.com';
+    const res = await handleRequest(new Request(url, { method }), false, ssr);
+    expect(res.status).toBe(302);
+    expect(res.headers.get('location')).toBe('https://velog.io/unsubscribe');
+    expect(res.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.body).toBeNull();
+  }
+  for (const path of ['/rss/a/b', '/rss//other', '/atom/%2Fexample.com', '/graphql']) {
+    expect((await handleRequest(new Request(base + path), false, ssr)).status).toBe(404);
+  }
+  expect((await handleRequest(new Request(base + '/rss', { method: 'POST' }), false, ssr)).status).toBe(405);
+});
+
 test('bad URL escapes and disabled proxy requests stop before SSR', async () => {
   const ssr = { fetch: async () => new Response('unexpected') };
   for (const [path, status] of [['/%zz', 400], ['/proxy/v3/graphql', 404], ['/proxy/unknown', 404]] as const) {

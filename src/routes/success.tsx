@@ -4,6 +4,10 @@ import { Header } from '@/components/common/Header';
 import styles from '@/features/auth/AuthPages.module.css';
 
 const MESSAGES: Record<string, { title: string; desc: string }> = {
+  unsubscribe_email: {
+    title: '댓글 알림 메일 수신 해제 완료',
+    desc: '앞으로 댓글 알림 메일을 보내지 않습니다.',
+  },
   email_change: {
     title: '이메일 변경 완료',
     desc: '새로운 이메일 주소로 성공적으로 변경되었습니다.',

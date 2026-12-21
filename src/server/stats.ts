@@ -8,10 +8,8 @@ type StatsPost = { id: string; title: string; url_slug: string; user: { id: stri
 
 async function findPost(request: Request, username: string, id: string | null, slug: string | null) {
   const { post } = await graphqlFetch<{ post: StatsPost | null }>({
-    query: id
-      ? 'query StatsPost($id: ID) { post(id: $id) { id title url_slug user { id username } } }'
-      : 'query StatsPost($username: String, $slug: String) { post(username: $username, url_slug: $slug) { id title url_slug user { id username } } }',
-    variables: id ? { id } : { username, slug },
+    query: 'query StatsPost($input: ReadPostInput!) { post(input: $input) { id title url_slug user { id username } } }',
+    variables: { input: id ? { id } : { username, url_slug: slug } },
     cookieHeader: request.headers.get('cookie') ?? undefined,
     signal: AbortSignal.any([request.signal, AbortSignal.timeout(5000)]),
   });

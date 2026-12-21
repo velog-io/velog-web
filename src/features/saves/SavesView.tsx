@@ -5,7 +5,8 @@ import { POST_PAGE_SIZE, cursorPage } from '@/components/common/postPager';
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
-import { getPostList, removePost } from '@/lib/graphql/post';
+import { getUserPosts } from '@/lib/graphql/v3';
+import { removePost } from '@/lib/api/posts';
 import type { PartialPost } from '@/lib/graphql/types';
 import { DisplayDate } from '@/components/common/DisplayDate';
 import styles from './SavesView.module.css';
@@ -23,7 +24,7 @@ export function SavesView({ initialPosts, authenticated, username }: SavesViewPr
     cursorPage(initialPosts),
     async cursor => {
       if (!username) return cursorPage([]);
-      return cursorPage(await getPostList({ username, temp_only: true, cursor, limit: POST_PAGE_SIZE }));
+      return cursorPage(await getUserPosts({ username, temp_only: true, cursor, limit: POST_PAGE_SIZE }));
     },
   );
   const [error, setError] = useState<string | null>(null);

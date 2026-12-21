@@ -18,7 +18,7 @@ test('only a matching trusted author skips Turnstile in the publish settings', a
     let query = '';
     globalThis.fetch = (async (_, init) => {
       query = JSON.parse(String(init?.body)).query;
-      return Response.json({ data: { auth, seriesList } });
+      return Response.json({ data: { currentUser: auth, seriesList } });
     }) as typeof fetch;
     const settings = await loadWritePage(null, user);
     expect(query).toContain('is_trusted');
@@ -37,8 +37,8 @@ test('refreshing series can recover independently of the initial publish setting
   globalThis.fetch = (async (_, init) => {
     const { query, variables } = JSON.parse(String(init?.body));
     if (query.includes('is_trusted')) return Response.json({ errors: [{ message: 'auth error' }] });
-    expect(query).toContain('seriesList(username: $username)');
-    expect(variables).toEqual({ username: user.username });
+    expect(query).toContain('seriesList(input: $input)');
+    expect(variables).toEqual({ input: { username: user.username } });
     return Response.json({ data: { seriesList: [null, series] } });
   }) as typeof fetch;
   expect((await loadWritePage(null, user)).seriesList).toEqual([]);
@@ -77,19 +77,21 @@ test('history is requested only for the signed-in author of the published post',
   const post = { id: 'post', user, is_temp: false, updated_at: '2026-02-02T11:00:00Z' };
   let reads = 0;
   let fail = false;
-  globalThis.fetch = (async (_, init) => {
+  globalThis.fetch = (async (url, init) => {
+    if (String(url).endsWith('/history/latest')) {
+      reads++;
+      expect(String(url)).toBe('https://v3.velog.io/api/posts/v3/post/history/latest');
+      expect(init?.method).toBe('GET');
+      if (fail) return new Response(null, { status: 404 });
+      return Response.json(history);
+    }
     const { query, variables } = JSON.parse(String(init?.body));
     if (query.includes('ReadPostForEdit')) {
       expect(query).toContain('updated_at');
+      expect(variables.input.id).toBeDefined();
       return Response.json({ data: { post } });
     }
-    if (query.includes('GetLastPostHistory')) {
-      reads++;
-      expect(variables).toEqual({ post_id: post.id });
-      if (fail) return new Response(null, { status: 503 });
-      return Response.json({ data: { lastPostHistory: history } });
-    }
-    return Response.json({ data: { auth: user, seriesList: [] } });
+    return Response.json({ data: { currentUser: user, seriesList: [] } });
   }) as typeof fetch;
   expect((await loadWritePage('post', null)).history).toBeNull();
   expect((await loadWritePage('post', { ...user, id: 'other' })).history).toBeNull();
@@ -108,12 +110,11 @@ test('history is requested only for the signed-in author of the published post',
 
 test('published drafts are saved to history only and a missing result is a failure', async () => {
   let saved = true;
-  globalThis.fetch = (async (_, init) => {
-    const { query, variables } = JSON.parse(String(init?.body));
-    expect(query).toContain('createPostHistory(');
-    expect(query).not.toContain('editPost(');
-    expect(variables).toEqual({ post_id: 'post', title: 'title', body: 'body', is_markdown: true });
-    return Response.json({ data: { createPostHistory: saved ? { id: 'history' } : null } });
+  globalThis.fetch = (async (url, init) => {
+    expect(String(url)).toBe('https://v3.velog.io/api/posts/v3/post/history');
+    expect(init?.method).toBe('POST');
+    expect(JSON.parse(String(init?.body))).toEqual({ title: 'title', body: 'body', is_markdown: true });
+    return Response.json(saved ? { id: 'history' } : null, { status: 201 });
   }) as typeof fetch;
   await savePostHistory('post', 'title', 'body');
   saved = false;

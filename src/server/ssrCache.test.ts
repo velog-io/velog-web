@@ -49,7 +49,7 @@ describe('ssr cache key and eligibility', () => {
     expect(hasSessionCookie('access_token=abc')).toBe(true);
     expect(hasSessionCookie('a=1; refresh_token=')).toBe(true);
     expect(hasSessionCookie('not_access_token=1')).toBe(false);
-    for (const path of ['/write', '/write/1', '/saves', '/lists/liked', '/notifications', '/setting', '/post-stats/1', '/stats', '/api/stats', '/register', '/email-login', '/email-change', '/proxy/v3/graphql', '/api/trending-posts', '/assets/app.js', '/__challenge/verify', '/healthz', '/ads.txt', '/robots.txt', '/llms.txt', '/@a/b.md']) {
+    for (const path of ['/write', '/write/1', '/saves', '/lists/liked', '/notifications', '/setting', '/post-stats/1', '/stats', '/api/stats', '/register', '/email-login', '/email-change', '/unsubscribe', '/proxy/v3/graphql', '/api/trending-posts', '/assets/app.js', '/__challenge/verify', '/healthz', '/ads.txt', '/robots.txt', '/llms.txt', '/@a/b.md']) {
       expect(isSsrBypassPath(path)).toBe(true);
     }
     expect(isSsrBypassPath('/@user/hello')).toBe(false);

@@ -28,6 +28,7 @@ const BYPASS_ROOTS = [
   "/register",
   "/email-login",
   "/email-change",
+  "/unsubscribe",
   "/proxy",
   "/api",
   "/assets",

@@ -1,4 +1,4 @@
-import { getApiV3Host, isLocalProxyActive } from '@/lib/graphql/client';
+import { getApiV3Host, isLocalProxyActive } from '@/lib/api/client';
 
 function readProcessEnv(name: string): string | undefined {
   const proc = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process;

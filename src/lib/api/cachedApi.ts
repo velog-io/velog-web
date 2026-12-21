@@ -1,4 +1,4 @@
-import { getApiCacheHost } from '@/lib/graphql/client';
+import { getApiCacheHost } from '@/lib/api/client';
 import type { PartialPost } from '@/lib/graphql/types';
 import { getTrendingPosts, type TrendingTimeframe } from '@/lib/graphql/v3';
 

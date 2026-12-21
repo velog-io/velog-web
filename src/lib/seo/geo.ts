@@ -145,7 +145,7 @@ export function pageHead({ url, title, description, image, type = 'website', use
       { rel: 'canonical', href: url },
       {
         rel: 'alternate', type: 'application/rss+xml',
-        href: 'https://v2.velog.io/rss' + (username ? '/@' + encodeURIComponent(username) : ''),
+        href: 'https://v3.velog.io/rss' + (username ? '/@' + encodeURIComponent(username) : ''),
         title: username ? '@' + username + ' RSS' : 'velog RSS',
       },
     ],

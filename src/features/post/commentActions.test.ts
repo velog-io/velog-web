@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
 import { DEMO_POST } from '@/lib/graphql/demoPost';
-import { commentPermissions, editComment, removeComment, updateComment } from './commentActions';
+import { commentPermissions, editComment, getReplies, removeComment, updateComment, writeComment } from './commentActions';
 
 const parent = DEMO_POST.comments[0];
 const author = DEMO_POST.user.id;
@@ -36,20 +36,46 @@ test('editing and deleting nested replies preserves siblings and removes empty d
 });
 
 test('comment mutations use server results and reject unsuccessful responses', async () => {
-  globalThis.fetch = (async (_, init) => {
-    const { query, variables } = JSON.parse(String(init?.body));
-    expect(variables.id).toBe('reply');
-    if (query.includes('editComment')) {
-      expect(variables.text).toBe('new');
-      return Response.json({ data: { editComment: { id: 'reply', text: 'saved' } } });
+  globalThis.fetch = (async (url, init) => {
+    expect(String(url)).toBe('https://v3.velog.io/api/comments/v3/reply');
+    if (init?.method === 'PATCH') {
+      expect(JSON.parse(String(init.body))).toEqual({ text: 'new' });
+      return Response.json({ id: 'reply', text: 'saved' });
     }
-    expect(query).toContain('removeComment');
-    return Response.json({ data: { removeComment: true } });
+    expect(init?.method).toBe('DELETE');
+    expect(init?.body).toBeUndefined();
+    return new Response(null, { status: 204 });
   }) as typeof fetch;
   expect(await editComment('post', 'reply', 'new')).toBe('saved');
   await removeComment('post', 'reply');
   globalThis.fetch = (async (_input: RequestInfo | URL) =>
-    Response.json({ data: { editComment: null, removeComment: false } })) as typeof fetch;
+    Response.json({ message: 'Forbidden' }, { status: 403 })) as typeof fetch;
   await expect(editComment('post', 'reply', 'new')).rejects.toThrow();
   await expect(removeComment('post', 'reply')).rejects.toThrow();
+});
+
+test('loads the reply array directly from the parent comment URL', async () => {
+  globalThis.fetch = (async (url, init) => {
+    expect(String(url)).toBe('https://v3.velog.io/api/comments/v3/parent/replies');
+    expect(init?.method).toBe('GET');
+    return Response.json(parent.replies);
+  }) as typeof fetch;
+  expect(await getReplies('parent')).toEqual(parent.replies!);
+});
+
+test('a missing parent keeps its ID for replies until the last reply is removed', async () => {
+  const replies = parent.replies!.map(reply => ({ ...reply, level: 2 }));
+  const missing = {
+    ...parent, id: 'missing', user: null, text: null, deleted: true, level: 1,
+    replies_count: replies.length, replies,
+  };
+  globalThis.fetch = (async (url, init) => {
+    expect(String(url)).toBe('https://v3.velog.io/api/comments/v3');
+    expect(JSON.parse(String(init?.body))).toEqual({ post_id: 'post', text: 'reply', comment_id: missing.id });
+    return Response.json({ message: 'Not found' }, { status: 404 });
+  }) as typeof fetch;
+  const remaining = updateComment([missing], replies[0].id, null);
+  expect(remaining[0].replies_count).toBe(1);
+  expect(updateComment(remaining, replies[1].id, null)).toEqual([]);
+  await expect(writeComment('post', 'reply', missing.id)).rejects.toMatchObject({ status: 404 });
 });

@@ -1,7 +1,6 @@
 import { appendSessionCookies } from '../lib/api/sessionCookies';
 export { sanitizeSetCookie } from '../lib/api/sessionCookies';
 
-export const DEFAULT_V2_TARGET = 'https://v2.velog.io';
 export const DEFAULT_V3_TARGET = 'https://v3.velog.io';
 export const DEFAULT_CACHE_TARGET = 'https://cache.velcdn.com';
 export const DEFAULT_ANALYTICS_TARGET = 'https://analytics.velog.io';
@@ -26,7 +25,7 @@ const HOP_BY_HOP = new Set([
   'accept-encoding',
 ]);
 
-const PROXY_ROUTE = /^\/proxy\/(v2|v3|cache|analytics)(?=\/|$)/;
+const PROXY_ROUTE = /^\/proxy\/(v3|cache|analytics)(?=\/|$)/;
 
 const CACHE_PATHS = new Set([
   '/proxy/cache/api/trending-posts',
@@ -36,7 +35,7 @@ const CACHE_PATHS = new Set([
   '/proxy/cache/api/sponsored-feeds',
 ]);
 
-export type ProxyVersion = 'v2' | 'v3' | 'cache' | 'analytics';
+export type ProxyVersion = 'v3' | 'cache' | 'analytics';
 
 export type ProxyTargetConfig = Record<ProxyVersion, string>;
 
@@ -60,7 +59,6 @@ export function isServerRuntimeProxyMode(env: EnvLike): boolean {
 
 export function proxyTargetsFromEnv(env: EnvLike): ProxyTargetConfig {
   return {
-    v2: stripTrailingSlash(env.VELOG_PROXY_V2_TARGET || DEFAULT_V2_TARGET),
     v3: stripTrailingSlash(env.VELOG_PROXY_V3_TARGET || DEFAULT_V3_TARGET),
     cache: stripTrailingSlash(env.VELOG_PROXY_CACHE_TARGET || DEFAULT_CACHE_TARGET),
     analytics: stripTrailingSlash(env.VELOG_PROXY_ANALYTICS_TARGET || DEFAULT_ANALYTICS_TARGET),
@@ -123,6 +121,28 @@ function allowedOrigin(request: Request, env: EnvLike) {
   return origin === local.origin || allowed?.includes(origin) ? origin : null;
 }
 
+// Only expose the routes used by the web app, with their upstream methods.
+const apiRoutes: Array<[RegExp, string[]]> = [
+  [/^\/graphql$/, ['GET', 'HEAD', 'POST']],
+  [/^\/api\/files\/v3\/upload$/, ['POST']],
+  [/^\/api\/auth\/v3\/(sendmail|register\/local|social\/register|logout)$/, ['POST']],
+  [/^\/api\/auth\/v3\/(code\/[^/]+|social\/profile|social\/redirect\/(github|google|facebook))$/, ['GET']],
+  [/^\/api\/(comments|series)\/v3$/, ['POST']],
+  [/^\/api\/(comments|series)\/v3\/[^/]+$/, ['PATCH', 'DELETE']],
+  [/^\/api\/comments\/v3\/[^/]+\/replies$/, ['GET']],
+  [/^\/api\/posts\/v3\/[^/]+$/, ['DELETE']],
+  [/^\/api\/posts\/v3\/[^/]+\/history$/, ['POST']],
+  [/^\/api\/posts\/v3\/[^/]+\/history\/latest$/, ['GET']],
+];
+
+function proxyMethods(path: string) {
+  if (CACHE_PATHS.has(path)) return ['GET', 'HEAD'];
+  if (path === '/proxy/analytics/v1/views') return ['POST'];
+  if (!path.startsWith('/proxy/v3/')) return;
+  const route = path.slice('/proxy/v3'.length);
+  return apiRoutes.find(([pattern]) => pattern.test(route))?.[1];
+}
+
 const allowedHeaders = ['content-type', 'authorization', 'accept'];
 async function readBody(request: Request, maxBytes: number) {
   if (request.method === 'GET' || request.method === 'HEAD' || !request.body) return undefined;
@@ -152,12 +172,9 @@ export async function handleLocalProxy(request: Request, options: HandleProxyOpt
   const cache = url.pathname.startsWith('/proxy/cache/');
   const upload = url.pathname === '/proxy/v3/api/files/v3/upload';
   const view = url.pathname === '/proxy/analytics/v1/views';
-  const supported = cache
-    ? CACHE_PATHS.has(url.pathname)
-    : upload || view || /^\/proxy\/(?:v[23]\/graphql|v2\/api\/v2\/(?:auth\/.+|files\/create-url))$/.test(url.pathname);
-  if (!upstreamUrl || !supported) return jsonError(404, 'Not Found', origin);
+  const methods = proxyMethods(url.pathname);
+  if (!upstreamUrl || !methods) return jsonError(404, 'Not Found', origin);
 
-  const methods = upload || view ? ['POST'] : cache ? ['GET', 'HEAD'] : ['GET', 'HEAD', 'POST'];
   if (request.method === 'OPTIONS') {
     const method = request.headers.get('access-control-request-method') ?? '';
     const requested = request.headers.get('access-control-request-headers');

@@ -10,7 +10,6 @@ FROM base AS build
 RUN bun install --frozen-lockfile
 COPY . .
 # Public values only. Vite embeds these in the client bundle.
-ARG VITE_API_V2_HOST=https://v2.velog.io
 ARG VITE_API_V3_HOST=https://v3.velog.io
 ARG VITE_API_CACHE_HOST=https://cache.velcdn.com
 ARG VITE_SITE_URL=https://velog.io

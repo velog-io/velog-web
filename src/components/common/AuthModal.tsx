@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, X } from 'lucide-react';
 import { getSocialRedirectUrl, sendAuthEmail, type SocialProvider } from '@/lib/api/auth';
+import { rememberEmailLogin } from '@/features/auth/emailLoginReturn';
 import joyrideUrl from '@/assets/undraw-joyride.svg';
 import styles from './AuthModal.module.css';
 
@@ -126,6 +127,7 @@ export function AuthModal({ visible, onClose, initialMode = 'LOGIN' }: AuthModal
     setError(null);
     try {
       const result = await sendAuthEmail(value);
+      rememberEmailLogin(result.registered ? window.location.pathname : '/');
       setRegistered(result.registered);
     } catch {
       setError('이메일 전송에 실패했습니다.');

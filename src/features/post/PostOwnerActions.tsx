@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useRouter } from '@tanstack/react-router';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
-import { removePost } from '@/lib/graphql/post';
+import { removePost } from '@/lib/api/posts';
 import styles from './PostHead.module.css';
 
 export function PostOwnerActions({ postId, username }: { postId: string; username: string }) {
@@ -13,7 +13,7 @@ export function PostOwnerActions({ postId, username }: { postId: string; usernam
     if (status !== 'confirm') return;
     setStatus('removing');
     try {
-      if (await removePost(postId) !== true) return setStatus('failed');
+      await removePost(postId);
     } catch {
       return setStatus('failed');
     }

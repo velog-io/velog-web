@@ -4,7 +4,7 @@ import {
   buildCanonicalUrl, canonicalPath, deriveDescription, detectLanguage, estimateWordCount,
   extractSameAs, jsonLdScript, noIndexHead, serializeJsonLd, siteHead,
 } from './geo';
-import { profileHead, seriesHead, tagHead, tagsHead } from './pages';
+import { profileHead, seriesHead, tagHead } from './pages';
 
 test('JSON-LD escapes HTML delimiters and line separators without changing values', () => {
   const input = { nested: ['</script><script>&\u2028\u2029'] };
@@ -54,7 +54,7 @@ function schemas(head: ReturnType<typeof siteHead>) {
 test('site discovery and search action', () => {
   const home = siteHead();
   expect(home.links[0].href).toBe('https://velog.io/');
-  expect(home.links[1].href).toBe('https://v2.velog.io/rss');
+  expect(home.links[1].href).toBe('https://v3.velog.io/rss');
   expect(schemas(home)).toMatchObject([
     {
       '@type': 'WebSite', '@id': 'https://velog.io/#website', inLanguage: 'ko',
@@ -76,7 +76,7 @@ test('profiles include author identity, zero follower counts, RSS and public pos
     },
   });
   expect(head.meta).toContainEqual({ property: 'og:image', content: 'https://velog.velcdn.com/avatar.png' });
-  expect(head.links[1].href).toBe('https://v2.velog.io/rss/@velopert');
+  expect(head.links[1].href).toBe('https://v3.velog.io/rss/@velopert');
   expect(schemas(head)).toMatchObject([
     {
       '@type': 'ProfilePage',
@@ -100,15 +100,17 @@ test('series and tag collections list only public items with canonical URLs and 
     series_posts: [privatePost, DEMO_POST].map((post, index) => ({ id: String(index), index, post })),
   }, 'intro');
   const tag = tagHead('C#', null, [privatePost, DEMO_POST]);
-  const tags = tagsHead([{ id: '1', name: 'C#', thumbnail: null, description: null, posts_count: 1 }]);
-  for (const head of [series, tag, tags]) {
+  for (const head of [series, tag]) {
     expect(schemas(head)).toMatchObject([
       { '@type': 'CollectionPage', mainEntity: { '@type': 'ItemList', numberOfItems: 1 } },
       { '@type': 'BreadcrumbList' },
     ]);
     expect(JSON.stringify(head)).not.toContain('Secret');
   }
-  expect(schemas(tags)[0].mainEntity.itemListElement[0].url).toBe('https://velog.io/tags/C%23');
+  expect(schemas(tag)[1].itemListElement).toMatchObject([
+    { item: 'https://velog.io/' },
+    { item: 'https://velog.io/tags/C%23' },
+  ]);
   expect(schemas(tag)[0].url).toBe('https://velog.io/tags/C%23');
 });
 

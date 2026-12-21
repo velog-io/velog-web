@@ -6,7 +6,7 @@ import { Link, useNavigate, useRouter } from '@tanstack/react-router';
 import { Bell, ChevronDown, Search } from 'lucide-react';
 import userThumbnail from '@/assets/user-thumbnail.png';
 import { logoutApi } from '@/lib/api/auth';
-import { getNotNoticeNotificationCount, getV3CurrentUser, logoutV3 } from '@/lib/graphql/v3';
+import { getNotNoticeNotificationCount, getV3CurrentUser } from '@/lib/graphql/v3';
 import { AuthModal } from './AuthModal';
 import styles from './Header.module.css';
 
@@ -39,9 +39,8 @@ function VelogMark() {
 }
 
 export async function logoutSession() {
-  const [v2, v3] = await Promise.allSettled([logoutApi(), logoutV3()]);
-  if (v2.status === 'rejected' && (v3.status === 'rejected' || !v3.value)) return false;
   try {
+    await logoutApi();
     return (await getV3CurrentUser()) === null;
   } catch {
     return false;

@@ -5,7 +5,7 @@ import { createServerFn } from '@tanstack/react-start';
 import { getRequest, getRequestHeader } from '@tanstack/react-start/server';
 import { Header } from '@/components/common/Header';
 import { SavesView } from '@/features/saves/SavesView';
-import { getPostList } from '@/lib/graphql/post';
+import { getUserPosts } from '@/lib/graphql/v3';
 
 const fetchSavesSSR = createServerFn({ method: 'GET' }).handler(async () => {
   const cookie = getRequestHeader('cookie') ?? undefined;
@@ -14,7 +14,7 @@ const fetchSavesSSR = createServerFn({ method: 'GET' }).handler(async () => {
     if (!user) {
       return { posts: [], authenticated: false, username: null as string | null };
     }
-    const posts = await getPostList(
+    const posts = await getUserPosts(
       { username: user.username, temp_only: true, limit: 20 },
       cookie,
     );

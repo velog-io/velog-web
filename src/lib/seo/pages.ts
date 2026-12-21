@@ -95,24 +95,15 @@ export function seriesHead(series: SeriesDetail, slug: string) {
   const username = series.user.username;
   const profile = profileItem(username);
   const url = canonicalPath(profile.name, 'series', slug);
-  const posts = series.series_posts.filter(({ post }) => post && !post.is_private);
-  const items = posts.map(({ post }) => ({
+  const posts = series.series_posts.flatMap(({ post }) => post && !post.is_private ? [post] : []);
+  const items = posts.map(post => ({
     name: post.title, url: canonicalPath(profile.name, post.url_slug),
   }));
   return collectionHead({
     url, username, title: series.name + ' - ' + username + '.log',
     description: deriveDescription(null, items.map(item => item.name).join(' · '), series.name + ' 시리즈'),
-    image: optimizeImage(posts[0]?.post.thumbnail),
+    image: optimizeImage(posts[0]?.thumbnail),
   }, items, profile, { name: '시리즈', url: canonicalPath(profile.name, 'series') }, { name: series.name, url });
-}
-
-const tagsItem = { name: '태그', url: canonicalPath('tags') };
-
-export function tagsHead(tags: Tag[]) {
-  return collectionHead({
-    url: tagsItem.url, title: '태그 - velog',
-    description: '벨로그에서 인기 있는 태그와 다양한 주제의 개발 글을 탐색하세요.',
-  }, tags.map(({ name }) => ({ name, url: canonicalPath('tags', name) })), tagsItem);
 }
 
 export function tagHead(tag: string, info?: Tag | null, posts: PartialPost[] = []) {
@@ -121,5 +112,5 @@ export function tagHead(tag: string, info?: Tag | null, posts: PartialPost[] = [
   return collectionHead({
     url, title: name + ' - velog', image: optimizeImage(info?.thumbnail),
     description: deriveDescription(info?.description, null, name + ' 태그가 포함된 벨로그 포스트 목록'),
-  }, postItems(posts), tagsItem, { name, url });
+  }, postItems(posts), { name, url });
 }

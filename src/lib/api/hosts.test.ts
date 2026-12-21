@@ -1,20 +1,18 @@
 import { describe, expect, test } from 'bun:test';
-import { getApiCacheHost, getApiV2Host, getApiV3Host, proxyBootstrapValue, resolveApiHost } from './client';
+import { getApiCacheHost, getApiV3Host, proxyBootstrapValue, resolveApiHost } from './client';
 
 describe('resolveApiHost', () => {
   test('keeps the production hosts when proxy mode is off', () => {
-    expect(resolveApiHost({ endpoint: 'v2', env: {} })).toBe('https://v2.velog.io');
     expect(resolveApiHost({ endpoint: 'v3', env: {} })).toBe('https://v3.velog.io');
     expect(resolveApiHost({ endpoint: 'cache', env: {} })).toBe('https://cache.velcdn.com');
-    expect(getApiV2Host()).toBe('https://v2.velog.io');
     expect(getApiV3Host()).toBe('https://v3.velog.io');
     expect(getApiCacheHost()).toBe('https://cache.velcdn.com');
     expect(proxyBootstrapValue()).toBe(0);
   });
 
   test('uses the local proxy on the server when VELOG_LOCAL_PROXY=1', () => {
-    expect(resolveApiHost({ endpoint: 'v2', env: { VELOG_LOCAL_PROXY: '1' } })).toBe(
-      'http://127.0.0.1:3100/proxy/v2',
+    expect(resolveApiHost({ endpoint: 'v3', env: { VELOG_LOCAL_PROXY: '1' } })).toBe(
+      'http://127.0.0.1:3100/proxy/v3',
     );
     expect(resolveApiHost({ endpoint: 'v3', env: { VELOG_LOCAL_PROXY: '1', PORT: '3200' } })).toBe(
       'http://127.0.0.1:3200/proxy/v3',
@@ -30,10 +28,10 @@ describe('resolveApiHost', () => {
   test('explicit API host overrides win over proxy mode', () => {
     expect(
       resolveApiHost({
-        endpoint: 'v2',
-        env: { VELOG_LOCAL_PROXY: '1', API_V2_HOST: 'https://custom.example/v2/' },
+        endpoint: 'v3',
+        env: { VELOG_LOCAL_PROXY: '1', API_V3_HOST: 'https://custom.example/v3/' },
       }),
-    ).toBe('https://custom.example/v2');
+    ).toBe('https://custom.example/v3');
     expect(
       resolveApiHost({
         endpoint: 'v3',
@@ -60,11 +58,11 @@ describe('resolveApiHost', () => {
   test('browser localhost uses the page origin only when proxy mode is enabled', () => {
     expect(
       resolveApiHost({
-        endpoint: 'v2',
+        endpoint: 'v3',
         env: {},
         browser: { hostname: 'localhost', origin: 'http://localhost:3100', proxyFlag: 1 },
       }),
-    ).toBe('http://localhost:3100/proxy/v2');
+    ).toBe('http://localhost:3100/proxy/v3');
     expect(
       resolveApiHost({
         endpoint: 'v3',
@@ -81,16 +79,16 @@ describe('resolveApiHost', () => {
     ).toBe('http://localhost:3100/proxy/cache');
     expect(
       resolveApiHost({
-        endpoint: 'v2',
+        endpoint: 'v3',
         browser: { hostname: 'localhost', origin: 'http://localhost:3100' },
       }),
-    ).toBe('https://v2.velog.io');
+    ).toBe('https://v3.velog.io');
     expect(
       resolveApiHost({
-        endpoint: 'v2',
+        endpoint: 'v3',
         viteEnv: { VITE_VELOG_LOCAL_PROXY: '1' },
         browser: { hostname: 'velog.io', origin: 'https://velog.io', proxyFlag: 1 },
       }),
-    ).toBe('https://v2.velog.io');
+    ).toBe('https://v3.velog.io');
   });
 });

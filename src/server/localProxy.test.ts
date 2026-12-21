@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
   DEFAULT_CACHE_TARGET,
-  DEFAULT_V2_TARGET,
   DEFAULT_V3_TARGET,
   PROXY_ORIGIN,
   PROXY_REFERER,
@@ -22,25 +21,25 @@ function handleLocalProxy(request: Request, options: Parameters<typeof proxy>[1]
 const targets = proxyTargetsFromEnv({});
 
 describe('rewriteProxyUrl', () => {
-  test('maps /proxy/v2 and /proxy/v3 onto the upstream origin', () => {
-    expect(rewriteProxyUrl(new URL('http://localhost:3100/proxy/v2/graphql'), targets)?.href).toBe(
-      'https://v2.velog.io/graphql',
+  test('maps /proxy/v3 onto the upstream origin', () => {
+    expect(rewriteProxyUrl(new URL('http://localhost:3100/proxy/v3/graphql'), targets)?.href).toBe(
+      'https://v3.velog.io/graphql',
     );
-    expect(rewriteProxyUrl(new URL('http://localhost:3100/proxy/v2'), targets)?.href).toBe(
-      'https://v2.velog.io/',
+    expect(rewriteProxyUrl(new URL('http://localhost:3100/proxy/v3'), targets)?.href).toBe(
+      'https://v3.velog.io/',
     );
-    expect(rewriteProxyUrl(new URL('http://localhost:3100/proxy/v2/'), targets)?.href).toBe(
-      'https://v2.velog.io/',
+    expect(rewriteProxyUrl(new URL('http://localhost:3100/proxy/v3/'), targets)?.href).toBe(
+      'https://v3.velog.io/',
     );
     expect(
       rewriteProxyUrl(new URL('http://localhost:3100/proxy/v3/graphql?x=1&y=two'), targets)?.href,
     ).toBe('https://v3.velog.io/graphql?x=1&y=two');
     expect(
       rewriteProxyUrl(
-        new URL('http://localhost:3100/proxy/v2/api/v2/auth/code/a%20b?next=%2Fhome'),
+        new URL('http://localhost:3100/proxy/v3/api/auth/v3/code/a%20b?next=%2Fhome'),
         targets,
       )?.href,
-    ).toBe('https://v2.velog.io/api/v2/auth/code/a%20b?next=%2Fhome');
+    ).toBe('https://v3.velog.io/api/auth/v3/code/a%20b?next=%2Fhome');
   });
 
   test('maps /proxy/cache onto cache.velcdn.com and keeps the query string', () => {
@@ -63,26 +62,20 @@ describe('rewriteProxyUrl', () => {
 
   test('uses overridable targets and rejects unknown proxy paths', () => {
     const custom = proxyTargetsFromEnv({
-      VELOG_PROXY_V2_TARGET: 'http://127.0.0.1:4010/',
       VELOG_PROXY_V3_TARGET: 'http://127.0.0.1:4011',
       VELOG_PROXY_CACHE_TARGET: 'http://127.0.0.1:4012/',
     });
-    expect(rewriteProxyUrl(new URL('http://localhost/proxy/v2/graphql'), custom)?.href).toBe(
-      'http://127.0.0.1:4010/graphql',
-    );
     expect(rewriteProxyUrl(new URL('http://localhost/proxy/v3/graphql'), custom)?.href).toBe(
       'http://127.0.0.1:4011/graphql',
     );
     expect(
       rewriteProxyUrl(new URL('http://localhost/proxy/cache/api/trending-posts?timeframe=day'), custom)?.href,
     ).toBe('http://127.0.0.1:4012/api/trending-posts?timeframe=day');
-    expect(custom.v2).toBe('http://127.0.0.1:4010');
     expect(custom.cache).toBe('http://127.0.0.1:4012');
-    expect(rewriteProxyUrl(new URL('http://localhost/proxy/v2extra'), targets)).toBeNull();
+    expect(rewriteProxyUrl(new URL('http://localhost/proxy/v3extra'), targets)).toBeNull();
     expect(rewriteProxyUrl(new URL('http://localhost/proxy/cacheextra'), targets)).toBeNull();
     expect(rewriteProxyUrl(new URL('http://localhost/proxy/v4/graphql'), targets)).toBeNull();
     expect(rewriteProxyUrl(new URL('http://localhost/proxy'), targets)).toBeNull();
-    expect(proxyTargetsFromEnv({}).v2).toBe(DEFAULT_V2_TARGET);
     expect(proxyTargetsFromEnv({}).v3).toBe(DEFAULT_V3_TARGET);
     expect(proxyTargetsFromEnv({}).cache).toBe(DEFAULT_CACHE_TARGET);
   });
@@ -93,7 +86,7 @@ describe('sanitizeSetCookie', () => {
     expect(
       sanitizeSetCookie('access_token=abc; Domain=.velog.io; Path=/; HttpOnly; Secure; SameSite=None'),
     ).toBe('access_token=abc; Path=/; HttpOnly; SameSite=Lax');
-    expect(sanitizeSetCookie('refresh_token=xyz; Domain=v2.velog.io; SameSite=Strict')).toBe(
+    expect(sanitizeSetCookie('refresh_token=xyz; Domain=v3.velog.io; SameSite=Strict')).toBe(
       'refresh_token=xyz; SameSite=Strict',
     );
     expect(sanitizeSetCookie('id=1; samesite=none')).toBe('id=1; SameSite=Lax');
@@ -143,7 +136,7 @@ describe('proxy header builders', () => {
     });
     upstream.append('set-cookie', 'access_token=abc; Domain=.velog.io; Path=/; Secure; HttpOnly; SameSite=None');
     upstream.append('set-cookie', 'refresh_token=xyz; Domain=velog.io; SameSite=Strict');
-    const headers = buildProxyResponseHeaders(upstream, new Request('http://localhost:3100/proxy/v2/graphql', { headers: { Origin: 'http://localhost:3100' } }));
+    const headers = buildProxyResponseHeaders(upstream, new Request('http://localhost:3100/proxy/v3/graphql', { headers: { Origin: 'http://localhost:3100' } }));
     expect(headers.get('content-encoding')).toBeNull();
     expect(headers.get('content-length')).toBeNull();
     expect(headers.get('transfer-encoding')).toBeNull();
@@ -190,7 +183,7 @@ describe('handleLocalProxy', () => {
     let seenHeaders: Headers | null = null;
     let seenBody = '';
     const response = await handleLocalProxy(
-      new Request('http://localhost:3100/proxy/v2/graphql?q=react', {
+      new Request('http://localhost:3100/proxy/v3/graphql?q=react', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -221,7 +214,7 @@ describe('handleLocalProxy', () => {
       },
     );
 
-    expect(seenUrl).toBe('https://v2.velog.io/graphql?q=react');
+    expect(seenUrl).toBe('https://v3.velog.io/graphql?q=react');
     expect(seenMethod).toBe('POST');
     expect(seenHeaders!.get('content-type')).toBe('application/json');
     expect(seenHeaders!.get('cookie')).toBe('a=1');
@@ -274,7 +267,7 @@ describe('handleLocalProxy', () => {
     expect(await missing.json()).toEqual({ error: 'Not Found' });
     expect(missing.headers.get('access-control-allow-origin')).toBe('http://localhost:3100');
 
-    const failed = await handleLocalProxy(new Request('http://localhost:3100/proxy/v2/graphql'), {
+    const failed = await handleLocalProxy(new Request('http://localhost:3100/proxy/v3/graphql'), {
       targets,
       fetchImpl: async () => {
         throw new Error('connect ECONNREFUSED');
@@ -310,7 +303,7 @@ describe('handleLocalProxy', () => {
 
   test('does not send a body for GET', async () => {
     let seenBody: BodyInit | null | undefined = 'unset';
-    await handleLocalProxy(new Request('http://localhost:3100/proxy/v2/graphql'), {
+    await handleLocalProxy(new Request('http://localhost:3100/proxy/v3/graphql'), {
       targets,
       fetchImpl: async (_input, init) => {
         seenBody = init?.body;
@@ -322,7 +315,7 @@ describe('handleLocalProxy', () => {
 });
 
 describe('proxy boundaries', () => {
-  const url = 'http://localhost/proxy/v2/graphql';
+  const url = 'http://localhost/proxy/v3/graphql';
 
   test('requires the explicit server flag even with Vite enabled', async () => {
     for (const env of [{}, { VITE_VELOG_LOCAL_PROXY: '1' }, { VELOG_LOCAL_PROXY: 'true' }]) {
@@ -451,7 +444,7 @@ describe('proxy boundaries', () => {
       for (const status of [200, 403]) {
         const upstream = Response.json({ errors: ['private'] }, { status });
         upstream.clone = () => { clones++; throw new Error(); };
-        const req = new Request('http://localhost/proxy/v2/api/v2/auth/code/secret?token=hidden');
+        const req = new Request('http://localhost/proxy/v3/api/auth/v3/code/secret?token=hidden');
         const res = await handleLocalProxy(req, { fetchImpl: async () => upstream });
         expect(res.status).toBe(status);
       }
@@ -462,4 +455,38 @@ describe('proxy boundaries', () => {
     expect(logs.join()).toContain('403');
     expect(logs.join()).not.toMatch(/private|secret|hidden/);
   });
+});
+
+test('web REST routes forward only their declared methods and preflights', async () => {
+  const base = 'http://localhost/proxy/v3/api/';
+  const routes = {
+    GET: ['auth/v3/code/code', 'auth/v3/social/profile', 'auth/v3/social/redirect/github',
+      'comments/v3/id/replies', 'posts/v3/id/history/latest'],
+    POST: ['auth/v3/sendmail', 'auth/v3/register/local', 'auth/v3/logout', 'auth/v3/social/register',
+      'comments/v3', 'posts/v3/id/history', 'series/v3'],
+    PATCH: ['comments/v3/id', 'series/v3/id'],
+    DELETE: ['comments/v3/id', 'series/v3/id', 'posts/v3/id'],
+  };
+  for (const [method, paths] of Object.entries(routes)) {
+    for (const path of paths) {
+      const headers = { Origin: 'http://localhost', 'Access-Control-Request-Method': method };
+      const preflight = await handleLocalProxy(new Request(base + path, { method: 'OPTIONS', headers }));
+      expect(preflight.status).toBe(204);
+      expect(preflight.headers.get('access-control-allow-methods')).toContain(method);
+      const body = method === 'POST' || method === 'PATCH' ? '{"text":"test"}' : undefined;
+      const response = await handleLocalProxy(new Request(base + path, { method, headers, body }), {
+        fetchImpl: async (input, init) => {
+          expect(String(input)).toBe('https://v3.velog.io/api/' + path);
+          expect(init?.method).toBe(method);
+          if (body) expect(await new Response(init?.body).text()).toBe(body);
+          return new Response(null, { status: 204 });
+        },
+      });
+      expect(response.status).toBe(204);
+      expect((await handleLocalProxy(new Request(base + path, { method: 'PUT' }))).status).toBe(405);
+    }
+  }
+  for (const path of ['tags/v3', 'auth/v3/unknown', 'series/v3/id/more', 'posts/v3/id/view', 'comments/v3/id/edit']) {
+    expect((await handleLocalProxy(new Request(base + path))).status).toBe(404);
+  }
 });

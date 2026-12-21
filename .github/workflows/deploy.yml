@@ -69,7 +69,6 @@ jobs:
           cache-to: type=gha,mode=max
           build-args: |
             ASSET_BASE_URL=${{ vars.ASSET_BASE_URL || 'https://static.velcdn.com/' }}
-            VITE_API_V2_HOST=${{ vars.VITE_API_V2_HOST || 'https://v2.velog.io' }}
             VITE_API_V3_HOST=${{ vars.VITE_API_V3_HOST || 'https://v3.velog.io' }}
             VITE_API_CACHE_HOST=${{ vars.VITE_API_CACHE_HOST || 'https://cache.velcdn.com' }}
             VITE_SITE_URL=${{ vars.VITE_SITE_URL || 'https://velog.io' }}

@@ -26,12 +26,12 @@
 | **설정** | `/setting`, `/email-change` | 구현 | `setting/page.tsx`, `(email)/email-change/page.tsx` | **포팅 완료** | 테마/프로필/소셜/이메일/회원탈퇴 포함 |
 | **포스트뷰** | `/@:username/:urlSlug` | **프로덕션 운영 중** (Koa SSR + Redis 캐시) | `[username]/[urlSlug]/page.tsx`에서 `<div>postView</div>`만 반환 | **미포팅 (스캐폴딩만)** | **최우선 핵심** (SEO/OG, 마크다운/Prism/KaTeX/임베드, TOC, 좋아요/공유, 시리즈, 이전/다음 글, 댓글/대댓글, 수정/삭제, 광고) |
 | **에디터** | `/write`, `/write?id=...` | **프로덕션 운영 중** (CodeMirror 5 + 툴바 + 이미지 업로드 + 임시저장 + 출간 모달 + Turnstile) | 라우트 없음 (`packages/markdown-editor`는 `book-web`용) | **미포팅** | **최우선 핵심** |
-| **임시글 목록** | `/saves` | 구현 | 없음 | **미포팅** | v2 `posts(temp_only: true)` |
-| **태그 목록/상세** | `/tags`, `/tags/:tag` | 구현 | 없음 (유저 태그만 존재) | **미포팅** | v2 `tags`, `tag` |
-| **읽기 목록** | `/lists/liked`, `/lists/read` | 구현 | 없음 | **미포팅** | v2 `readingList` |
-| **시리즈 상세** | `/@:username/series/:urlSlug` | 구현 (순서 변경 DnD, 수정/삭제) | 없음 (목록 탭만 존재) | **미포팅** | v2 `series`, `editSeries`, `removeSeries` |
+| **임시글 목록** | `/saves` | 구현 | 없음 | **포팅 완료** | v3 GraphQL `posts(input:)` |
+| **태그 상세** | `/tags/:tag` | 구현 | 없음 (유저 태그만 존재) | **포팅 완료** | v3 GraphQL `tag`와 캐시 API로 태그별 글 조회. 전체 목록은 제거 |
+| **읽기 목록** | `/lists/liked`, `/lists/read` | 구현 | 없음 | **포팅 완료** | v3 GraphQL `readingList(input:)` |
+| **시리즈 상세** | `/@:username/series/:urlSlug` | 구현 (순서 변경 DnD, 수정/삭제) | 없음 (목록 탭만 존재) | **포팅 완료** | v3 GraphQL 상세 조회와 REST 수정·삭제 |
 | **내 통계** | `/stats`, `/post-stats/:postId` | 계정 및 포스트 통계 | 없음 | 구현 | 자체 `/api/stats`, GA4 |
-| **인증/가입/정책** | `/register`, `/email-login`, `/user-integrate`, `/policy/:type?`, `/success` | 구현 | 로그인 모달만 존재 (가입/이메일로그인/정책 페이지 없음) | **부분 구현** | OAuth 콜백 및 이메일 인증 플로우 유지 필요 |
+| **인증/가입/정책** | `/register`, `/email-login`, `/policy/:type?`, `/success` | 구현 | 로그인 모달만 존재 (가입/이메일로그인/정책 페이지 없음) | **부분 구현** | OAuth 콜백 및 이메일 인증 플로우 유지. 코드너리 전용 동의 화면은 이관 제외 |
 | **SSR 인프라** | Koa SSR, Redis 캐시(`ssr:${url}`), rate limit, `/ads.txt`, 봇 차단(Turnstile gate) | 구현 (`src/server/*`) | Next.js App Router SSR | **부분 구현** | 자체 호스팅 `server.ts`(`srvx`) 미들웨어로 이식 |
 
 ---
@@ -68,11 +68,10 @@ Vercel에 종속되지 않고 자체 서버(Docker/EC2/K8s + Bun/Node)에서 풀
 
 | 경로 | 기본 업스트림 | 오버라이드 |
 |---|---|---|
-| `/proxy/v2/*` | `https://v2.velog.io` | `VELOG_PROXY_V2_TARGET` |
 | `/proxy/v3/*` | `https://v3.velog.io` | `VELOG_PROXY_V3_TARGET` |
 | `/proxy/cache/*` | `https://cache.velcdn.com` | `VELOG_PROXY_CACHE_TARGET` |
 
-호스트 기본값과 오버라이드: `API_V2_HOST` / `VITE_API_V2_HOST`, `API_V3_HOST` / `VITE_API_V3_HOST`, `API_CACHE_HOST` / `VITE_API_CACHE_HOST`(캐시 기본값 `https://cache.velcdn.com`, 프로덕션 번들의 `cachedApiHost`). 명시적 호스트가 있으면 프록시 모드보다 우선한다. 트렌딩 홈(`/`, `/trending/$timeframe`)과 클라이언트 "더 보기"는 `GET /api/trending-posts?timeframe&limit&offset`를 먼저 호출하고, 실패하거나 빈 배열이면 v3 GraphQL `trendingPosts`로 폴백한다. `bun run dev:live` / `bun run start:live`가 이 모드로 실행된다.
+호스트 기본값과 오버라이드: `API_V3_HOST` / `VITE_API_V3_HOST`, `API_CACHE_HOST` / `VITE_API_CACHE_HOST`(캐시 기본값 `https://cache.velcdn.com`, 프로덕션 번들의 `cachedApiHost`). 명시적 호스트가 있으면 프록시 모드보다 우선한다. 트렌딩 홈(`/`, `/trending/$timeframe`)과 클라이언트 "더 보기"는 `GET /api/trending-posts?timeframe&limit&offset`를 먼저 호출하고, 실패하거나 빈 배열이면 v3 GraphQL `trendingPosts`로 폴백한다. `bun run dev:live` / `bun run start:live`가 이 모드로 실행된다.
 
 ---
 
@@ -88,9 +87,8 @@ Vercel에 종속되지 않고 자체 서버(Docker/EC2/K8s + Bun/Node)에서 풀
 3. **에디터 (`/write`, CodeMirror 6)**:
    - 구버전 `codemirror@5.51`을 **CodeMirror 6**로 현대화하되 기존 벨로그 에디터 UX(50/50 분할, 제목+64px 구분선+태그, H1~H4/B/I/S/인용/링크/이미지/코드블록 툴바, 단축키, 드래그&드롭/붙여넣기 이미지 업로드, 하단 고정 푸터, 슬라이드업 출간 모달)를 100% 재현.
    - CodeMirror는 클라이언트 마운트 이후에만 초기화하여 SSR 하이드레이션 충돌 방지.
-4. **GraphQL v2/v3 브리지 (`src/lib/graphql/`)**:
+4. **v3 GraphQL 및 REST 클라이언트 (`src/lib/graphql/`, `src/lib/api/`)**:
    - SSR `createServerFn`에서 `getRequestHeader('cookie')`(`access_token`, `refresh_token`, `vl_clear`)를 포워딩.
-   - `velog-server`(v2)와 `velog/apps/server`(v3) 엔드포인트 분리 지원.
 
 ---
 
@@ -103,7 +101,7 @@ Vercel에 종속되지 않고 자체 서버(Docker/EC2/K8s + Bun/Node)에서 풀
    - **포스트뷰(`/@:username/:urlSlug`)** SSR 풀 구현 + `/demo/post` 단독 미리보기
    - **에디터(`/write`)** CodeMirror 6 풀 구현 (툴바, 태그, 실시간 미리보기, 임시저장, 출간 모달)
 2. **Milestone 2 (완료 — 미포팅 잔여 페이지 전체)**:
-   - `/saves`, `/tags`, `/tags/$tag`, `/lists/liked`, `/lists/read`, `/@:username/series/:urlSlug`, `/post-stats/$postId`
+   - `/saves`, `/tags/$tag`, `/lists/liked`, `/lists/read`, `/@:username/series/:urlSlug`, `/post-stats/$postId`
    - 인증(`/register`, `/email-login`, `/email-change`, 소셜 로그인 모달) & `/policy/$type`
 3. **Milestone 3 (완료 — `velog-io/velog` 기존 포팅 페이지 전체 통합, 단일 앱 완성)**:
    - `velog/apps/web`의 홈(`/trending`, `/recent`, `/feed`), `/search`, `/@:username/*`, `/notifications`, `/setting`, `/trending-writers` CSS Modules 컴포넌트 통합.
