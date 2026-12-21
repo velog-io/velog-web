@@ -48,6 +48,35 @@ test('ALB appends the real address. The IP endpoint and rate limit use the same 
   }
 });
 
+for (const country of ['XA', 'CN', 'XD']) {
+  test(`${country}: documents and SPA navigations across page types share one IP limit`, async () => {
+    const { run, verify } = fixture({}, country);
+    if (country !== 'XD') {
+      expect((await run('/@writer/article')).status).toBe(403);
+      expect((await verify()).status).toBe(200);
+    }
+
+    const paths = [
+      '/', '/recent', '/trending/week', '/search?q=react', '/tags', '/tags/react',
+      '/@writer', '/@writer/posts', '/%40writer/posts', '/@writer/posts?tag=react',
+      '/@writer/about', '/@writer/followers', '/@writer/followings',
+      '/@writer/series', '/@writer/series/example', '/@writer/article',
+    ];
+    const document = { headers: { 'sec-fetch-dest': 'document' } };
+    const spa = { headers: { 'x-velog-pageview': '1', 'sec-fetch-dest': 'empty' } };
+    for (let i = 0; i < 32; i++) {
+      const path = paths[i % paths.length];
+      const navigation = i < paths.length ? document : spa;
+      const response = await run(path, navigation);
+      expect(response.status, path).toBe(navigation === document ? 200 : 204);
+      expect(response.headers.get('x-ratelimit-remaining'), path).toBe(String(31 - i));
+    }
+    const limited = await run('/@writer/series/example', spa);
+    expect(limited.status).toBe(429);
+    expect(await limited.text()).toContain('rate_limit_challenge_shown');
+  });
+}
+
 test('the page view limit includes SPA navigation, excludes API, prefetch and HEAD, and persists until verification', async () => {
   const { run, advance, verify } = fixture();
   for (let i = 0; i < 31; i++) expect((await run(i % 2 ? '/@writer/post' : '/')).status).toBe(200);
