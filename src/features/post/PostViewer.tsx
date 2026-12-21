@@ -38,7 +38,7 @@ export function PostViewer({ enableAds = false, post, html, headings, renderedAt
   useEffect(() => {
     if (demo || lastViewedId.current === post.id) return;
     lastViewedId.current = post.id;
-    void recordPostView(post.id, window.location.pathname, document.referrer);
+    void recordPostView(window.location.pathname, document.referrer);
   }, [demo, post.id]);
 
   return (

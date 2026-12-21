@@ -1,7 +1,6 @@
 import { isLocalProxyActive } from '@/lib/graphql/client';
-import { postView } from '@/lib/graphql/post';
 
-async function sendAnalyticsView(pathname: string, referrer: string) {
+export async function recordPostView(pathname: string, referrer: string) {
   const host = isLocalProxyActive() ? '/proxy/analytics' : 'https://analytics.velog.io';
   await fetch(`${host}/v1/views`, {
     method: 'POST',
@@ -13,10 +12,7 @@ async function sendAnalyticsView(pathname: string, referrer: string) {
       path: pathname.replace(/^\/%40/, '/@'),
       referrer: /^https?:\/\//i.test(referrer) ? referrer : null,
     }),
+  }).catch(() => {
+    // Analytics failures should not interrupt reading.
   });
-}
-
-export async function recordPostView(id: string, pathname: string, referrer: string) {
-  // Both counters are best effort and must work independently.
-  await Promise.allSettled([postView(id), sendAnalyticsView(pathname, referrer)]);
 }

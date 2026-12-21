@@ -6,7 +6,7 @@ import { recordPostView } from '@/features/post/recordPostView';
 import { savePost } from '@/features/write/writeApi';
 import { getSocialProfile } from '@/lib/api/auth';
 import { requestViewer, viewerForPublicCache } from '@/server/requestViewer';
-import { getPostBySlug, postView, setPostLiked } from './post';
+import { getPostBySlug, setPostLiked } from './post';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => {
@@ -58,22 +58,20 @@ test('only an explicit null post indicates absence', async () => {
   }
 });
 
-test('each view sends v2 the ID and analytics only the encoded path and referrer, even if one fails', async () => {
-  for (const [pathname, referrer, failV2] of [
-    ['/%40name/%ED%95%9C%2520', 'https://example.com/article', true],
-    ['/@name/%ED%95%9C%2520', '', false],
+test('each view sends only one analytics request with the encoded path and referrer', async () => {
+  for (const [pathname, referrer] of [
+    ['/%40name/%ED%95%9C%2520', 'https://example.com/article'],
+    ['/@name/%ED%95%9C%2520', ''],
   ] as const) {
-    const calls = new Map<string, RequestInit>();
+    const calls: { url: string; init?: RequestInit }[] = [];
     mockFetch((url, init) => {
-      calls.set(url, init!);
-      const v2 = url.endsWith('/graphql');
-      if (v2 === failV2) throw new Error('offline');
-      return v2 ? Response.json({ data: { postView: true } }) : new Response(null, { status: 204 });
+      calls.push({ url, init });
+      return new Response(null, { status: 204 });
     });
-    await recordPostView('post-1', pathname, referrer);
-    const graphql = calls.get('https://v2.velog.io/graphql');
-    expect(JSON.parse(String(graphql?.body)).variables).toEqual({ id: 'post-1' });
-    const analytics = calls.get('https://analytics.velog.io/v1/views');
+    await recordPostView(pathname, referrer);
+    expect(calls).toHaveLength(1);
+    const [{ url, init: analytics }] = calls;
+    expect(url).toBe('https://analytics.velog.io/v1/views');
     expect(analytics).toMatchObject({ method: 'POST', credentials: 'include', keepalive: true });
     expect(new Headers(analytics?.headers).get('content-type')).toBe('application/json');
     expect(JSON.parse(String(analytics?.body))).toEqual({
@@ -82,18 +80,9 @@ test('each view sends v2 the ID and analytics only the encoded path and referrer
   }
 });
 
-test('postView sends the post ID to v2 and accepts duplicate views', async () => {
-  for (const counted of [true, false]) {
-    mockFetch((url, init) => {
-      expect(url).toBe('https://v2.velog.io/graphql');
-      const { query, variables } = JSON.parse(String(init?.body));
-      expect(query).toContain('mutation PostView($id: ID!)');
-      expect(query).toContain('postView(id: $id)');
-      expect(variables).toEqual({ id: 'post-1' });
-      return Response.json({ data: { postView: counted } });
-    });
-    await expect(postView('post-1')).resolves.toBe(counted);
-  }
+test('recording a view tolerates analytics network failures', async () => {
+  mockFetch(() => { throw new Error('offline'); });
+  await expect(recordPostView('/@name/slug', '')).resolves.toBeUndefined();
 });
 
 test('like and unlike use v3 postId inputs and return the server like state', async () => {
