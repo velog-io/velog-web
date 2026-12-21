@@ -27,7 +27,7 @@ ECS 태스크를 시작하기 전에 `/<name_prefix>/` 아래에 숫자형 `GA_P
 
 ## GeoLite2 Country
 
-포스트 상세와 웹 `/graphql`의 Turnstile 인증은 클라이언트 IP로 MaxMind GeoLite2 Country DB를 조회한다. 국가 헤더는 무시한다. 태스크가 ALB에서만 트래픽을 받고 ALB가 `X-Forwarded-For`에 접속 IP를 덧붙이면 `TURNSTILE_GATE_TRUSTED_HOPS=1`을 쓴다. 직접 연결은 0이다. 별도 API 도메인은 자체 보호가 필요하다.
+모든 웹 페이지와 웹 `/graphql`의 Turnstile 인증은 클라이언트 IP로 MaxMind GeoLite2 Country DB를 조회한다. 국가 헤더는 무시한다. 태스크가 ALB에서만 트래픽을 받고 ALB가 `X-Forwarded-For`에 접속 IP를 덧붙이면 `TURNSTILE_GATE_TRUSTED_HOPS=1`을 쓴다. 직접 연결은 0이다. 별도 API 도메인은 자체 보호가 필요하다.
 
 - **인증 정보** — `/<name_prefix>/` 아래에 `GEOIPUPDATE_ACCOUNT_ID`, `GEOIPUPDATE_LICENSE_KEY`, `TURNSTILE_GATE_SECRET`, `TURNSTILE_GATE_SITE_KEY`, `TURNSTILE_GATE_SECRET_KEY`를 SSM SecureString으로 등록한다. 운영 갱신 작업은 `/velog-web/` 아래 두 GeoIP 값만 읽는다. ECS는 Turnstile과 GA4 설정만 읽으며 이 값들은 `secrets`에서 ARN을 대체할 수 있다.
 - **최초 설정** — Terraform으로 비공개 버킷과 역할을 만든 다음 검증한 Country MMDB를 버킷 루트의 `GeoLite2-Country.mmdb`에 한 번 올린다. GitHub 저장소 변수 `GEOIP_BUCKET`, `GEOIP_UPDATE_ROLE_ARN`에는 각각 Terraform 출력 `geoip_bucket`, `geoip_update_role_arn`을 등록한다. 기존 태스크에서 이전할 때는 새 배포와 롤백 가능 기간이 끝날 때까지 기존 실행 역할의 GeoIP 읽기 권한을 유지한다.
@@ -46,7 +46,8 @@ ECS 태스크를 시작하기 전에 `/<name_prefix>/` 아래에 숫자형 `GA_P
 - 포스트와 일반 페이지를 합산해 IP당 최근 60초에 44회까지 허용하고 45번째에 인증을 요구한다. 첫 문서와 앱 내부의 경로·검색 조건 이동을 센다. API, 서버 함수, HEAD, 미리 불러오기, 정적 파일, 사이트맵, Markdown은 집계하지 않는다.
 - 같은 인증 화면을 새로고침해도 초과 횟수는 늘지 않는다. 인증 전에는 대기해도 풀리지 않는다. 인증 후 새 조회가 시작되면 60초간 해당 인증을 통과한 브라우저만 접근할 수 있다. 다시 한도를 넘으면 새 인증이 필요하다.
 - GeoIP로 해외임이 확인된 IP는 최근 1시간에 다섯 번째로 한도를 넘으면 24시간 차단한다. 아래 국가별 인증 대상 이외의 해외 IP도 포함한다. 국내와 국가 미확인 IP는 재인증으로 계속 이용할 수 있다. 동일 공인 IP를 공유하는 기관도 영향을 받는다. Redis 장애 시 기존과 같이 요청을 통과시킨다.
-- 국가별 인증은 SG, CN, VN, ID, TH에 기본 1시간 적용한다. 국가별 인증을 통과한 뒤에도 조회 한도를 적용한다.
+- SG, CN, VN, ID, TH에서는 모든 페이지의 첫 요청과 앱 내부 이동에 인증을 요구한다. Google이 공개한 크롤러 IP 범위에 속하는 요청은 면제한다. 정적 파일, 헬스 체크, 사이트맵, `robots.txt`, `llms.txt`, `ads.txt`, `/api/`와 `/_serverFn/` 하위 요청은 국가별 인증 대상에서 제외한다.
+- 한 번 발급한 인증 쿠키는 모든 페이지에서 기본 1시간 동안 유효하다. 국가별 인증을 통과한 뒤에도 조회 한도를 적용한다.
 - GA4 인증 화면 이벤트는 `country_challenge_shown`, `rate_limit_challenge_shown`이고 서버 검증 성공 시 각각 `country_challenge_passed`, `rate_limit_challenge_passed`를 기록한다. `gate_country`로 국가를 구분한다. 24시간 차단 화면은 `rate_limit_blocked`를 기록한다. 국내·국가 미확인 IP의 가상 차단은 `rate_limit_would_block`으로 구분한다. 서버 로그는 IP별 24시간에 한 번, GA4는 해당 인증 화면에서 탭별 한 번 기록한다. 자바스크립트를 실행하지 않는 클라이언트는 GA4에 집계되지 않는다.
 
 ## Redis

@@ -269,6 +269,17 @@ describe('gate middleware', () => {
     expect(starUnknown?.status).toBe(403);
   });
 
+  test('country checks leave non-page requests and challenge assets available', async () => {
+    for (const path of ['/healthz', '/ads.txt', '/assets/app.js', '/favicon.ico', '/favicons/favicon-96x96.png',
+      '/sitemap/sitemap.xml', '/api/stats', '/_serverFn/example']) {
+      expect(await handleTurnstileGate(post({}, path), targeted), path).toBeNull();
+    }
+    expect(await handleTurnstileGate(new Request('http://localhost/search', { method: 'POST' }), targeted)).toBeNull();
+    expect(await handleTurnstileGate(post({}, '/graphql'), {
+      ...targeted, env: baseEnv({ TURNSTILE_GATE_PROTECT_GRAPHQL_PROXY: '0' }),
+    })).toBeNull();
+  });
+
   test('graphql challenge is JSON and can be disabled', async () => {
     const blocked = await handleTurnstileGate(new Request('http://localhost/graphql', {
       method: 'POST',

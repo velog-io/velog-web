@@ -151,7 +151,7 @@ export function isSafeBypassPath(pathname: string): boolean {
   if (pathname === "/healthz" || pathname === "/ads.txt" || pathname === "/robots.txt" || pathname === "/llms.txt") return true;
   if (pathname === "/assets" || pathname.startsWith("/assets/")) return true;
   if (pathname === "/favicons" || pathname.startsWith("/favicons/")) return true;
-  if (pathname.startsWith("/favicon")) return true;
+  if (pathname === "/favicon.ico") return true;
   return false;
 }
 
@@ -576,10 +576,9 @@ async function handleVerify(request: Request, options: TurnstileGateOptions, cha
 }
 
 function isProtectedRequest(request: Request, pathname: string, config: GateConfig): boolean {
-  const method = request.method.toUpperCase();
-  if ((method === "GET" || method === "HEAD") && isPostDetailPath(pathname)) return true;
-  if (config.protectGraphqlProxy && isGraphqlPath(pathname)) return true;
-  return false;
+  if (isGraphqlPath(pathname)) return config.protectGraphqlProxy;
+  // Protect every page, including prefetches and SPA checks, regardless of fetch headers.
+  return !isApiRequest(request, pathname) && !pathname.startsWith("/sitemap/");
 }
 
 export function isApiRequest(request: Request, pathname: string): boolean {

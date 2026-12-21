@@ -96,8 +96,33 @@ test('a foreign IP outside the five gate countries is blocked only on its fifth 
   expect((await run()).status).toBe(200);
 });
 
+test('country verification covers all page routes and SPA checks with one shared pass', async () => {
+  const { run, verify, advance } = fixture({}, 'SG');
+  const paths = [
+    '/', '/recent', '/trending/week', '/tags/react', '/search?q=react&sort=new',
+    '/@writer', '/@writer/posts', '/%40writer/posts', '/@writer/about', '/@writer/followers',
+    '/@writer/followings', '/@writer/series', '/@writer/series/example', '/@writer/article',
+    '/write', '/setting', '/register', '/policy/terms',
+  ];
+  const spa = { headers: { 'x-velog-pageview': '1', 'sec-fetch-dest': 'empty' } };
+  for (const path of paths) {
+    const response = await run(path);
+    expect(response.status, path).toBe(403);
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(await response.text()).toContain('value="' + path.replaceAll('&', '&amp;') + '"');
+  }
+  expect((await run('/@writer/posts', spa)).status).toBe(403);
+  expect((await run('/search', { headers: { 'sec-purpose': 'prefetch' } })).status).toBe(403);
+  expect((await verify()).status).toBe(200);
+  for (const path of paths) expect((await run(path)).status, path).toBe(200);
+  expect((await run('/tags/react', spa)).status).toBe(204);
+  advance(3_600_000);
+  expect((await run('/tags/react', spa)).status).toBe(403);
+});
+
 test('rolling hour drops only the oldest strike', async () => {
   const { run, advance, verify } = fixture({ RATE_LIMIT_MAX_REQUESTS: '1' }, 'SG');
+  expect((await verify()).status).toBe(200);
   for (let i = 0; i < 5; i++) {
     expect((await run()).status).toBe(200);
     expect(await (await run()).text()).toContain('rate_limit_challenge_shown');

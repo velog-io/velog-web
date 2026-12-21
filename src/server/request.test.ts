@@ -324,32 +324,36 @@ test('production gate verifies Google IPs even with the legacy opt-out', async (
     return Response.json({ prefixes: [String(url).endsWith('/common-crawlers.json')
       ? { ipv4Prefix: '192.0.2.0/24' } : { ipv6Prefix: '2001:db8::/48' }] });
   });
-  const check = async (ip: string, opts = options) => (await handleRequest(
-    direct('/@a/b', { headers: { 'user-agent': 'Googlebot' } }, ip),
+  const check = async (ip: string, opts = options, path = '/@a/b') => (await handleRequest(
+    direct(path, { headers: { 'user-agent': 'Googlebot' } }, ip),
     false, { fetch: async () => new Response('ok') }, opts,
   )).status;
   expect(await check('192.0.2.1', await productionOptions({ ...gate, TURNSTILE_GATE_TRUSTED_HOPS: '0' }))).toBe(200);
   expect(await check('192.0.2.1', await productionOptions(env, async () => new Response(null, { status: 503 })))).toBe(403);
-  expect(await check('192.0.2.1')).toBe(200);
-  expect(await check('2001:db8::1')).toBe(200);
-  expect(await check('198.51.100.1')).toBe(403);
+  for (const path of ['/', '/@a/posts', '/@a/b', '/tags/react', '/search']) {
+    expect(await check('192.0.2.1', options, path)).toBe(200);
+    expect(await check('2001:db8::1', options, path)).toBe(200);
+    expect(await check('198.51.100.1', options, path)).toBe(403);
+  }
   expect(calls).toBe(2);
   expect(await check('192.0.2.1', { env, turnstile: { isVerifiedCrawler: async () => { throw Error(); } } })).toBe(403);
 });
 
 test('HEAD consistently drops bodies and retains status and representation headers', async () => {
   const options = {
-    env: { ...gate, TURNSTILE_GATE_COUNTRIES: '*', RATE_LIMIT_ENABLED: 'true', RATE_LIMIT_MAX_REQUESTS: '1' },
+    env: { ...gate, TURNSTILE_GATE_COUNTRIES: 'SG', RATE_LIMIT_ENABLED: 'true', RATE_LIMIT_MAX_REQUESTS: '1' },
     rateLimit: { store: createMemoryRateLimitStore() }, ssrCache: { store: memoryCache().store },
   };
-  for (const [path, status, header] of [
-    ['/healthz', 200, 'content-type'], ['/graphql', 403, 'cache-control'], ['/@a/b', 403, 'cache-control'],
-    ['/recent', 200, 'content-length'], ['/recent', 200, 'content-length'], ['/proxy/v3/graphql', 404, ''],
+  for (const [path, country, status, header] of [
+    ['/healthz', 'SG', 200, 'content-type'], ['/graphql', 'SG', 403, 'cache-control'],
+    ['/@a/b', 'SG', 403, 'cache-control'], ['/recent', 'SG', 403, 'cache-control'],
+    ['/recent', 'KR', 200, 'content-length'], ['/recent', 'KR', 200, 'content-length'],
+    ['/proxy/v3/graphql', 'SG', 404, ''],
   ] as const) {
     const request = direct(path, { method: 'HEAD' });
     const response = await handleRequest(request, false, {
       fetch: async () => new Response('html', { headers: { 'content-type': 'text/html', 'content-length': '4' } }),
-    }, options);
+    }, { ...options, turnstile: { lookupCountry: () => country } });
     expect(response.status).toBe(status);
     expect(response.body).toBeNull();
     if (header) expect(response.headers.has(header), path).toBe(true);
