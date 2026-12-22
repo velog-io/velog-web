@@ -3,10 +3,12 @@ import { BlockList, isIP } from "node:net";
 import type { FetchLike } from "./turnstileGate";
 
 const PUBLIC_RANGES = ["public", "other"];
-const AGENT_FEEDS = {
+const AGENT_JSON_FEEDS = {
   "alpha": "https://example.org/alpha.json",
   "bravo": "https://example.org/bravo.json",
   "charlie": "https://example.org/charlie.json",
+  "delta": "https://example.org/delta.json",
+  "echo": "https://example.org/echo.json",
 };
 const SERVICE_TOKENS = ["two", "three", "four", "one"];
 const SAIL = "https://example.org/services";
@@ -102,7 +104,7 @@ export function createCrawlerLookup(fetchImpl: FetchLike = fetch, now = Date.now
   const Sample = PUBLIC_RANGES.map(name =>
     rangeCache(`https://example.org/${name}.json`, jsonRanges, fetchImpl, now));
   const agents = new Map<string, () => Promise<BlockList | undefined>>();
-  for (const [agent, url] of Object.entries(AGENT_FEEDS)) {
+  for (const [agent, url] of Object.entries(AGENT_JSON_FEEDS)) {
     agents.set(agent, rangeCache(url, jsonRanges, fetchImpl, now));
   }
   const Service = rangeCache(SAIL, ServiceRanges, fetchImpl, now);

@@ -371,6 +371,12 @@ test('AI exemptions require both the product token and trusted IP at country and
     if (String(url) === 'https://example.org/alpha.json') {
       return Response.json({ prefixes: [{ ipv4Prefix: '192.0.2.0/24' }] });
     }
+    if (String(url) === 'https://example.org/delta.json') {
+      return Response.json({ prefixes: [{ ipv4Prefix: '192.0.2.96/32' }] });
+    }
+    if (String(url) === 'https://example.org/echo.json') {
+      return Response.json({ prefixes: [{ ipv4Prefix: '192.0.2.80/32' }] });
+    }
     if (String(url) === 'https://example.org/services') {
       return new Response(`expires_after = 950
         [[prefix_sets]]
@@ -391,6 +397,8 @@ test('AI exemptions require both the product token and trusted IP at country and
   for (const [agent, ip, other] of [
     ['alpha', '192.0.2.1', '198.51.100.1'],
     ['two', '198.51.100.1', '192.0.2.1'],
+    ['Mozilla/5.0 (compatible; delta/1.0; +https://example.org/delta)', '192.0.2.96', '192.0.2.80'],
+    ['Mozilla/5.0 (compatible; echo/1.0; +https://example.org/echo)', '192.0.2.80', '192.0.2.96'],
   ]) {
     expect(await check(agent, ip + ', ' + other)).toBe(403);
     expect(await check('Mozilla/5.0', ip)).toBe(403);
