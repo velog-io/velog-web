@@ -362,6 +362,44 @@ test('production gate verifies configured IPs even with the legacy opt-out', asy
   expect(await check('192.0.2.1', { env, turnstile: { isVerifiedCrawler: async () => { throw Error(); } } })).toBe(403);
 });
 
+test('AI exemptions require both the product token and trusted IP at country and rate gates', async () => {
+  const env = {
+    ...gate, TURNSTILE_GATE_TRUSTED_HOPS: '1',
+    RATE_LIMIT_ENABLED: 'true', RATE_LIMIT_MAX_REQUESTS: '1', RATE_LIMIT_TRUSTED_HOPS: '1',
+  };
+  const options = await productionOptions(env, async url => {
+    if (String(url) === 'https://example.org/alpha.json') {
+      return Response.json({ prefixes: [{ ipv4Prefix: '192.0.2.0/24' }] });
+    }
+    if (String(url) === 'https://example.org/services') {
+      return new Response(`expires_after = 950
+        [[prefix_sets]]
+        name = "crawling"
+        ipv4_prefixes = ["198.51.100.0/24"]
+        [[services]]
+        name = "two"
+        prefix_sets = ["crawling"]`);
+    }
+    return Response.json({ prefixes: [{ ipv4Prefix: '203.0.113.0/24' }] });
+  });
+  const store = createMemoryRateLimitStore();
+  const check = async (agent: string, xff: string, country = 'XC') => (await handleRequest(
+    direct('/@a/b', { headers: { 'user-agent': agent, 'x-forwarded-for': xff } }),
+    false, { fetch: async () => new Response('article') },
+    { ...options, turnstile: { ...options.turnstile, lookupCountry: () => country }, rateLimit: { store } },
+  )).status;
+  for (const [agent, ip, other] of [
+    ['alpha', '192.0.2.1', '198.51.100.1'],
+    ['two', '198.51.100.1', '192.0.2.1'],
+  ]) {
+    expect(await check(agent, ip + ', ' + other)).toBe(403);
+    expect(await check('Mozilla/5.0', ip)).toBe(403);
+    expect(await check(agent, other + ', ' + ip)).toBe(200);
+    expect(await check(agent, ip, 'XD')).toBe(200);
+    expect(await check('Mozilla/5.0', ip, 'XD')).toBe(429);
+  }
+});
+
 test('HEAD consistently drops bodies and retains status and representation headers', async () => {
   const options = {
     env: { ...gate, TURNSTILE_GATE_COUNTRIES: 'XA', RATE_LIMIT_ENABLED: 'true', RATE_LIMIT_MAX_REQUESTS: '1' },
@@ -438,7 +476,7 @@ test('configured IPs pass both gates and other countries can clear a 429 immedia
     false, { fetch: async () => new Response('article') }, {
       ...options, turnstile: { ...options.turnstile, lookupCountry: () => country },
     });
-  for (const country of ['XA', 'XD', 'XB']) {
+  for (const country of ['XA', 'XD', 'XB', 'XC']) {
     expect((await run('192.0.2.1', country)).status).toBe(200);
   }
   const ip = '198.51.100.1';

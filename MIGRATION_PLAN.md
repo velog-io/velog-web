@@ -110,5 +110,6 @@ Vercel에 종속되지 않고 자체 서버(Docker/EC2/K8s + Bun/Node)에서 풀
    - `src/server/ssrCache.ts`는 Redis 설정 시 기본 활성화한다. 비로그인 GET으로 받은 200 HTML과 재사용 가능한 헤더를 스트리밍 완료 시 비동기로 저장한다. HEAD는 조회만 한다. 직렬화 후 1 MiB를 넘는 응답, 중단된 스트림, 세션 쿠키, 비공개 경로, Set-Cookie, 요청별 헤더, Accept-Encoding 이외의 Vary, private/no-store/no-cache는 제외한다. TTL은 `SSR_CACHE_TTL_SECONDS`(기본 60초), max-age, s-maxage 중 최솟값으로 제한하며 0이면 저장하지 않는다.
    - 캐시 키는 `velog-web:${namespace}:ssr:v1:${pathname}${normalizedSearch}`이다. `SSR_CACHE_NAMESPACE`는 기본적으로 `NODE_ENV` 또는 `development`이며, 빌드별 정적 파일이 다르면 환경과 배포 ID를 함께 지정한다. 같은 이름의 쿼리 값 순서는 유지한다. 응답 헤더는 `X-Velog-Cache`로 HIT, MISS, BYPASS를 구분한다.
    - `RATE_LIMIT_TRUSTED_HOPS`, `TURNSTILE_GATE_TRUSTED_HOPS`는 각각 X-Forwarded-For의 오른쪽 N번째 주소를 선택한다(기본 1). 주소가 없거나 유효하지 않으면 srvx의 연결 주소를 사용하고, 둘 다 없으면 요청 제한을 건너뛴다. 직접 연결 환경에서는 두 설정 모두 0으로 지정한다.
+     - 목록별로 필요할 때 HTTPS로 조회하고 1시간마다 갱신한다. 갱신에 실패하면 1분 후 재시도하며 마지막 성공 시점부터 최대 24시간까지 사용한다. SAIL은 `expires_after`가 더 짧으면 해당 만료 시간을 따른다. 유효한 목록이 없으면 면제하지 않는다.
    - 서버 테스트는 `bun test src/server`로 실행한다. redis-server가 PATH에 있으면 임시 로컬 Redis로 동시 증가, 만료 복구, 윈도 경계도 검증한다.
    - 시각적 회귀 테스트와 카나리 트래픽 전환은 운영 배포 단계에서 진행.

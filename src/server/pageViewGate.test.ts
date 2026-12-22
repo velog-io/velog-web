@@ -48,7 +48,7 @@ test('ALB appends the real address. The IP endpoint and rate limit use the same 
   }
 });
 
-for (const country of ['XA', 'CN', 'XD']) {
+for (const country of ['XA', 'CN', 'XC', 'XD']) {
   test(`${country}: documents and SPA navigations across page types share one IP limit`, async () => {
     const { run, verify } = fixture({}, country);
     if (country !== 'XD') {
@@ -102,7 +102,7 @@ test('the page view limit includes SPA navigation, excludes API, prefetch and HE
 });
 
 test('repeated violations outside the gate group trigger a temporary block', async () => {
-  const { run, advance, calls, verify } = fixture({ RATE_LIMIT_MAX_REQUESTS: '1' }, 'XC');
+  const { run, advance, calls, verify } = fixture({ RATE_LIMIT_MAX_REQUESTS: '1' }, 'JP');
   for (let i = 1; i <= 2; i++) {
     expect((await run()).status).toBe(200);
     for (let j = 0; j < 8; j++) expect(await (await run()).text()).toContain('rate_limit_challenge_shown');
@@ -125,8 +125,8 @@ test('repeated violations outside the gate group trigger a temporary block', asy
   expect((await run()).status).toBe(200);
 });
 
-test('country verification covers all page routes and SPA checks with one shared pass', async () => {
-  const { run, verify, advance } = fixture({}, 'XA');
+test.each(['XA', 'XC'])('%s: one country pass covers all page routes and SPA checks until expiry', async country => {
+  const { run, verify, advance, calls } = fixture({}, country);
   const paths = [
     '/', '/recent', '/trending/week', '/tags/react', '/search?q=react&sort=new',
     '/@writer', '/@writer/posts', '/%40writer/posts', '/@writer/about', '/@writer/followers',
@@ -145,7 +145,10 @@ test('country verification covers all page routes and SPA checks with one shared
   expect((await verify()).status).toBe(200);
   for (const path of paths) expect((await run(path)).status, path).toBe(200);
   expect((await run('/tags/react', spa)).status).toBe(204);
-  advance(900_000);
+  advance(899_000);
+  expect((await run('/recent')).status).toBe(200);
+  expect(calls()).toBe(1);
+  advance(1_000);
   expect((await run('/tags/react', spa)).status).toBe(403);
 });
 

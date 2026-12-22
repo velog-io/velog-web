@@ -143,9 +143,9 @@ const targeted = { env: baseEnv(), now: () => NOW, lookupCountry: () => 'XA' };
 describe('gate middleware', () => {
   const post = (headers: HeadersInit = {}, path = '/@user/hello') => new Request(`http://localhost${path}`, { headers });
 
-  test('sample countries apply and respect an explicit override', async () => {
+  test('challenges all default countries and respects an explicit override', async () => {
     const env = baseEnv({ TURNSTILE_GATE_COUNTRIES: undefined });
-    for (const country of ['XA', 'CN', 'XB', 'XF', 'XE']) {
+    for (const country of ['XA', 'CN', 'XB', 'XF', 'XE', 'XC']) {
       expect((await handleTurnstileGate(post(), { env, lookupCountry: () => country }))?.status).toBe(403);
     }
     expect((await handleTurnstileGate(post({}, '/%40user/hello'), { env, lookupCountry: () => 'XF' }))?.status).toBe(403);

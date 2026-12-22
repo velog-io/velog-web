@@ -14,7 +14,7 @@ const MAX_BODY_BYTES = 8 * 1024;
 const MIN_TTL_SECONDS = 300;
 const MAX_TTL_SECONDS = 604_800;
 const DEFAULT_TTL_SECONDS = 900;
-const DEFAULT_COUNTRIES = ["XA", "CN", "XB", "XF", "XE"];
+const DEFAULT_COUNTRIES = ["XA", "CN", "XB", "XF", "XE", "XC"];
 const REQUIRED_GATE_KEYS = ["TURNSTILE_GATE_SECRET", "TURNSTILE_GATE_SITE_KEY", "TURNSTILE_GATE_SECRET_KEY"];
 
 export type GateMode = "off" | "log" | "enforce";
