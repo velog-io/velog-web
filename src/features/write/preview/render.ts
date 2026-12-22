@@ -1,5 +1,7 @@
 import { renderMarkdown } from '../../../lib/markdown';
 
+export type PreviewSection = { html: string; startLine: number };
+
 type Scanner = {
   memory: WebAssembly.Memory;
   reserve(length: number): number;
@@ -32,8 +34,8 @@ function sections(body: string, scanner: Scanner) {
   return result;
 }
 
-export async function renderWhole(body: string) {
-  return [(await renderMarkdown(body)).html];
+export async function renderWhole(body: string): Promise<PreviewSection[]> {
+  return [{ html: (await renderMarkdown(body, { preview: true })).html, startLine: 1 }];
 }
 
 // One cache per editor, retaining only sections in the most recent document.
@@ -58,16 +60,19 @@ export function createRenderer(scanner: Scanner | null) {
     }
     const next = new Map<string, string>();
     const ids = new Set<string>();
-    const result = [];
+    const result: PreviewSection[] = [];
+    let startLine = 1;
     for (const part of parts) {
-      const html = cache.get(part) ?? next.get(part) ?? (await renderMarkdown(part)).html;
+      const html = cache.get(part) ?? next.get(part) ?? (await renderMarkdown(part, { preview: true })).html;
       next.set(part, html);
       // rehype-slug disambiguates headings across the entire document.
       for (const [, id] of html.matchAll(/ id="([^"]*)"/g)) {
         if (ids.has(id)) return renderWhole(body);
         ids.add(id);
       }
-      result.push(html);
+      // Keep positions local so edits above a cached section don't replace its DOM.
+      result.push({ html, startLine });
+      startLine += part.match(/\n/g)?.length ?? 0;
     }
     cache = next;
     return result;

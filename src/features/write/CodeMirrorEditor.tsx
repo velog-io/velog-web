@@ -10,11 +10,22 @@ import {
 } from './imageUpload';
 import styles from './CodeMirrorEditor.module.css';
 
+type PreviewAnchor = 'caret' | 'edit' | { x: number; y: number };
+
+export type EditorCursor = {
+  editing: boolean;
+  line: number;
+  progress: number;
+  y: number;
+  atEnd: boolean;
+};
+
 export type CodeMirrorEditorHandle = {
   applyCommand: (command: MarkdownCommand) => void;
   insertImageFile: (file: File) => void;
   focus: () => void;
-  isEditingLastLine: () => boolean;
+  getCursor: () => EditorCursor | null;
+  onCursorActivity: (listener: () => void) => () => void;
 };
 
 type CodeMirrorEditorProps = {
@@ -34,7 +45,8 @@ export function CodeMirrorEditor({ value, postId, onChange, onUploadError, onUpl
   const onChangeRef = useRef(onChange);
   const onUploadErrorRef = useRef(onUploadError);
   const applyingExternal = useRef(false);
-  const editedLastLine = useRef(false);
+  const previewAnchor = useRef<PreviewAnchor>('caret');
+  const cursorListener = useRef<(() => void) | null>(null);
   const insertFilesRef = useRef<(view: EditorView, files: File[], coords?: { x: number; y: number }) => void>(
     () => {},
   );
@@ -70,11 +82,14 @@ export function CodeMirrorEditor({ value, postId, onChange, onUploadError, onUpl
         if (!view) return;
         insertFilesRef.current(view, [file]);
       },
-      isEditingLastLine() {
+      getCursor() {
         const view = viewRef.current;
-        if (!view?.hasFocus || !editedLastLine.current) return false;
-        const { doc, selection } = view.state;
-        return selection.main.empty && doc.lineAt(selection.main.head).number === doc.lines;
+        if (!view) return null;
+        return previewCursor(view, previewAnchor.current);
+      },
+      onCursorActivity(listener) {
+        cursorListener.current = listener;
+        return () => { cursorListener.current = null; };
       },
       focus() {
         viewRef.current?.focus();
@@ -198,12 +213,32 @@ export function CodeMirrorEditor({ value, postId, onChange, onUploadError, onUpl
             ...historyKeymap,
           ]),
           EditorView.updateListener.of((update) => {
-            if (!update.docChanged) return;
-            const { doc, selection } = update.state;
-            editedLastLine.current = !applyingExternal.current && doc.lineAt(selection.main.head).number === doc.lines;
-            if (!applyingExternal.current) onChangeRef.current(doc.toString());
+            if (applyingExternal.current) return;
+            if (update.docChanged) onChangeRef.current(update.state.doc.toString());
+            if (update.docChanged || update.selectionSet || update.focusChanged) {
+              previewAnchor.current = update.docChanged ? 'edit' : 'caret';
+              cursorListener.current?.();
+            }
+          }),
+          EditorView.domEventObservers({
+            wheel(event) {
+              if (!event.deltaY || event.ctrlKey) return;
+              // Resolve the line after the browser has scrolled, including momentum.
+              previewAnchor.current = { x: event.clientX, y: event.clientY };
+              cursorListener.current?.();
+            },
+            scroll(event, current) {
+              if (event.type === 'scroll' && (typeof previewAnchor.current === 'object' || current.hasFocus)) {
+                cursorListener.current?.();
+              }
+            },
           }),
           EditorView.domEventHandlers({
+            click() {
+              // A click on the current caret can resume following after a manual scroll.
+              previewAnchor.current = 'caret';
+              cursorListener.current?.();
+            },
             paste(event, current) {
               const files = imageFilesFromTransfer(event.clipboardData);
               if (files.length === 0) return false;
@@ -256,6 +291,34 @@ export function CodeMirrorEditor({ value, postId, onChange, onUploadError, onUpl
       <div ref={hostRef} className={styles.mount} />
     </div>
   );
+}
+
+function previewCursor(view: EditorView, anchor: PreviewAnchor): EditorCursor | null {
+  const pointer = typeof anchor === 'object' ? anchor : null;
+  if (!pointer && !view.hasFocus) return null;
+  const { doc, selection } = view.state;
+  const hit = pointer ? view.posAndSideAtCoords(pointer) : null;
+  if (pointer && !hit) return null;
+
+  let head = hit?.pos ?? selection.main.head;
+  let assoc = hit?.assoc ?? selection.main.assoc;
+  let line = doc.lineAt(head);
+  // Empty separators have no rendered line. Anchor the preceding text at its
+  // own screen position so scrolling across a blank line won't move backwards.
+  if (pointer && !line.length && line.number > 1) {
+    line = doc.line(line.number - 1);
+    head = line.to;
+    assoc = -1;
+  }
+  const caret = view.coordsAtPos(head, assoc < 0 ? -1 : 1);
+  if (!caret) return null;
+  return {
+    editing: anchor === 'edit',
+    line: line.number,
+    y: (caret.top + caret.bottom) / 2,
+    progress: (head - line.from) / Math.max(1, line.length),
+    atEnd: !pointer && head === doc.length,
+  };
 }
 
 function selectionOf(view: EditorView): TextRange {

@@ -1,5 +1,7 @@
+import type { PreviewSection } from './render';
+
 // Keep at most one active render and one pending snapshot, even during a long paste.
-export function createPreviewQueue(commit: (html: string[]) => void, workerUrl?: string) {
+export function createPreviewQueue(commit: (sections: PreviewSection[], body: string) => void, workerUrl?: string) {
   let worker: Worker | undefined;
   let pending: string | undefined;
   let active: string | undefined;
@@ -7,11 +9,12 @@ export function createPreviewQueue(commit: (html: string[]) => void, workerUrl?:
   let timeout: number | undefined;
   let stopped = false;
 
-  function finish(html: string[] | null) {
+  function finish(sections: PreviewSection[] | null) {
     window.clearTimeout(timeout);
+    const body = active;
     active = undefined;
     if (stopped) return;
-    if (pending === undefined && html) commit(html);
+    if (pending === undefined && sections && body !== undefined) commit(sections, body);
     if (pending !== undefined && timer === undefined) run();
   }
 

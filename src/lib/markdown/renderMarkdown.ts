@@ -22,8 +22,10 @@ export type TocHeading = {
   level: number;
 };
 
+const previewBlocks = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'li', 'tr', 'pre', 'hr', 'div']);
+
 // Reserve foreign elements and inline layout styles for generated math.
-function restrictAuthorMarkup() {
+function restrictAuthorMarkup({ preview }: { preview: boolean }) {
   return (tree: Root) => {
     visit(tree, 'element', (node, index, parent) => {
       if (parent && index !== undefined && katexWhitelist.tags.includes(node.tagName)) {
@@ -35,6 +37,15 @@ function restrictAuthorMarkup() {
         node.properties.src = optimizeImage(node.properties.src);
       }
       delete node.properties.style;
+      if (preview) {
+        // Only parser positions can supply scroll targets, never author HTML.
+        delete node.properties.dataSourceLine;
+        // Inline media belongs to the paragraph's sequence of line breaks.
+        const media = (node.tagName === 'img' || node.tagName === 'iframe') && parent?.type === 'root';
+        if (node.position && (media || previewBlocks.has(node.tagName))) {
+          node.properties.dataSourceLine = node.position.start.line;
+        }
+      }
     });
   };
 }
@@ -75,7 +86,7 @@ function wrapWideTables(html: string): string {
   return html.replace(/<table\b[\s\S]*?<\/table>/gi, (table) => `<div class="table-scroll">${table}</div>`);
 }
 
-export function sanitizeMarkdownHtml(html: string): string {
+export function sanitizeMarkdownHtml(html: string, preview = false): string {
   return sanitizeHtml(html, {
     allowedTags: [
       'h1',
@@ -133,7 +144,7 @@ export function sanitizeMarkdownHtml(html: string): string {
         'allowtransparency',
         'title',
       ],
-      '*': ['class', 'id', 'aria-hidden'],
+      '*': ['class', 'id', 'aria-hidden', ...(preview ? ['data-source-line'] : [])],
       span: ['style'],
       input: ['type'],
       ol: ['start'],
@@ -159,6 +170,7 @@ export function sanitizeMarkdownHtml(html: string): string {
 
 export async function renderMarkdown(
   markdown: string,
+  { preview = false } = {},
 ): Promise<{ html: string; headings: TocHeading[] }> {
   const file = await unified()
     .use(remarkParse)
@@ -169,13 +181,13 @@ export async function renderMarkdown(
     .use(prismPlugin)
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(rehypeRaw)
-    .use(restrictAuthorMarkup)
+    .use(restrictAuthorMarkup, { preview })
     .use(rehypeSlug)
     .use(rehypeKatex)
     .use(rehypeStringify, { allowDangerousHtml: true })
     .process(optimizeImagesFromPost(markdown));
 
-  const html = wrapWideTables(sanitizeMarkdownHtml(String(file)));
+  const html = wrapWideTables(sanitizeMarkdownHtml(String(file), preview));
   const headings = extractHeadings(html);
 
   return { html, headings };

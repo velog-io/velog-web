@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
+import type { PreviewSection } from './render';
 import { createPreviewQueue } from './queue';
 
 const browser = globalThis as { window?: unknown };
@@ -36,12 +37,12 @@ test('blocked worker falls back to the original JS preview with the latest input
   globalThis.Worker = class {
     constructor() { throw new Error('blocked'); }
   } as unknown as typeof Worker;
-  const result = Promise.withResolvers<string[]>();
+  const result = Promise.withResolvers<PreviewSection[]>();
   const queue = createPreviewQueue(result.resolve, '/assets/worker.js');
   queue.update('stale');
   queue.update('**최종**');
   tick();
-  expect(await result.promise).toEqual(['<p><strong>최종</strong></p>']);
+  expect(await result.promise).toEqual([{ html: '<p data-source-line="1"><strong>최종</strong></p>', startLine: 1 }]);
   queue.dispose();
 });
 
@@ -51,16 +52,16 @@ test('slow workers skip obsolete responses and release the worker on unmount', (
   let respond: (html: string) => void;
   let terminated = false;
   globalThis.Worker = class {
-    onmessage!: (event: { data: string[] }) => void;
+    onmessage!: (event: { data: PreviewSection[] }) => void;
     constructor(url: string) {
       sent.push(url);
-      respond = html => this.onmessage({ data: [html] });
+      respond = html => this.onmessage({ data: [{ html, startLine: 1 }] });
     }
     postMessage(body: string) { sent.push(body); }
     terminate() { terminated = true; }
   } as unknown as typeof Worker;
-  const committed: string[][] = [];
-  const queue = createPreviewQueue(html => committed.push(html), 'https://static.velcdn.com/assets/worker.js');
+  const committed: string[] = [];
+  const queue = createPreviewQueue(([section], body) => committed.push(body, section.html), 'https://static.velcdn.com/assets/worker.js');
   queue.update('first');
   tick();
   queue.update('second');
@@ -69,11 +70,11 @@ test('slow workers skip obsolete responses and release the worker on unmount', (
   respond!('first');
   expect(committed).toEqual([]);
   expect(sent).toEqual(['/assets/worker.js', 'first', 'third']);
-  respond!('third');
+  respond!('third rendered');
   queue.update('fourth');
   tick();
   queue.dispose();
   respond!('fourth');
   expect(terminated).toBe(true);
-  expect(committed).toEqual([['third']]);
+  expect(committed).toEqual(['third', 'third rendered']);
 });
