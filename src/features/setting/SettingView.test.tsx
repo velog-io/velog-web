@@ -78,7 +78,15 @@ function section(html: string, start: string, end: string): string {
   return html.slice(from, to);
 }
 
-describe('SettingView theme row', () => {
+describe('SettingView', () => {
+  test('offers image upload and removal below the profile photo', async () => {
+    const html = await renderSetting(loggedInUser);
+    const profile = section(html, '<section', '</section>');
+    expect(profile).toContain('type="file"');
+    expect(profile).toContain('accept="image/*"');
+    expect(section(profile, '<img', '이미지 제거')).toContain('이미지 업로드');
+  });
+
   test('renders the 테마 row and three theme buttons for a logged-in user', async () => {
     const html = await renderSetting(loggedInUser);
 
@@ -152,6 +160,8 @@ describe('SettingView theme row', () => {
     const html = await renderSetting(null);
 
     expect(html).toContain('로그인 후 설정을 변경할 수 있습니다.');
+    expect(html).not.toContain('이미지 업로드');
+    expect(html).not.toContain('type="file"');
     expect(html).not.toContain('>테마<');
     expect(html).not.toContain('aria-label="라이트 테마"');
     expect(html).not.toContain('aria-label="다크 테마"');

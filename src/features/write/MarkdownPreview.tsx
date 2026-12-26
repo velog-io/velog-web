@@ -1,4 +1,5 @@
 import 'katex/dist/katex.min.css';
+import { mountTweets } from '@/lib/markdown/twitterWidgets';
 import { memo, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { CodeMirrorEditorHandle } from './CodeMirrorEditor';
 import { createPreviewQueue } from './preview/queue';
@@ -14,7 +15,11 @@ type MarkdownPreviewProps = {
 };
 
 const Section = memo(function Section({ html }: { html: string }) {
-  return <div className={styles.section} dangerouslySetInnerHTML={{ __html: html }} />;
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (root.current) return mountTweets(root.current);
+  }, [html]);
+  return <div ref={root} className={styles.section} dangerouslySetInnerHTML={{ __html: html }} />;
 });
 
 export function MarkdownPreview({ title, body, paneRef, editorRef }: MarkdownPreviewProps) {

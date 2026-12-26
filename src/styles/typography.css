@@ -169,7 +169,7 @@
   margin-bottom: 1.5rem;
 }
 
-.velog-typography iframe:not([id^='google_ads']) {
+.velog-typography iframe:not([id^='google_ads'], .twitter-wrapper iframe) {
   width: 768px;
   height: 430px;
   max-width: 100%;
@@ -181,13 +181,40 @@
   overflow: hidden;
 }
 
+.velog-typography iframe.embed[src^='https://www.youtube.com/embed/'] {
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
+
+.velog-typography iframe.embed + iframe.embed {
+  margin-top: 1.5rem;
+}
+
+.velog-typography .codepen-wrapper {
+  margin: 1.5rem auto;
+  max-width: 768px;
+  text-align: right;
+}
+
+.velog-typography .codepen-wrapper > a {
+  display: inline-block;
+  margin-top: 0.375rem;
+  font-size: 0.875rem;
+}
+
 .velog-typography .twitter-wrapper {
   display: flex;
+  flex-direction: column;
+  margin: 1rem auto;
   justify-content: center;
   align-items: center;
   border-left: none;
   background: none;
   padding: 0;
+}
+
+.velog-typography .twitter-wrapper > div {
+  width: min(100%, 550px);
 }
 
 .velog-typography .table-scroll {

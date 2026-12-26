@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { mountTweets } from '@/lib/markdown/twitterWidgets';
 import { insertArticleAds } from './publift';
 import 'katex/dist/katex.min.css';
 
@@ -22,6 +23,9 @@ export function MarkdownView({ html, nested = false, ads = false }: MarkdownView
   const root = useRef<HTMLDivElement>(null);
   // Keep React from replacing injected slots on unrelated parent updates.
   const markup = useMemo(() => ({ __html: nested ? nestHeadings(html) : html }), [html, nested]);
+  useEffect(() => {
+    if (root.current) return mountTweets(root.current);
+  }, [markup]);
   useEffect(() => {
     if (ads && root.current) return insertArticleAds(root.current);
   }, [ads, markup]);

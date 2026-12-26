@@ -1,4 +1,5 @@
 import { challengePending } from '@/lib/api/challenge';
+import { pastedEmbed } from '@/lib/markdown/embed';
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import type { EditorView } from '@codemirror/view';
 import { applyMarkdownCommand, type MarkdownCommand, type TextEdit, type TextRange } from './editorCommands';
@@ -110,7 +111,7 @@ export function CodeMirrorEditor({ value, postId, onChange, onUploadError, onUpl
         { EditorView, keymap, placeholder },
         { markdownEditing },
         { defaultKeymap, history, historyKeymap },
-        { HighlightStyle, syntaxHighlighting },
+        { HighlightStyle, syntaxHighlighting, syntaxTree },
         { tags },
         { codeFontFamily, codeFontPlugin },
       ] = await Promise.all([
@@ -241,9 +242,25 @@ export function CodeMirrorEditor({ value, postId, onChange, onUploadError, onUpl
             },
             paste(event, current) {
               const files = imageFilesFromTransfer(event.clipboardData);
-              if (files.length === 0) return false;
+              if (files.length) {
+                event.preventDefault();
+                insertFilesRef.current(current, files);
+                return true;
+              }
+              const snippet = pastedEmbed(event.clipboardData?.getData('text/plain') ?? '');
+              if (!snippet) return false;
+              const { state } = current;
+              const { from, to } = state.selection.main;
+              const line = state.doc.lineAt(from);
+              if (state.selection.ranges.length !== 1 || from !== line.from || to !== line.to) return false;
+              const cursor = syntaxTree(state).resolve(from, 1).cursor();
+              do {
+                if (cursor.name === 'FencedCode' || cursor.name === 'CodeBlock') return false;
+              } while (cursor.parent());
               event.preventDefault();
-              insertFilesRef.current(current, files);
+              const before = line.number > 1 && state.doc.line(line.number - 1).length ? '\n' : '';
+              const after = line.number < state.doc.lines && state.doc.line(line.number + 1).length ? '\n' : '';
+              current.dispatch({ ...state.replaceSelection(before + snippet + after), userEvent: 'input.paste' });
               return true;
             },
             drop(event, current) {

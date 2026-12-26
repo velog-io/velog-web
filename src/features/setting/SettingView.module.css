@@ -41,7 +41,17 @@
   box-shadow: 0 0 8px rgba(0, 0, 0, 0.085);
 }
 
+.avatarCol .saveBtn {
+  padding: 0 0.75rem;
+}
+
+.avatarCol button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
 .removeBtn {
+  margin-top: 0.5rem;
   height: 32px;
   padding: 0 20px;
   border: none;
@@ -401,7 +411,7 @@
     margin-bottom: 1rem;
   }
 
-  .removeBtn {
+  .avatarCol button {
     width: 10rem;
   }
 

@@ -1,8 +1,9 @@
 import { ChallengeRequiredError } from '@/lib/api/challenge';
+import { ImageUploadError, uploadProfileImage } from '@/lib/api/imageUpload';
 import { optimizeImage } from '@/lib/optimizeImage';
 import { useQueryClient } from '@tanstack/react-query';
 import { viewerKey } from '@/lib/currentViewer';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import userThumbnail from '@/assets/user-thumbnail.png';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
@@ -85,6 +86,9 @@ export function SettingView({ initialUser, initialVelogTitle }: SettingViewProps
   const queryClient = useQueryClient();
   const [user, setUser] = useState<V3CurrentUser | null>(initialUser);
   const [notice, setNotice] = useState<string | null>(null);
+  const thumbnailInput = useRef<HTMLInputElement>(null);
+  const [thumbnailPreview, setThumbnailPreview] = useState<string | null>(null);
+  const [changingThumbnail, setChangingThumbnail] = useState(false);
 
   const [editingProfile, setEditingProfile] = useState(false);
   const [displayName, setDisplayName] = useState(initialUser?.profile.display_name ?? '');
@@ -117,13 +121,14 @@ export function SettingView({ initialUser, initialVelogTitle }: SettingViewProps
     );
   }
 
+  const patchProfile = (patch: Partial<V3CurrentUser['profile']>) => {
+    setUser((current) => current && { ...current, profile: { ...current.profile, ...patch } });
+  };
+
   const handleSaveProfile = async () => {
     try {
       const updated = await updateProfile({ display_name: displayName, short_bio: shortBio });
-      setUser({
-        ...user,
-        profile: { ...user.profile, display_name: updated.display_name, short_bio: updated.short_bio },
-      });
+      patchProfile({ display_name: updated.display_name, short_bio: updated.short_bio });
       setEditingProfile(false);
       setNotice('프로필이 저장되었습니다.');
     } catch {
@@ -131,14 +136,28 @@ export function SettingView({ initialUser, initialVelogTitle }: SettingViewProps
     }
   };
 
-  const handleRemoveThumbnail = async () => {
+  const handleChangeThumbnail = async (file: File | null) => {
+    if (changingThumbnail) return;
+    const preview = file ? URL.createObjectURL(file) : null;
+    setChangingThumbnail(true);
+    setThumbnailPreview(preview);
+    setNotice(null);
     try {
-      await updateThumbnail(null);
+      const url = file ? await uploadProfileImage(file) : null;
+      const thumbnail = await updateThumbnail(url);
+      patchProfile({ thumbnail });
       void queryClient.invalidateQueries({ queryKey: viewerKey });
-      setUser({ ...user, profile: { ...user.profile, thumbnail: null } });
-      setNotice('프로필 이미지가 제거되었습니다.');
-    } catch {
-      setNotice('프로필 이미지 제거에 실패했습니다.');
+      setNotice(file ? '프로필 이미지가 변경되었습니다.' : '프로필 이미지가 제거되었습니다.');
+    } catch (cause) {
+      if (cause instanceof ImageUploadError || cause instanceof ChallengeRequiredError) {
+        setNotice(cause.message);
+      } else {
+        setNotice(file ? '프로필 이미지 저장에 실패했습니다.' : '프로필 이미지 제거에 실패했습니다.');
+      }
+    } finally {
+      if (preview) URL.revokeObjectURL(preview);
+      setThumbnailPreview(null);
+      setChangingThumbnail(false);
     }
   };
 
@@ -163,7 +182,7 @@ export function SettingView({ initialUser, initialVelogTitle }: SettingViewProps
         facebook,
         url: homepage,
       });
-      setUser({ ...user, profile: { ...user.profile, profile_links: links } });
+      patchProfile({ profile_links: links });
       setEditingSocial(false);
       setNotice('소셜 정보가 저장되었습니다.');
     } catch {
@@ -225,16 +244,41 @@ export function SettingView({ initialUser, initialVelogTitle }: SettingViewProps
 
   return (
     <main className={styles.main}>
-      {notice && <div className={styles.notice}>{notice}</div>}
+      {notice && <div className={styles.notice} role="status">{notice}</div>}
 
       <section className={styles.profileSection}>
         <div className={styles.avatarCol}>
           <img
-            src={optimizeImage(user.profile.thumbnail) || userThumbnail}
+            src={thumbnailPreview || optimizeImage(user.profile.thumbnail) || userThumbnail}
             alt={user.profile.display_name}
             className={styles.avatar}
           />
-          <button type="button" className={styles.removeBtn} onClick={() => void handleRemoveThumbnail()}>
+          <input
+            ref={thumbnailInput}
+            type="file"
+            accept="image/*"
+            hidden
+            disabled={changingThumbnail}
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              if (file) void handleChangeThumbnail(file);
+            }}
+          />
+          <button
+            type="button"
+            className={styles.saveBtn}
+            disabled={changingThumbnail}
+            onClick={() => thumbnailInput.current?.click()}
+          >
+            {thumbnailPreview ? '업로드 중…' : '이미지 업로드'}
+          </button>
+          <button
+            type="button"
+            className={styles.removeBtn}
+            disabled={changingThumbnail}
+            onClick={() => void handleChangeThumbnail(null)}
+          >
             이미지 제거
           </button>
         </div>
