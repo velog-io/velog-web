@@ -352,7 +352,7 @@ describe('proxy boundaries', () => {
     };
     const paths = [
       'posts?cursor=a%2Bb', 'curated-posts?cursor=x', 'trending-posts?timeframe=week&limit=20&offset=20',
-      'tag-posts?tag=react&limit=20', 'sponsored-feeds',
+      'tag-posts?tag=react&limit=20', 'sponsored-feeds', 'categories',
     ];
     for (const path of paths) {
       expect((await handleLocalProxy(new Request(base + path), { fetchImpl })).status).toBe(200);

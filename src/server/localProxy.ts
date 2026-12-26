@@ -29,6 +29,7 @@ const PROXY_ROUTE = /^\/proxy\/(v3|cache|analytics)(?=\/|$)/;
 
 const CACHE_PATHS = new Set([
   '/proxy/cache/api/trending-posts',
+  '/proxy/cache/api/categories',
   '/proxy/cache/api/curated-posts',
   '/proxy/cache/api/posts',
   '/proxy/cache/api/tag-posts',

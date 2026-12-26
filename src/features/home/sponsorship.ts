@@ -27,10 +27,10 @@ export function excludeSponsored(posts: PartialPost[], sponsorship?: Sponsorship
   return posts.filter(post => !sponsorship.paths.includes(`${post.user?.username}/${post.url_slug}`));
 }
 
-export async function getInitialTrendingPage(timeframe: TrendingTimeframe) {
+export async function getInitialTrendingPage(timeframe: TrendingTimeframe, category?: string) {
   const [page, feeds] = await Promise.all([
-    getTrendingPage({ timeframe, limit: 20, offset: 0 }),
-    getSponsoredFeeds(),
+    getTrendingPage({ timeframe, limit: 20, offset: 0, category }),
+    category ? Promise.resolve([]) : getSponsoredFeeds(),
   ]);
   const sponsorship = selectSponsorship(feeds);
   return { ...page, posts: excludeSponsored(page.posts, sponsorship), sponsorship };

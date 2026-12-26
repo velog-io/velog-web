@@ -154,6 +154,16 @@ describe('semantic HTML in server-rendered views', () => {
     }
   });
 
+  test('the initial HTML includes the category disclosure and crawlable links in ranking order', async () => {
+    const html = await renderView(<HomeFeedView mode="trending" initialPosts={[post]} categories={['회고록', '보안']} />);
+    const nav = html.match(/<nav aria-label="카테고리".*?<\/nav>/)?.[0] ?? '';
+    expect(nav).toContain('aria-controls="home-category-links"');
+    expect(nav).toContain('aria-expanded="false"');
+    expect(nav).toMatch(/>전체<.*href="\/\?category=retrospective".*회고록.*href="\/\?category=security"/);
+    expect(nav).not.toContain('aria-hidden="true" href');
+    expect(await renderView(<HomeFeedView mode="feed" initialPosts={[]} />)).not.toContain('home-category-links');
+  });
+
   test('the full first page remains crawlable before virtual scrolling starts', async () => {
     const posts = Array.from({ length: 20 }, (_, i) => ({ ...post, id: String(i), url_slug: 'page-' + i }));
     const html = await renderView(<HomeFeedView mode="trending" initialPosts={posts} />);

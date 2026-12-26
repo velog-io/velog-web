@@ -2,7 +2,7 @@ import type { ParsedLocation } from '@tanstack/react-router';
 import type { PostPage } from '@/components/common/postPager';
 import type { ListMeasurements } from '@/components/common/VirtualPostList';
 
-export type FeedKey = 'recent' | 'curated' | `trending:${string}` | `feed:${string}`;
+export type FeedKey = 'recent' | 'curated' | `recent:${string}` | `curated:${string}` | `trending:${string}` | `feed:${string}`;
 
 export type SavedFeed = PostPage<string | number> & {
   scroll: number;
@@ -49,7 +49,7 @@ export function readFeed(entry: string, listKey: FeedKey): SavedFeed | null {
     sessionStorage.removeItem(key);
     if (page) return page;
     const { posts, next, scroll, measurements } = stored.page;
-    const cursor = listKey === 'recent' || listKey === 'curated';
+    const cursor = /^(recent|curated)(:|$)/.test(listKey);
     if (!Number.isFinite(scroll) || !Array.isArray(posts) ||
         !posts.every(post => post?.id && post.user?.username && post.url_slug) ||
         (next !== null && (cursor ? typeof next !== 'string' : !Number.isSafeInteger(next)))) return null;

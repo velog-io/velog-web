@@ -5,12 +5,31 @@
   padding: 1.5rem 0 6rem;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .main[aria-busy='true'] > nav::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 -0.5rem;
+    height: 2px;
+    background: var(--primary1);
+    transform-origin: left;
+    animation: loading 2s 200ms ease-out both;
+  }
+}
+
+@keyframes loading {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(0.9); }
+}
+
 .topBar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 2rem;
 }
+
+.topBar:has(+ nav) { margin-bottom: 1rem; }
 
 .tabs {
   display: flex;
@@ -180,13 +199,13 @@
 }
 
 @media (max-width: 500px) {
-  .topBar {
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 16px;
-  }
+  .main { padding-top: 0.5rem; }
 
-  .tabs { width: 100%; }
+  .topBar { gap: 0.75rem; }
+  .tabs { flex: 1; }
+  .rightActions { gap: 0.25rem; }
+  .timeframeBtn { width: 76px; height: 36px; }
+  .moreIconBtn { min-height: 40px; align-items: center; }
 
   .tab {
     flex: 1;
@@ -195,15 +214,16 @@
     font-size: 0.875rem;
   }
 
-  .tab svg { width: 20px; height: 20px; }
+  .tab svg { width: 16px; height: 16px; }
+  .tabs:has(> :nth-child(4)) .tab svg { display: none; }
 }
 
 @media (max-width: 425px) {
-  .tab svg { width: 16px; height: 16px; }
   .menu { width: 160px; }
 }
 
 @media (max-width: 375px) {
+  .tab svg { display: none; }
   .timeframeBtn {
     width: 70px;
     padding: 0 4px;

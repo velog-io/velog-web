@@ -13,6 +13,8 @@ import { excludeSponsored, type Sponsorship } from './sponsorship';
 import { TrendingIcon, CardsStarIcon, RecentIcon, FeedIcon, ArrowDropDownIcon, MoreVertIcon } from './HomeTabIcons';
 import { SponsoredCard } from './SponsoredCard';
 import styles from './HomeFeedView.module.css';
+import { categoryName } from './categories';
+import { CategoryPicker } from './CategoryPicker';
 
 export type HomeTabMode = 'trending' | 'curated' | 'recent' | 'feed';
 
@@ -23,6 +25,8 @@ export type HomeFeedViewProps = {
   source?: TrendingSource;
   count?: number;
   sponsorship?: Sponsorship;
+  category?: string;
+  categories?: string[];
 };
 
 const TIMEFRAMES: Array<{ key: TrendingTimeframe; label: string }> = [
@@ -46,19 +50,24 @@ export function HomeFeedView({
   source,
   count = initialPosts.length,
   sponsorship,
+  category,
+  categories,
 }: HomeFeedViewProps) {
   const viewer = useViewer();
+  const selected = categoryName(category);
   const cursorMode = mode === 'curated' || mode === 'recent';
   const entry = useLocation({ select: location => location.state.__TSR_key });
-  const listKey: FeedKey = mode === 'trending' ? `trending:${timeframe}:${source}`
-    : mode === 'feed' ? `feed:${viewer?.id}` : mode;
-  const [restored, setRestored] = useState<{ listKey: FeedKey; page: SavedFeed } | null>(null);
-  const saved = restored?.listKey === listKey ? restored.page : null;
+  const switching = useLocation({ select: location => location.search.category !== category });
+  const listKey: FeedKey = mode === 'trending' ? `trending:${timeframe}:${source}:${category ?? 'all'}`
+    : mode === 'feed' ? `feed:${viewer?.id}`
+    : category ? `${mode}:${category}` : mode;
+  const [restored, setRestored] = useState<{ entry: string; listKey: FeedKey; page: SavedFeed } | null>(null);
+  const saved = restored?.listKey === listKey && restored.entry === entry ? restored.page : null;
   const snapshot = useRef<(() => ListMeasurements) | null>(null);
   useLayoutEffect(() => {
     if (!entry) return;
     const page = readFeed(entry, listKey);
-    if (page) setRestored({ listKey, page });
+    if (page) setRestored({ entry, listKey, page });
   }, [entry, listKey]);
 
   useEffect(() => {
@@ -78,12 +87,12 @@ export function HomeFeedView({
     async key => {
       if (typeof key === 'string') {
         const fetchPage = mode === 'recent' ? getCachedRecentPosts : getCachedCuratedPosts;
-        const page = await fetchPage({ cursor: key });
+        const page = await fetchPage({ cursor: key, category: selected });
         return { posts: page.posts, next: page.cursor };
       }
       const input = { offset: key, limit: POST_PAGE_SIZE };
       if (mode === 'trending') {
-        const page = await getTrendingPage({ ...input, timeframe }, undefined, source);
+        const page = await getTrendingPage({ ...input, timeframe, category: selected }, undefined, source);
         return offsetPage(excludeSponsored(page.posts, sponsorship), key, page.count);
       }
       return offsetPage(await getFeedPosts(input), key);
@@ -91,12 +100,15 @@ export function HomeFeedView({
   );
 
   return (
-    <main className={styles.main}>
-      <h1 className="sr-only">{FEED_TITLES[mode]}</h1>
+    <main className={styles.main} aria-busy={switching || undefined}>
+      <h1 className="sr-only">{selected && selected + ' · '}{FEED_TITLES[mode]}</h1>
       <div className={styles.topBar}>
         <nav className={styles.tabs} aria-label="피드 탐색">
           <Link
             to="/"
+            activeOptions={{ exact: true }}
+            aria-current={mode === 'trending' ? 'page' : undefined}
+            search={{ category }}
             className={[styles.tab, mode === 'trending' ? styles.tabActive : ''].filter(Boolean).join(' ')}
           >
             <TrendingIcon />
@@ -104,6 +116,7 @@ export function HomeFeedView({
           </Link>
           <Link
             to="/curated"
+            search={{ category }}
             className={[styles.tab, mode === 'curated' ? styles.tabActive : ''].filter(Boolean).join(' ')}
           >
             <CardsStarIcon />
@@ -111,6 +124,7 @@ export function HomeFeedView({
           </Link>
           <Link
             to="/recent"
+            search={{ category }}
             className={[styles.tab, mode === 'recent' ? styles.tabActive : ''].filter(Boolean).join(' ')}
           >
             <RecentIcon />
@@ -126,8 +140,9 @@ export function HomeFeedView({
             </Link>
           )}
         </nav>
-        <HomeActions timeframe={mode === 'trending' ? timeframe : undefined} />
+        <HomeActions timeframe={mode === 'trending' ? timeframe : undefined} category={category} />
       </div>
+      {mode !== 'feed' && <CategoryPicker names={categories} />}
 
       {posts.length === 0 && !sponsorship ? (
         <div className={styles.empty}>
@@ -139,7 +154,7 @@ export function HomeFeedView({
         <>
           <PostCardGrid
             loading={loading}
-            key={saved ? 'restored' : 'initial'}
+            key={listKey + (saved ? ':restored' : ':initial')}
             posts={posts}
             snapshotRef={snapshot}
             initialMeasurements={saved?.measurements}
@@ -157,7 +172,7 @@ export function HomeFeedView({
   );
 }
 
-function HomeActions({ timeframe }: { timeframe?: TrendingTimeframe }) {
+function HomeActions({ timeframe, category }: { timeframe?: TrendingTimeframe; category?: string }) {
   const [open, setOpen] = useState<'period' | 'more' | null>(null);
   const actions = useRef<HTMLDivElement>(null);
 
@@ -196,11 +211,15 @@ function HomeActions({ timeframe }: { timeframe?: TrendingTimeframe }) {
           </button>
           {open === 'period' && (
             <div className={styles.menu}>
-              {TIMEFRAMES.map(({ key, label }) => (
+              {TIMEFRAMES.map(({ key, label }) => key === 'week' ? (
+                <Link key={key} to="/" activeOptions={{ exact: true }} search={{ category }} className={styles.menuItem}
+                  aria-current={key === timeframe ? 'page' : undefined} onClick={() => setOpen(null)}>{label}</Link>
+              ) : (
                 <Link
                   key={key}
                   to="/trending/$timeframe"
                   params={{ timeframe: key }}
+                  search={{ category }}
                   className={styles.menuItem}
                   aria-current={key === timeframe ? 'page' : undefined}
                   onClick={() => setOpen(null)}

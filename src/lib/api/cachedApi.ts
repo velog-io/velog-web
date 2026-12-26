@@ -45,6 +45,7 @@ export type CachedTrendingQuery = {
   timeframe?: CachedTrendingTimeframe;
   limit?: number;
   offset?: number;
+  category?: string;
 };
 
 export type CachedFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
@@ -105,6 +106,7 @@ export function cachedTrendingPostsUrl(
   url.searchParams.set('timeframe', input.timeframe ?? 'week');
   url.searchParams.set('limit', String(input.limit ?? 20));
   url.searchParams.set('offset', String(input.offset ?? 0));
+  if (input.category) url.searchParams.set('category', input.category);
   return url.toString();
 }
 
@@ -121,6 +123,34 @@ async function cachedJson<T>(url: string, fetchImpl: CachedFetch, timeout = 5000
     throw new Error(`Failed to fetch ${name}: ${response.status}`);
   }
   return response.json();
+}
+
+let categoryCache: { names: string[]; expires: number } | undefined;
+let categoryRequest: Promise<string[] | undefined> | undefined;
+
+export function getCachedCategories(): Promise<string[] | undefined> {
+  if (categoryCache && categoryCache.expires > Date.now()) return Promise.resolve(categoryCache.names);
+  if (categoryRequest) return categoryRequest;
+  categoryRequest = fetchCategoryNames().finally(() => { categoryRequest = undefined; });
+  return categoryRequest;
+}
+
+async function fetchCategoryNames() {
+  const url = new URL(`${getApiCacheHost()}/api/categories`);
+  try {
+    const data = await cachedJson<unknown>(url.href, fetch, 1500);
+    if (!Array.isArray(data) || !data.length ||
+        !data.every(name => typeof name === 'string' && name.trim() && name !== '전체' && name !== 'all')) {
+      return categoryCache?.names;
+    }
+    // The previous category contract cannot safely serve v3 filters.
+    if (data.includes('CS·알고리즘')) return categoryCache?.names;
+    categoryCache = { names: data, expires: Date.now() + 600_000 };
+    return data as string[];
+  } catch {
+    // Keep the last weekly ranking if refreshing it fails.
+    return categoryCache?.names;
+  }
 }
 
 async function fetchCachedRows(
@@ -160,9 +190,10 @@ export async function getTrendingPage(
       return { posts: uniquePosts(posts), count: posts.length, source: 'cache' as const };
     } catch (error) {
       // Once paginating, retry the same ranking instead of mixing offsets.
-      if (source === 'cache') throw error;
+      if (source === 'cache' || input.category) throw error;
     }
   }
+  if (input.category) throw new Error('Categorized trending feed unavailable');
   const posts = await getTrendingPosts(input, cookieHeader);
   return { posts: uniquePosts(posts), count: posts.length, source: 'v3' as const };
 }
@@ -171,11 +202,12 @@ export async function getTrendingPostsWithCache(input: CachedTrendingQuery, cook
   return (await getTrendingPage(input, cookieHeader)).posts;
 }
 
-type CursorQuery = { cursor?: string | null };
+type CursorQuery = { cursor?: string | null; category?: string };
 
-async function fetchPosts(path: string, { cursor }: CursorQuery, fetchImpl: CachedFetch) {
+async function fetchPosts(path: string, { cursor, category }: CursorQuery, fetchImpl: CachedFetch) {
   const url = new URL(`${getApiCacheHost()}/api/${path}`);
   if (cursor) url.searchParams.set('cursor', cursor);
+  if (category) url.searchParams.set('category', category);
   for (let attempt = 1; ; attempt++) {
     try {
       const rows = await cachedJson<CachedTrendingPost[]>(url.href, fetchImpl);
