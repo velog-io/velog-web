@@ -36,13 +36,13 @@ test('v3 categories and future API names retain unique stable URLs', () => {
 });
 
 test('filtered SEO includes a single stable URL in canonical and Open Graph', () => {
-  const head = homeCategoryHead('/recent', '최신 - velog', '글을 읽어보세요.', 'ai')!;
+  const head = homeCategoryHead('/recent', 'ai')!;
   const url = 'https://velog.io/recent?category=ai';
   expect(head.links.find(link => link.rel === 'canonical')?.href).toBe(url);
   expect(head.meta.find(meta => 'property' in meta && meta.property === 'og:url')).toEqual({ property: 'og:url', content: url });
-  expect(homeCategoryHead('/recent', '', '', 'invalid')).toBeNull();
+  expect(homeCategoryHead('/recent', 'invalid')).toBeNull();
   const future = categorySlug('새 분야');
-  expect(homeCategoryHead('/', '트렌딩', '글을 읽어보세요.', future)?.links[0]?.href)
+  expect(homeCategoryHead('/', future)?.links[0]?.href)
     .toBe('https://velog.io/?category=' + future);
 });
 
@@ -100,4 +100,15 @@ test('filtered trending never falls back to unfiltered GraphQL', async () => {
     expect(urls).toHaveLength(1);
     expect(urls[0]).toContain('/api/trending-posts');
   } finally { globalThis.fetch = original; }
+});
+
+test('every built-in category shares its own PNG for Open Graph and X cards', () => {
+  for (const [slug] of HOME_CATEGORIES) {
+    const head = homeCategoryHead('/', slug)!;
+    const content = 'https://velog.io/og/categories/' + slug + '.png';
+    expect(head.meta).toContainEqual({ property: 'og:image', content });
+    expect(head.meta).toContainEqual({ name: 'twitter:image', content });
+  }
+  const future = homeCategoryHead('/', categorySlug('새 분야'))!;
+  expect(future.meta).toContainEqual({ property: 'og:image', content: 'https://images.velog.io/velog.png' });
 });

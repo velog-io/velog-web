@@ -18,7 +18,7 @@ export const Route = createFileRoute('/curated')({
   beforeLoad: validateHomeLocation,
   loaderDeps: ({ search }) => ({ category: search.category }),
   loader: ({ deps }) => fetchCuratedSSR({ data: deps }),
-  head: ({ match }) => homeCategoryHead('/curated', '추천 포스트 - velog', '추천 포스트들을 읽어보세요.', match.search.category)
+  head: ({ match }) => homeCategoryHead('/curated', match.search.category)
     ?? siteHead('/curated', '추천 포스트 - velog', '벨로그에서 엄선한 추천 포스트들을 읽어보세요.'),
   component: CuratedRoute,
 });

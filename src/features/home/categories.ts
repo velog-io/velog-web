@@ -61,12 +61,43 @@ export function categoryOrder(names?: string[]): HomeCategory[] {
     : HOME_CATEGORIES.map(([id]) => id))];
 }
 
-export function homeCategoryHead(path: string, title: string, description: string, category?: string) {
+export function categoryImagePath(slug: string) {
+  return '/og/categories/' + slug + '.png';
+}
+
+export function homeCategoryHead(path: string, category?: string) {
+  if (!category) return null;
   const name = categoryName(category);
   if (!name) return null;
-  const url = SITE + path + '?category=' + encodeURIComponent(category!);
+  let title: string;
+  let description: string;
+  switch (path) {
+    case '/':
+      title = '트렌딩 - velog';
+      description = '이번 주 인기 포스트를 만나보세요.';
+      break;
+    case '/recent':
+      title = '최신 포스트 - velog';
+      description = '새로 올라온 글을 만나보세요.';
+      break;
+    case '/curated':
+      title = '추천 포스트 - velog';
+      description = '추천 포스트들을 읽어보세요.';
+      break;
+    case '/trending/day':
+    case '/trending/month':
+    case '/trending/year': {
+      const period = path === '/trending/day' ? '오늘' : path === '/trending/month' ? '이번 달' : '올해';
+      title = period + ' 트렌딩 - velog';
+      description = period + ' 벨로그에서 인기 있는 개발 포스트를 만나보세요.';
+      break;
+    }
+    default: return null;
+  }
+  const url = SITE + path + '?category=' + encodeURIComponent(category);
+  const image = HOME_CATEGORIES.some(([id]) => id === category) ? SITE + categoryImagePath(category) : undefined;
   return pageHead({
-    url, title: name + ' · ' + title, description: name + ' 카테고리에서 ' + description,
+    url, image, title: name + ' · ' + title, description: name + ' 카테고리에서 ' + description,
   }, [{ '@context': 'https://schema.org', '@type': 'WebPage', url, name: name + ' · ' + title, inLanguage: 'ko' }]);
 }
 

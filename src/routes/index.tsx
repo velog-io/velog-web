@@ -18,7 +18,7 @@ export const Route = createFileRoute('/')({
   beforeLoad: validateHomeLocation,
   loaderDeps: ({ search }) => ({ category: search.category }),
   loader: ({ deps }) => fetchHomeTrendingSSR({ data: deps }),
-  head: ({ match }) => homeCategoryHead('/', '트렌딩 - velog', '이번 주 인기 포스트를 만나보세요.', match.search.category) ?? siteHead(),
+  head: ({ match }) => homeCategoryHead('/', match.search.category) ?? siteHead(),
   component: HomeRoute,
 });
 

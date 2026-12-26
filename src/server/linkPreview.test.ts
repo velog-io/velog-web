@@ -172,3 +172,60 @@ test('Redis isolates all preview counters from ordinary requests', async () => {
   expect(commands[1].slice(2, 7)).toEqual(keys.map(k => 'rl:{192.0.2.1}:' + k));
   expect(commands.map(args => args[10])).toEqual(['0', '1']);
 });
+
+test('category previews share the feed metadata without SSR, post queries or tracking parameters', async () => {
+  const { calls, run } = fixture();
+  for (const [route, canonical, title] of [
+    ['/', '/', '트렌딩'],
+    ['/recent', '/recent', '최신 포스트'],
+    ['/curated', '/curated', '추천 포스트'],
+    ['/trending/day', '/trending/day', '오늘 트렌딩'],
+    ['/trending/week', '/', '트렌딩'],
+    ['/trending/month', '/trending/month', '이번 달 트렌딩'],
+    ['/trending/year', '/trending/year', '올해 트렌딩'],
+  ]) {
+    const url = route + '?category=retrospective&utm_source=secret';
+    const response = await run('facebookexternalhit/1.1', url);
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    const image = 'https://velog.io/og/categories/retrospective.png';
+    expect(html).toContain('property="og:title" content="회고록 · ' + title + ' - velog"');
+    expect(html).toContain('property="og:url" content="https://velog.io' + canonical + '?category=retrospective"');
+    expect(html).toContain('property="og:image" content="' + image + '"');
+    expect(html).toContain('name="twitter:image" content="' + image + '"');
+    expect(html).toContain('<body></body>');
+    expect(html).not.toMatch(/secret|<script|turnstile/i);
+    const head = await run(slack, url, 'HEAD');
+    expect(head.status).toBe(200);
+    expect(head.body).toBeNull();
+  }
+  expect(calls).toHaveLength(0);
+});
+
+test('only known categories on public feed routes qualify for preview responses', async () => {
+  const { run } = fixture();
+  for (const url of ['/', '/?category=unknown', '/?category=x-4142', '/?category=ai&category=other',
+    '/write?category=ai', '/graphql?category=ai', '/trending/bad?category=ai']) {
+    expect((await run(slack, url)).status, url).toBe(403);
+  }
+  expect((await run('Mozilla/5.0', '/?category=retrospective')).status).toBe(403);
+  expect((await run(slack, '/?category=ai', 'GET', { 'x-velog-pageview': '1' })).status).toBe(403);
+  expect(await (await run('Twitterbot/1.0', '/?category=cs')).text()).toContain('/og/categories/computer-science.png');
+});
+
+test('category cards remain available and log excess requests', async () => {
+  const { calls, run } = fixture(post, 1);
+  const info = spyOn(console, 'info').mockImplementation(() => {});
+  try {
+    await run();
+    const res = await run('facebookexternalhit/1.1; kakaotalk-scrap/1.0', '/?category=retrospective');
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('회고록');
+    expect(calls).toHaveLength(1);
+    expect(JSON.parse(info.mock.calls[0][0])).toMatchObject({
+      event: 'link_preview_rate_limit_exceeded', crawler: 'kakaotalk-scrap', status: 200,
+    });
+  } finally {
+    info.mockRestore();
+  }
+});

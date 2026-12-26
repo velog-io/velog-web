@@ -18,7 +18,7 @@ export const Route = createFileRoute('/recent')({
   beforeLoad: validateHomeLocation,
   loaderDeps: ({ search }) => ({ category: search.category }),
   loader: ({ deps }) => fetchRecentSSR({ data: deps }),
-  head: ({ match }) => homeCategoryHead('/recent', '최신 포스트 - velog', '새로 올라온 글을 만나보세요.', match.search.category)
+  head: ({ match }) => homeCategoryHead('/recent', match.search.category)
     ?? siteHead('/recent', '최신 포스트 - velog', '벨로그에 새로 올라온 개발자들의 글을 만나보세요.'),
   component: RecentRoute,
 });
