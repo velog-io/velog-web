@@ -43,7 +43,7 @@ export const Route = createFileRoute('/trending/$timeframe')({
     const path = timeframe === 'week' ? '/' : '/trending/' + timeframe;
     const title = period + ' 트렌딩 - velog';
     const description = period + ' 벨로그에서 인기 있는 개발 포스트를 만나보세요.';
-    return homeCategoryHead(path, title, description, match.search.category) ?? siteHead(path, title, description);
+    return homeCategoryHead(path, match.search.category) ?? siteHead(path, title, description);
   },
   component: TrendingTimeframeRoute,
 });

@@ -6,7 +6,7 @@ import { trafficPolicy } from './src/server/trafficPolicy';
 import { createCrawlerLookup } from './src/server/crawlerLookup';
 import { discoveryResponse, markdownResponse, prefersMarkdown, type GeoOptions } from './src/server/geoEndpoints';
 import { createCountryLookup } from './src/server/geoIp';
-import { linkPreviewAgent, linkPreviewResponse } from './src/server/linkPreview';
+import { matchLinkPreview } from './src/server/linkPreview';
 import { serve } from 'srvx';
 import {
   handleLocalProxy,
@@ -235,14 +235,14 @@ async function dispatch(
   const gateOptions = { now: options.rateLimit?.now, ...options.turnstile, env };
   const rateOptions = { ...options.rateLimit, env, lookupCountry: gateOptions.lookupCountry };
   const enforce = resolveGateConfig(env).mode === 'enforce';
-  const crawler = linkPreviewAgent(request, url.pathname);
-  if (crawler) {
+  const preview = matchLinkPreview(request, url);
+  if (preview) {
     // Count even HEAD requests. Only the anonymous metadata response is available here.
     const limit = await applyRateLimit(request, rateOptions, { preview: true, enforce });
-    const response = await linkPreviewResponse(request, url.pathname);
+    const response = await preview.respond();
     if (limit.limited) {
       console.info(JSON.stringify({
-        event: 'link_preview_rate_limit_exceeded', crawler, method: request.method,
+        event: 'link_preview_rate_limit_exceeded', crawler: preview.crawler, method: request.method,
         reason: limit.blocked ? 'temporary_block' : 'window', status: response.status,
       }));
     }
