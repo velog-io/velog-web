@@ -142,7 +142,7 @@ export function HomeFeedView({
         </nav>
         <HomeActions timeframe={mode === 'trending' ? timeframe : undefined} category={category} />
       </div>
-      {mode !== 'feed' && <CategoryPicker names={categories} />}
+      {mode !== 'feed' && <CategoryPicker names={categories} mode={mode} timeframe={timeframe} />}
 
       {posts.length === 0 && !sponsorship ? (
         <div className={styles.empty}>

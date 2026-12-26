@@ -1,7 +1,10 @@
 import { Link, useLocation } from '@tanstack/react-router';
 import { ChevronDown } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
+import type { TrendingTimeframe } from '@/lib/graphql/v3';
+import { gtag } from '@/lib/gtag';
 import { categoryName, categoryOrder } from './categories';
+import type { HomeTabMode } from './HomeFeedView';
 import styles from './CategoryPicker.module.css';
 
 function updateEdges(row: HTMLElement) {
@@ -18,7 +21,13 @@ function reveal(row: HTMLElement, link: HTMLElement) {
   }
 }
 
-export function CategoryPicker({ names }: { names?: string[] }) {
+type CategoryPickerProps = {
+  names?: string[];
+  mode: Exclude<HomeTabMode, 'feed'>;
+  timeframe?: TrendingTimeframe;
+};
+
+export function CategoryPicker({ names, mode, timeframe }: CategoryPickerProps) {
   const category = useLocation({ select: location => location.search.category });
   const row = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -62,6 +71,7 @@ export function CategoryPicker({ names }: { names?: string[] }) {
 
   function renderLink(id: string) {
     const selected = id === (category ?? 'all');
+    const label = id === 'all' ? '전체' : categoryName(id);
     return (
       <Link
         key={id}
@@ -70,9 +80,17 @@ export function CategoryPicker({ names }: { names?: string[] }) {
         activeOptions={{ exact: true, explicitUndefined: true }}
         className={styles.chip}
         aria-current={selected ? 'page' : undefined}
-        onClick={() => { if (selected) setExpanded(false); }}
+        onClick={() => {
+          gtag('event', 'home_category_click', {
+            category_slug: id,
+            category_name: label,
+            home_tab: mode,
+            ...(mode === 'trending' && { timeframe }),
+          });
+          if (selected) setExpanded(false);
+        }}
       >
-        {id === 'all' ? '전체' : categoryName(id)}
+        {label}
       </Link>
     );
   }
