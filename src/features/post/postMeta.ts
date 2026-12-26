@@ -1,4 +1,5 @@
 import { optimizeImage } from '@/lib/optimizeImage';
+import type { PostPreview } from '@/lib/graphql/post';
 import type { Post } from '@/lib/graphql/types';
 import {
   canonicalPath, DEFAULT_IMAGE, deriveDescription, detectLanguage, estimateWordCount,
@@ -6,14 +7,22 @@ import {
 } from '@/lib/seo/geo';
 import { breadcrumbs, interaction, person, profileItem } from '@/lib/seo/pages';
 
-export function buildPostHead(post: Post, _siteUrl?: string) {
-  const { title, user, series, tags } = post;
-  const profile = profileItem(user.username);
-  const url = canonicalPath(profile.name, post.url_slug);
+export function postPreviewFields(post: PostPreview, fallbackBody?: string) {
+  const { title, user } = post;
+  const url = canonicalPath('@' + user.username, post.url_slug);
   const unpublished = post.is_private || post.is_temp;
-  const description = unpublished ? title : deriveDescription(post.short_description, post.body, title);
+  const description = unpublished ? title : deriveDescription(post.short_description, fallbackBody, title);
   const image = unpublished ? DEFAULT_IMAGE : optimizeImage(post.thumbnail?.trim().replaceAll(' ', '%20')) || DEFAULT_IMAGE;
-  const head = pageHead({ title, description, image, url, type: 'article', username: user.username }, []);
+  return { title, description, image, url, type: 'article' as const, username: user.username };
+}
+
+export function buildPostHead(post: Post, _siteUrl?: string) {
+  const { user, series, tags } = post;
+  const profile = profileItem(user.username);
+  const fields = postPreviewFields(post, post.body);
+  const { title, description, image, url } = fields;
+  const head = pageHead(fields, []);
+  const unpublished = post.is_private || post.is_temp;
   if (unpublished) {
     return {
       ...head,
