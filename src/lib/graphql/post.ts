@@ -1,6 +1,27 @@
 import { graphqlFetch } from './client';
 import type { PartialPost, Post, ReadingListType } from './types';
 
+export type PostPreview = Pick<Post,
+  'title' | 'short_description' | 'thumbnail' | 'url_slug' | 'is_private' | 'is_temp'
+> & { user: { username: string } };
+
+// Link cards never need the viewer's session, post body or comments.
+export async function getPostPreview(username: string, urlSlug: string, signal: AbortSignal) {
+  const { post } = await graphqlFetch<{ post: PostPreview | null }>({
+    query: `
+      query PostPreview($input: ReadPostInput!) {
+        post(input: $input) {
+          title short_description thumbnail url_slug is_private is_temp
+          user { username }
+        }
+      }
+    `,
+    variables: { input: { username, url_slug: urlSlug } },
+    signal,
+  });
+  return post;
+}
+
 export const READ_POST = `
   query ReadPost($input: ReadPostInput!) {
     post(input: $input) {

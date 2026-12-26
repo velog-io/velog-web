@@ -103,8 +103,8 @@ function rateLimitHeaders(max: number, count: number, resetAt: number): Record<s
 export async function applyRateLimit(
   request: Request,
   options: RateLimitOptions = {},
-  { proof, inspect = false, api = false, enforce = false }: {
-    proof?: string; inspect?: boolean; api?: boolean; enforce?: boolean;
+  { proof, inspect = false, api = false, enforce = false, preview = false }: {
+    proof?: string; inspect?: boolean; api?: boolean; enforce?: boolean; preview?: boolean;
   } = {},
 ): Promise<RateLimitDecision> {
   const env = options.env ?? process.env;
@@ -126,12 +126,13 @@ export async function applyRateLimit(
     const exempt = env.RATE_LIMIT_EXEMPT_COUNTRIES?.split(",") ?? [];
     const blockEligible = /^[A-Z]{2}$/.test(country) && !["XX", "ZZ", ...exempt].includes(country);
     result = await store.check({
-      ip, proof, windowSeconds, max, inspect, enforce, blockEligible,
+      // Preview limits are observational. Never create or clear a browser challenge or ban.
+      ip: preview ? 'preview:' + ip : ip, proof, windowSeconds, max, inspect, enforce: enforce && !preview, blockEligible,
       strikeLimit: Math.max(2, parsePositiveInt(env.RATE_LIMIT_STRIKE_LIMIT, 3)),
       strikeWindowMs: parsePositiveInt(env.RATE_LIMIT_STRIKE_WINDOW_SECONDS, 600) * 1000,
       blockMs: parsePositiveInt(env.RATE_LIMIT_BLOCK_SECONDS, 1800) * 1000,
     }, nowMs);
-    if (result.wouldBlock) console.info("[velog-web] rate_limit_would_block");
+    if (result.wouldBlock && !preview) console.info("[velog-web] rate_limit_would_block");
   } catch (error) {
     console.warn("[velog-web] rate limit failed open", error instanceof Error ? error.message : error);
     return { limited: false };

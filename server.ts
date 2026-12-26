@@ -6,6 +6,7 @@ import { trafficPolicy } from './src/server/trafficPolicy';
 import { createCrawlerLookup } from './src/server/crawlerLookup';
 import { discoveryResponse, markdownResponse, prefersMarkdown, type GeoOptions } from './src/server/geoEndpoints';
 import { createCountryLookup } from './src/server/geoIp';
+import { linkPreviewAgent, linkPreviewResponse } from './src/server/linkPreview';
 import { serve } from 'srvx';
 import {
   handleLocalProxy,
@@ -232,13 +233,28 @@ async function dispatch(
 
   // Turnstile runs before the SSR cache so a challenge can never be stored or replayed as post HTML.
   const gateOptions = { now: options.rateLimit?.now, ...options.turnstile, env };
+  const rateOptions = { ...options.rateLimit, env, lookupCountry: gateOptions.lookupCountry };
+  const enforce = resolveGateConfig(env).mode === 'enforce';
+  const crawler = linkPreviewAgent(request, url.pathname);
+  if (crawler) {
+    // Count even HEAD requests. Only the anonymous metadata response is available here.
+    const limit = await applyRateLimit(request, rateOptions, { preview: true, enforce });
+    const response = await linkPreviewResponse(request, url.pathname);
+    if (limit.limited) {
+      console.info(JSON.stringify({
+        event: 'link_preview_rate_limit_exceeded', crawler, method: request.method,
+        reason: limit.blocked ? 'temporary_block' : 'window', status: response.status,
+      }));
+    }
+    return response;
+  }
   const verify = url.pathname === CHALLENGE_VERIFY_PATH;
   const pageView = isPageView(request, url.pathname);
   const challenged = verify ? null : await handleTurnstileGate(request, gateOptions);
   // Check bans even on verification and country challenges, without spending another request.
-  const limit = await applyRateLimit(request, { ...options.rateLimit, env, lookupCountry: gateOptions.lookupCountry }, {
+  const limit = await applyRateLimit(request, rateOptions, {
     proof: rateProof(request, gateOptions),
-    enforce: resolveGateConfig(env).mode === 'enforce',
+    enforce,
     inspect: verify || !!challenged || !pageView,
     api: isApiRequest(request, url.pathname),
   });
