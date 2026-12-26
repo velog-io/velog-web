@@ -52,10 +52,10 @@ run "ecs_enforces_with_ssm_references" {
       for item in jsondecode(aws_ecs_task_definition.app.container_definitions)[0].secrets :
       item.name => item.valueFrom
       } == {
-      for name in ["GA_CLIENT_EMAIL", "GA_PRIVATE_KEY", "GA_PROPERTY_ID", "TURNSTILE_GATE_SECRET", "TURNSTILE_GATE_SITE_KEY", "TURNSTILE_GATE_SECRET_KEY"] :
+      for name in ["GA_CLIENT_EMAIL", "GA_PRIVATE_KEY", "GA_PROPERTY_ID", "TRAFFIC_POLICY", "TURNSTILE_GATE_SECRET", "TURNSTILE_GATE_SITE_KEY", "TURNSTILE_GATE_SECRET_KEY"] :
       name => "arn:aws:ssm:ap-northeast-2:111122223333:parameter/velog-web/${name}"
     }
-    error_message = "ECS must resolve only GA4 and Turnstile parameters at task startup."
+    error_message = "ECS must resolve GA4, traffic policy and Turnstile parameters at task startup."
   }
   assert {
     condition = toset(jsondecode(aws_iam_role_policy.secrets[0].policy).Statement[0].Resource) == toset([
@@ -78,7 +78,7 @@ run "preserve_existing_secret_arns" {
     condition = alltrue([
       for item in jsondecode(aws_ecs_task_definition.app.container_definitions)[0].secrets :
       item.valueFrom == lookup(var.secrets, item.name, "arn:aws:ssm:ap-northeast-2:111122223333:parameter/velog-stage/${item.name}")
-    ]) && length(jsondecode(aws_ecs_task_definition.app.container_definitions)[0].secrets) == 7
+    ]) && length(jsondecode(aws_ecs_task_definition.app.container_definitions)[0].secrets) == 8
     error_message = "Custom ARNs must override defaults without dropping other secrets."
   }
   assert {
@@ -111,6 +111,14 @@ run "reject_plaintext_ga_private_key" {
   command = plan
   variables {
     environment = { GA_PRIVATE_KEY = "example" }
+  }
+  expect_failures = [var.environment]
+}
+
+run "reject_plaintext_traffic_policy" {
+  command = plan
+  variables {
+    environment = { TRAFFIC_POLICY = "example" }
   }
   expect_failures = [var.environment]
 }

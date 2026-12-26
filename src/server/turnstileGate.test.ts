@@ -143,17 +143,17 @@ const targeted = { env: baseEnv(), now: () => NOW, lookupCountry: () => 'XA' };
 describe('gate middleware', () => {
   const post = (headers: HeadersInit = {}, path = '/@user/hello') => new Request(`http://localhost${path}`, { headers });
 
-  test('challenges all default countries and respects an explicit override', async () => {
-    const env = baseEnv({ TURNSTILE_GATE_COUNTRIES: undefined });
-    for (const country of ['XA', 'CN', 'XB', 'XF', 'XE', 'XC']) {
-      expect((await handleTurnstileGate(post(), { env, lookupCountry: () => country }))?.status).toBe(403);
+  test('only challenges configured countries', async () => {
+    for (const country of ['XA', 'CN']) {
+      expect((await handleTurnstileGate(post({}, '/%40user/hello'), {
+        env: baseEnv(), lookupCountry: () => country,
+      }))?.status).toBe(403);
     }
-    expect((await handleTurnstileGate(post({}, '/%40user/hello'), { env, lookupCountry: () => 'XF' }))?.status).toBe(403);
-    expect(await handleTurnstileGate(post(), { env, lookupCountry: () => 'XD' })).toBeNull();
-    expect(await handleTurnstileGate(post(), { env: baseEnv(), lookupCountry: () => 'XB' })).toBeNull();
-    expect((await handleTurnstileGate(post(), {
-      env: baseEnv({ TURNSTILE_GATE_COUNTRIES: ' , ' }), lookupCountry: () => 'XE',
-    }))?.status).toBe(403);
+    for (const value of [undefined, ' , ', 'XB']) {
+      expect(await handleTurnstileGate(post(), {
+        env: baseEnv({ TURNSTILE_GATE_COUNTRIES: value }), lookupCountry: () => 'XA',
+      })).toBeNull();
+    }
   });
 
   test('stays off unless enforce and only challenges targeted countries', async () => {

@@ -1,13 +1,16 @@
+import { samplePolicy } from '../../test/trafficFixture';
+import { trafficPolicy } from './trafficPolicy';
 import { expect, test } from 'bun:test';
 import { createCrawlerLookup } from './crawlerLookup';
 
+const { feeds, env } = trafficPolicy({ TRAFFIC_POLICY: JSON.stringify(samplePolicy) });
 const request = new Request('https://velog.io/@writer/post', { headers: { 'user-agent': 'ExampleBot' } });
 const interval = 120_000;
 
 test('refreshes independently, coalesces lookups and replaces stale ranges after recovery', async () => {
   let now = 0;
   let calls = 0;
-  const lookup = createCrawlerLookup(async url => {
+  const lookup = createCrawlerLookup(feeds, env, async url => {
     calls++;
     if (String(url).endsWith('/other.json')) {
       return Response.json({ prefixes: [{ ipv6Prefix: now ? '2001:db8:1::/48' : '2001:db8::/48' }] });
@@ -33,7 +36,7 @@ test('refreshes independently, coalesces lookups and replaces stale ranges after
 
 test('incomplete documents never replace valid ranges or extend the cache lifetime', async () => {
   let now = 0;
-  const lookup = createCrawlerLookup(async url => {
+  const lookup = createCrawlerLookup(feeds, env, async url => {
     if (!now) return Response.json({ prefixes: [{ ipv4Prefix: '192.0.2.0/24' }] });
     const prefixes = String(url).endsWith('/public.json')
       ? [{ ipv4Prefix: '198.51.100.0/24' }, { ipv4Prefix: 'invalid' }] : [];
@@ -51,16 +54,16 @@ function withAgent(userAgent: string) {
   return new Request(request.url, { headers: { 'user-agent': userAgent } });
 }
 
-test('Configured product tokens select only their own feed and never fall back to Sample ranges', async () => {
+test('Configured product tokens select only their own feed and never fall back to IP-only ranges', async () => {
   const calls: string[] = [];
-  const feeds = new Map([
+  const ranges = new Map([
     ['https://example.org/alpha.json', '192.0.2.0/28'],
     ['https://example.org/bravo.json', '192.0.2.16/28'],
     ['https://example.org/charlie.json', '192.0.2.32/28'],
   ]);
-  const lookup = createCrawlerLookup(async url => {
+  const lookup = createCrawlerLookup(feeds, env, async url => {
     calls.push(String(url));
-    return Response.json({ prefixes: [{ ipv4Prefix: feeds.get(String(url)) ?? '198.51.100.0/24' }] });
+    return Response.json({ prefixes: [{ ipv4Prefix: ranges.get(String(url)) ?? '198.51.100.0/24' }] });
   });
   const chat = withAgent('Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; alpha/1.0; +https://example.org/bot');
   expect(await lookup(chat, '192.0.2.15')).toBe(true);
@@ -72,7 +75,7 @@ test('Configured product tokens select only their own feed and never fall back t
   expect(await lookup(withAgent('bravo/1.4'), '192.0.2.16')).toBe(true);
   expect(await lookup(withAgent('charlie'), '192.0.2.33')).toBe(true);
   expect(await lookup(withAgent('charlie'), '192.0.2.1')).toBe(false);
-  expect(calls).toEqual([...feeds.keys()]);
+  expect(calls).toEqual([...ranges.keys()]);
   for (const agent of ['', 'Mozilla/5.0', 'fakealpha', 'alpha-extra', 'ExampleBot']) {
     expect(await lookup(withAgent(agent), '192.0.2.1')).toBe(false);
   }
@@ -108,7 +111,7 @@ prefix_sets = ["crawling"]
 
 test('Service agents share a SAIL refresh but only use the sets assigned to each service', async () => {
   const calls: string[] = [];
-  const lookup = createCrawlerLookup(async url => {
+  const lookup = createCrawlerLookup(feeds, env, async url => {
     calls.push(String(url));
     return new Response(sail);
   });
@@ -130,7 +133,7 @@ test('Service agents share a SAIL refresh but only use the sets assigned to each
 test('an expired or malformed SAIL feed grants no exemption and retries after backoff', async () => {
   let now = 0;
   let calls = 0;
-  const lookup = createCrawlerLookup(async () => {
+  const lookup = createCrawlerLookup(feeds, env, async () => {
     calls++;
     const text = sail.replace('950', '600');
     return new Response(calls === 2 ? text.replace('192.0.2.5', '0.0.0.0/0') : text);

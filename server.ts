@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { handleCachePurge, type CachePurgeOptions } from './src/server/cachePurge';
 import { compressResponse } from './src/server/compression';
+import { trafficPolicy } from './src/server/trafficPolicy';
 import { createCrawlerLookup } from './src/server/crawlerLookup';
 import { discoveryResponse, markdownResponse, prefersMarkdown, type GeoOptions } from './src/server/geoEndpoints';
 import { createCountryLookup } from './src/server/geoIp';
@@ -269,14 +270,15 @@ async function dispatch(
   return limitHeaders ? withExtraHeaders(response, limitHeaders) : response;
 }
 
-export async function productionOptions(env: EnvLike, fetchRanges?: FetchLike): Promise<HandleRequestOptions> {
+export async function productionOptions(source: EnvLike, fetchRanges?: FetchLike): Promise<HandleRequestOptions> {
+  const { env, feeds } = trafficPolicy(source);
   const gate = resolveGateConfig(env);
   return {
     env,
     turnstile: {
       lookupCountry: gate.mode !== 'off' && !gate.countries.includes('*')
         ? await createCountryLookup(env) : undefined,
-      isVerifiedCrawler: createCrawlerLookup(fetchRanges),
+      isVerifiedCrawler: createCrawlerLookup(feeds, env, fetchRanges),
     },
   };
 }

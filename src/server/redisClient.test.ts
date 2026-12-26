@@ -18,7 +18,7 @@ test('redis URL prefers REDIS_URL and otherwise builds host, port, and password'
   );
 });
 
-const env = { REDIS_HOST: 'cache', RATE_LIMIT_WINDOW_SECONDS: '60', RATE_LIMIT_ENABLED: 'true', RATE_LIMIT_MAX_REQUESTS: '1' };
+const env = { REDIS_HOST: 'cache', RATE_LIMIT_WINDOW_SECONDS: '60', RATE_LIMIT_DEBUG: 'true', RATE_LIMIT_ENABLED: 'true', RATE_LIMIT_MAX_REQUESTS: '1' };
 
 function adapter() {
   return {

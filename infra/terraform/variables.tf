@@ -157,7 +157,7 @@ variable "environment" {
   default = {}
   validation {
     condition     = length(setintersection(keys(var.environment), concat(local.task_secret_names, local.geoip_parameters, ["TURNSTILE_GATE_MODE", "GEOIP_BUCKET", "GEOIP_COUNTRY_DB_PATH"]))) == 0
-    error_message = "ECS enforces Turnstile. Use secret ARNs for GA4 and Turnstile. GeoIP is managed separately."
+    error_message = "ECS enforces Turnstile. Use secret ARNs for GA4, Turnstile and traffic policy. GeoIP is managed separately."
   }
 }
 

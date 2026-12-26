@@ -1,9 +1,5 @@
 import { getSharedRedis, type EnvLike } from "./redisClient";
 
-const INTERVAL = 600_000;
-const BLOCK_MS = 3 * INTERVAL;
-const STRIKE_LIMIT = 3;
-
 type Budget = {
   ip: string;
   proof?: string;
@@ -11,7 +7,10 @@ type Budget = {
   max: number;
   inspect: boolean;
   enforce: boolean;
-  foreign?: boolean;
+  blockEligible: boolean;
+  strikeLimit: number;
+  strikeWindowMs: number;
+  blockMs: number;
 };
 
 type Result = { count: number; resetAt: number; blocked?: boolean; wouldBlock?: boolean; challenge?: string };
@@ -34,10 +33,10 @@ export function createMemoryRateLimitStore(capacity = 10_000): RateLimitStore {
   const observations = new Map<string, number>();
   const challenges = new Map<string, Challenge>();
   return {
-    async check({ ip, proof, windowSeconds, max, inspect, enforce, foreign = false }, now) {
+    async check({ ip, proof, windowSeconds, max, inspect, enforce, blockEligible, strikeLimit, strikeWindowMs, blockMs }, now) {
       const duration = windowSeconds * 1000;
       const blockedUntil = blocks.get(ip);
-      if (foreign && blockedUntil && blockedUntil > now) {
+      if (blockEligible && blockedUntil && blockedUntil > now) {
         return { count: 0, resetAt: Math.ceil(blockedUntil / 1000), blocked: true };
       }
       if (blockedUntil && blockedUntil <= now) blocks.delete(ip);
@@ -60,18 +59,18 @@ export function createMemoryRateLimitStore(capacity = 10_000): RateLimitStore {
         return { count: recent.length, resetAt };
       }
       views.delete(ip);
-      const violations = (strikes.get(ip) ?? []).filter(time => time > now - INTERVAL);
+      const violations = (strikes.get(ip) ?? []).filter(time => time > now - strikeWindowMs);
       violations.push(now);
       let wouldBlock = false;
-      if (violations.length >= STRIKE_LIMIT) {
+      if (violations.length >= strikeLimit) {
         strikes.delete(ip);
-        if (foreign) {
+        if (blockEligible) {
           challenges.delete(ip);
-          boundedSet(blocks, ip, now + BLOCK_MS, capacity);
-          return { count: 0, resetAt: Math.ceil((now + BLOCK_MS) / 1000), blocked: true };
+          boundedSet(blocks, ip, now + blockMs, capacity);
+          return { count: 0, resetAt: Math.ceil((now + blockMs) / 1000), blocked: true };
         }
         if ((observations.get(ip) ?? 0) <= now) {
-          boundedSet(observations, ip, now + BLOCK_MS, capacity);
+          boundedSet(observations, ip, now + blockMs, capacity);
           wouldBlock = true;
         }
       } else {
@@ -90,8 +89,9 @@ const CHECK_LIMIT = `
 local views, strikes, block, gate, observed = unpack(KEYS)
 local duration, max = tonumber(ARGV[1]), tonumber(ARGV[2])
 local inspect, enforce = ARGV[3] == '1', ARGV[4] == '1'
-local foreign = ARGV[7] == '1'
-local ttl = foreign and redis.call('PTTL', block) or -1
+local strikeLimit, strikeWindowMs, blockMs = tonumber(ARGV[8]), tonumber(ARGV[9]), tonumber(ARGV[10])
+local blockEligible = ARGV[7] == '1'
+local ttl = blockEligible and redis.call('PTTL', block) or -1
 if ttl >= 0 then return {0, ttl, 1, ''} end
 
 local pending = redis.call('GET', gate)
@@ -119,23 +119,23 @@ if count <= max then
 end
 
 redis.call('DEL', views)
-local previous = redis.call('LINDEX', strikes, ${STRIKE_LIMIT - 2})
+local previous = redis.call('LINDEX', strikes, strikeLimit - 2)
 local id, status = ARGV[6], 0
-if previous and tonumber(previous) > now - ${INTERVAL} then
+if previous and tonumber(previous) > now - strikeWindowMs then
   redis.call('DEL', strikes)
-  if foreign then
-    redis.call('SET', block, '1', 'PX', ${BLOCK_MS})
+  if blockEligible then
+    redis.call('SET', block, '1', 'PX', blockMs)
     redis.call('DEL', gate)
-    return {0, ${BLOCK_MS}, 1, ''}
+    return {0, blockMs, 1, ''}
   end
   -- Record one hypothetical ban per IP per block interval without denying verification.
-  if redis.call('SET', observed, '1', 'PX', ${BLOCK_MS}, 'NX') then
+  if redis.call('SET', observed, '1', 'PX', blockMs, 'NX') then
     id, status = 'observe:' .. id, 2
   end
 else
   redis.call('LPUSH', strikes, now)
-  redis.call('LTRIM', strikes, 0, ${STRIKE_LIMIT - 2})
-  redis.call('PEXPIRE', strikes, ${INTERVAL})
+  redis.call('LTRIM', strikes, 0, strikeLimit - 2)
+  redis.call('PEXPIRE', strikes, strikeWindowMs)
 end
 redis.call('SET', gate, id)
 if not enforce then redis.call('PEXPIRE', gate, ttl) end
@@ -146,12 +146,13 @@ export function createRedisRateLimitStore(env: EnvLike, provider = getSharedRedi
   const redis = provider(env);
   if (!redis) return null;
   return {
-    async check({ ip, proof, windowSeconds, max, inspect, enforce, foreign = false }, nowMs) {
+    async check({ ip, proof, windowSeconds, max, inspect, enforce, blockEligible, strikeLimit, strikeWindowMs, blockMs }, nowMs) {
       const prefix = "rl:{" + ip + "}:";
       const result = await redis.send("EVAL", [
         CHECK_LIMIT, "5", prefix + "views", prefix + "strikes", prefix + "block", prefix + "gate", prefix + "observed",
         String(windowSeconds * 1000), String(max), inspect ? "1" : "0", enforce ? "1" : "0",
-        proof ?? "", crypto.randomUUID(), foreign ? "1" : "0",
+        proof ?? "", crypto.randomUUID(), blockEligible ? "1" : "0",
+        String(strikeLimit), String(strikeWindowMs), String(blockMs),
       ]);
       if (!Array.isArray(result) || result.length !== 4 || !result.slice(0, 3).every(Number.isSafeInteger)
         || typeof result[3] !== "string") throw new Error("Invalid Redis rate limit reply");

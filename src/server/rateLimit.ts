@@ -112,8 +112,8 @@ export async function applyRateLimit(
   const url = new URL(request.url);
   if (isRateLimitBypassPath(url.pathname)) return { limited: false };
 
-  const windowSeconds = parsePositiveInt(env.RATE_LIMIT_WINDOW_SECONDS, 30);
-  const max = parsePositiveInt(env.RATE_LIMIT_MAX_REQUESTS, 32);
+  const windowSeconds = parsePositiveInt(env.RATE_LIMIT_WINDOW_SECONDS, 90);
+  const max = parsePositiveInt(env.RATE_LIMIT_MAX_REQUESTS, 100);
   const nowMs = options.now?.() ?? Date.now();
   const ip = rateLimitIp(request, env);
   if (ip === "unknown") return { limited: false };
@@ -123,21 +123,26 @@ export async function applyRateLimit(
   let country = "";
   try {
     country = options.lookupCountry?.(ip)?.toUpperCase() ?? "";
-    const foreign = /^[A-Z]{2}$/.test(country) && !["XD", "XX", "ZZ"].includes(country);
-    result = await store.check({ ip, proof, windowSeconds, max, inspect, enforce, foreign }, nowMs);
-    if (result.wouldBlock) {
-      console.info("[velog-web] rate_limit_would_block country=" + (country === "XD" ? "XD" : "unknown"));
-    }
+    const exempt = env.RATE_LIMIT_EXEMPT_COUNTRIES?.split(",") ?? [];
+    const blockEligible = /^[A-Z]{2}$/.test(country) && !["XX", "ZZ", ...exempt].includes(country);
+    result = await store.check({
+      ip, proof, windowSeconds, max, inspect, enforce, blockEligible,
+      strikeLimit: Math.max(2, parsePositiveInt(env.RATE_LIMIT_STRIKE_LIMIT, 3)),
+      strikeWindowMs: parsePositiveInt(env.RATE_LIMIT_STRIKE_WINDOW_SECONDS, 600) * 1000,
+      blockMs: parsePositiveInt(env.RATE_LIMIT_BLOCK_SECONDS, 1800) * 1000,
+    }, nowMs);
+    if (result.wouldBlock) console.info("[velog-web] rate_limit_would_block");
   } catch (error) {
     console.warn("[velog-web] rate limit failed open", error instanceof Error ? error.message : error);
     return { limited: false };
   }
 
   const { count, resetAt, blocked = false, challenge } = result;
-  const headers = rateLimitHeaders(max, count, resetAt);
+  const disclose = env.NODE_ENV !== "production" && env.RATE_LIMIT_DEBUG === "true";
+  const headers = disclose ? rateLimitHeaders(max, count, resetAt) : undefined;
   if (!blocked && !challenge) return inspect ? { limited: false } : { limited: false, headers };
 
-  const retryAfter = Math.max(1, resetAt - Math.ceil(nowMs / 1000));
+  const retryAfter = disclose ? Math.max(1, resetAt - Math.ceil(nowMs / 1000)) : undefined;
   let body = "Too Many Requests";
   let contentType = "text/plain; charset=utf-8";
   if (blocked && api) {
@@ -153,9 +158,8 @@ export async function applyRateLimit(
       status: 429,
       headers: {
         ...headers,
-        "X-RateLimit-Remaining": "0",
+        ...(retryAfter ? { "Retry-After": String(retryAfter), "X-RateLimit-Remaining": "0" } : {}),
         "Content-Type": contentType,
-        "Retry-After": String(retryAfter),
         "Cache-Control": "private, no-store",
         "X-Robots-Tag": "noindex",
       },

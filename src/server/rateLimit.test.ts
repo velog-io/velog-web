@@ -8,7 +8,7 @@ import {
 } from './rateLimit';
 
 const enabled = {
-  RATE_LIMIT_ENABLED: 'true',
+  RATE_LIMIT_DEBUG: 'true', RATE_LIMIT_ENABLED: 'true',
   RATE_LIMIT_WINDOW_SECONDS: '60',
   RATE_LIMIT_MAX_REQUESTS: '2',
   RATE_LIMIT_TRUSTED_HOPS: '1',
@@ -30,7 +30,8 @@ describe('client IP', () => {
 });
 
 function budget(ip: string, windowSeconds: number) {
-  return { ip, windowSeconds, max: 120, inspect: false, enforce: true };
+  return { ip, windowSeconds, max: 120, inspect: false, enforce: true,
+    blockEligible: false, strikeLimit: 3, strikeWindowMs: 600_000, blockMs: 1_800_000 };
 }
 
 describe('memory store', () => {

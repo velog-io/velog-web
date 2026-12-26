@@ -1,3 +1,4 @@
+import { samplePolicy } from '../../test/trafficFixture';
 import { describe, expect, test } from 'bun:test';
 import { fileURLToPath } from 'node:url';
 import { DEMO_POST } from '../lib/graphql/demoPost';
@@ -172,7 +173,7 @@ describe('request pipeline order', () => {
       TURNSTILE_GATE_SECRET_KEY: 'ts-secret',
       TURNSTILE_GATE_SITE_KEY: 'site-key',
       TURNSTILE_GATE_COUNTRIES: 'XA',
-      RATE_LIMIT_ENABLED: 'false',
+      RATE_LIMIT_DEBUG: 'true', RATE_LIMIT_ENABLED: 'false',
     };
     const blocked = await handleRequest(new Request('http://localhost/@user/hello'), false, ssr, {
       env, turnstile: { lookupCountry: () => 'XA' }, ssrCache: { store: cache.store },
@@ -184,7 +185,7 @@ describe('request pipeline order', () => {
     expect(calls).toBe(0);
 
     const limited = await handleRequest(direct('/recent'), false, ssr, {
-      env: { RATE_LIMIT_ENABLED: 'true', RATE_LIMIT_MAX_REQUESTS: '1', RATE_LIMIT_WINDOW_SECONDS: '60' },
+      env: { RATE_LIMIT_DEBUG: 'true', RATE_LIMIT_ENABLED: 'true', RATE_LIMIT_MAX_REQUESTS: '1', RATE_LIMIT_WINDOW_SECONDS: '60' },
       rateLimit: { store: createMemoryRateLimitStore(), now: () => 0 },
       ssrCache: { store: cache.store },
     });
@@ -193,14 +194,14 @@ describe('request pipeline order', () => {
     expect(limited.headers.get('X-Velog-Cache')).toBe('MISS');
     await limited.text();
     const again = await handleRequest(direct('/recent'), false, ssr, {
-      env: { RATE_LIMIT_ENABLED: 'true', RATE_LIMIT_MAX_REQUESTS: '1', RATE_LIMIT_WINDOW_SECONDS: '60' },
+      env: { RATE_LIMIT_DEBUG: 'true', RATE_LIMIT_ENABLED: 'true', RATE_LIMIT_MAX_REQUESTS: '1', RATE_LIMIT_WINDOW_SECONDS: '60' },
       rateLimit: { store: createMemoryRateLimitStore(), now: () => 0 },
       ssrCache: { store: cache.store },
     });
     expect(again.status).toBe(200);
 
     const shared = createMemoryRateLimitStore();
-    const rateEnv = { RATE_LIMIT_ENABLED: 'on', RATE_LIMIT_MAX_REQUESTS: '1', RATE_LIMIT_WINDOW_SECONDS: '60' };
+    const rateEnv = { RATE_LIMIT_DEBUG: 'true', RATE_LIMIT_ENABLED: 'on', RATE_LIMIT_MAX_REQUESTS: '1', RATE_LIMIT_WINDOW_SECONDS: '60' };
     const first = await handleRequest(direct('/search'), false, ssr, {
       env: rateEnv,
       rateLimit: { store: shared, now: () => 0 },
@@ -248,7 +249,7 @@ describe('request pipeline order', () => {
       headers: { 'Content-Type': 'text/html', 'Set-Cookie': 'access_token=new' },
     }) };
     const stamped = await handleRequest(direct('/trending'), false, personalized, {
-      env: { RATE_LIMIT_ENABLED: 'true', RATE_LIMIT_MAX_REQUESTS: '10' },
+      env: { RATE_LIMIT_DEBUG: 'true', RATE_LIMIT_ENABLED: 'true', RATE_LIMIT_MAX_REQUESTS: '10' },
       rateLimit: { store: createMemoryRateLimitStore(), now: () => 0 },
       ssrCache: { store: cache.store },
     });
@@ -291,6 +292,7 @@ describe('request pipeline order', () => {
 });
 
 const gate = {
+  TURNSTILE_GATE_COUNTRIES: 'XA,XB,XC',
   GEOIP_COUNTRY_DB_PATH: fileURLToPath(new URL('../../test/fixtures/maxmind/GeoIP2-Country-Test.mmdb', import.meta.url)),
   TURNSTILE_GATE_MODE: 'enforce', TURNSTILE_GATE_SECRET: 'secret',
   TURNSTILE_GATE_SITE_KEY: 'site', TURNSTILE_GATE_SECRET_KEY: 'key',
@@ -320,7 +322,7 @@ test('production GeoIP uses the trusted client IP and ignores country headers', 
 
 test('production enforce requires the dedicated gate keys even with publish keys set', async () => {
   const env = {
-    ...gate, NODE_ENV: 'production',
+    ...gate, NODE_ENV: 'production', TRAFFIC_POLICY: JSON.stringify(samplePolicy),
     VITE_TURNSTILE_SITE_KEY: 'publish-site', TURNSTILE_SITE_KEY: 'legacy-site', TURNSTILE_SECRET_KEY: 'publish-secret',
   };
   for (const name of ['TURNSTILE_GATE_SECRET', 'TURNSTILE_GATE_SITE_KEY', 'TURNSTILE_GATE_SECRET_KEY']) {
@@ -339,9 +341,9 @@ test('a country-specific gate requires a readable DB at startup, off and wildcar
   expect((await productionOptions({ ...env, TURNSTILE_GATE_COUNTRIES: '*' })).turnstile?.lookupCountry).toBeUndefined();
 });
 
-test('production gate verifies configured IPs even with the legacy opt-out', async () => {
+test('production gate verifies configured IPs using the configured feeds', async () => {
   let calls = 0;
-  const env = { ...gate, TURNSTILE_GATE_COUNTRIES: '*', TURNSTILE_GATE_VERIFY_CRAWLERS: 'false' };
+  const env = { ...gate, TRAFFIC_POLICY: JSON.stringify({ ...samplePolicy, TURNSTILE_GATE_COUNTRIES: '*' }) };
   const options = await productionOptions(env, async (url) => {
     calls++;
     return Response.json({ prefixes: [String(url).endsWith('/public.json')
@@ -359,12 +361,12 @@ test('production gate verifies configured IPs even with the legacy opt-out', asy
     expect(await check('198.51.100.1', options, path)).toBe(403);
   }
   expect(calls).toBe(2);
-  expect(await check('192.0.2.1', { env, turnstile: { isVerifiedCrawler: async () => { throw Error(); } } })).toBe(403);
+  expect(await check('192.0.2.1', { ...options, turnstile: { isVerifiedCrawler: async () => { throw Error(); } } })).toBe(403);
 });
 
 test('AI exemptions require both the product token and trusted IP at country and rate gates', async () => {
   const env = {
-    ...gate, TURNSTILE_GATE_TRUSTED_HOPS: '1',
+    ...gate, TRAFFIC_POLICY: JSON.stringify({ ...samplePolicy, RATE_LIMIT_MAX_REQUESTS: 1 }), TURNSTILE_GATE_TRUSTED_HOPS: '1',
     RATE_LIMIT_ENABLED: 'true', RATE_LIMIT_MAX_REQUESTS: '1', RATE_LIMIT_TRUSTED_HOPS: '1',
   };
   const options = await productionOptions(env, async url => {
@@ -473,7 +475,7 @@ test('Markdown neither populates nor reads the post HTML cache', async () => {
 
 test('configured IPs pass both gates and other countries can clear a 429 immediately', async () => {
   const options = {
-    ...await productionOptions({ ...gate, RATE_LIMIT_ENABLED: 'true', RATE_LIMIT_MAX_REQUESTS: '1' },
+    ...await productionOptions({ ...gate, RATE_LIMIT_ENABLED: 'true', TRAFFIC_POLICY: JSON.stringify({ ...samplePolicy, RATE_LIMIT_MAX_REQUESTS: 1 }) },
       async () => Response.json({ prefixes: [{ ipv4Prefix: '192.0.2.0/24' }] })),
     rateLimit: { store: createMemoryRateLimitStore() },
   };
@@ -492,7 +494,7 @@ test('configured IPs pass both gates and other countries can clear a 429 immedia
   expect((await run(ip, 'XD')).status).toBe(200);
   const blocked = await run(ip, 'XD');
   expect(blocked.status).toBe(429);
-  expect(blocked.headers.has('retry-after')).toBe(true);
+  expect(blocked.headers.has('retry-after')).toBe(false);
   expect(await blocked.text()).toContain('/__challenge/verify');
   const api = await run(ip, 'XD', '/graphql');
   expect(api.status).toBe(429);

@@ -5,6 +5,10 @@ import { createMemoryRateLimitStore } from './rateLimit';
 
 function fixture(overrides: Record<string, string> = {}, defaultCountry: string | null = 'XD') {
   const env = {
+    TURNSTILE_GATE_COUNTRIES: 'XA,CN,XC', TURNSTILE_GATE_TTL_SECONDS: '900',
+    RATE_LIMIT_WINDOW_SECONDS: '30', RATE_LIMIT_MAX_REQUESTS: '32', RATE_LIMIT_EXEMPT_COUNTRIES: 'XD',
+    RATE_LIMIT_STRIKE_LIMIT: '3', RATE_LIMIT_STRIKE_WINDOW_SECONDS: '600', RATE_LIMIT_BLOCK_SECONDS: '1800',
+    RATE_LIMIT_DEBUG: 'true',
     NODE_ENV: 'production', TURNSTILE_GATE_MODE: 'enforce', TURNSTILE_GATE_SECRET: 'test',
     TURNSTILE_GATE_SITE_KEY: 'public', TURNSTILE_GATE_SECRET_KEY: 'secret', ...overrides,
   };
@@ -69,7 +73,7 @@ for (const country of ['XA', 'CN', 'XC', 'XD']) {
       const navigation = i < paths.length ? document : spa;
       const response = await run(path, navigation);
       expect(response.status, path).toBe(navigation === document ? 200 : 204);
-      expect(response.headers.get('x-ratelimit-remaining'), path).toBe(String(31 - i));
+      expect(response.headers.get('x-ratelimit-remaining'), path).toBeNull();
     }
     const limited = await run('/@writer/series/example', spa);
     expect(limited.status).toBe(429);
@@ -111,16 +115,18 @@ test('repeated violations outside the gate group trigger a temporary block', asy
   expect((await run()).status).toBe(200);
   const banned = await run();
   expect(banned.status).toBe(429);
-  expect(banned.headers.get('Retry-After')).toBe('1800');
+  expect(banned.headers.get('Retry-After')).toBeNull();
   const html = await banned.text();
   for (const copy of ['일시적으로 접속이 제한되었습니다', 'contact@velog.io', 'rate_limit_blocked']) expect(html).toContain(copy);
   for (const detail of ['cf-widget', '198.51.100.1', '시간', '3번', '한도', '해제 시각']) expect(html).not.toContain(detail);
   expect((await verify()).status).toBe(429);
   expect(calls()).toBe(2);
-  expect(await (await run('/api/stats')).text()).toContain('RATE_LIMIT_BLOCKED');
+  const api = await run('/api/stats');
+  expect(api.headers.has('retry-after')).toBe(false);
+  expect(await api.json()).toEqual({ errors: [{ message: 'Too Many Requests', extensions: { code: 'RATE_LIMIT_BLOCKED' } }] });
   expect(await (await run('/@a/b', { headers: { cookie: '' } }, '198.51.100.1', 'CN')).text()).toContain('rate_limit_blocked');
   advance(1_799_000);
-  expect((await run()).headers.get('retry-after')).toBe('1');
+  expect((await run()).status).toBe(429);
   advance(1_000);
   expect((await run()).status).toBe(200);
 });
@@ -162,7 +168,7 @@ test('rolling window drops only the oldest strike', async () => {
     if (i < 2) advance(300_000);
   }
   expect((await run()).status).toBe(200);
-  expect((await run()).headers.get('retry-after')).toBe('1800');
+  expect(await (await run()).text()).toContain('rate_limit_blocked');
 });
 
 test('country gate expires and its events distinguish China and verified success', async () => {

@@ -21,7 +21,7 @@ cp -n terraform.tfvars.example terraform.tfvars
 
 ## GA4 통계
 
-ECS 태스크를 시작하기 전에 `/<name_prefix>/` 아래에 숫자형 `GA_PROPERTY_ID`, 해당 속성을 읽을 수 있는 서비스 계정의 `GA_CLIENT_EMAIL`과 `GA_PRIVATE_KEY`를 SSM SecureString으로 등록한다. 아래 GeoIP·Turnstile 설정까지 총 8개가 필요하다. 이 중 GeoIP 2개는 예약 작업 전용이다. 나머지 6개의 ARN만 ECS 태스크에 전달한다. 로컬 전용 `VELOG_STATS_ENV_FILE`과 공개 측정 ID는 이 용도로 사용할 수 없다.
+ECS 태스크를 시작하기 전에 `/<name_prefix>/` 아래에 숫자형 `GA_PROPERTY_ID`, 해당 속성을 읽을 수 있는 서비스 계정의 `GA_CLIENT_EMAIL`과 `GA_PRIVATE_KEY`를 SSM SecureString으로 등록한다. 아래 GeoIP·Turnstile 설정까지 총 9개가 필요하다. 이 중 GeoIP 2개는 예약 작업 전용이다. 나머지 7개의 ARN만 ECS 태스크에 전달한다. 로컬 전용 `VELOG_STATS_ENV_FILE`과 공개 측정 ID는 이 용도로 사용할 수 없다.
 
 태스크 정의 변경 시 Terraform 적용 후 새 리비전의 이미지를 확인하고 ECS 서비스에 반영한다. 서비스가 `task_definition` 변경을 무시하기 때문이다. 배포 후 로그인 상태로 `/stats?days=30`에서 요약과 순위가 모두 로드되는지 확인한다.
 
@@ -29,7 +29,7 @@ ECS 태스크를 시작하기 전에 `/<name_prefix>/` 아래에 숫자형 `GA_P
 
 모든 웹 페이지와 웹 `/graphql`의 Turnstile 인증은 클라이언트 IP로 MaxMind GeoLite2 Country DB를 조회한다. 국가 헤더는 무시한다. 태스크가 ALB에서만 트래픽을 받고 ALB가 `X-Forwarded-For`에 접속 IP를 덧붙이면 `TURNSTILE_GATE_TRUSTED_HOPS=1`을 쓴다. 직접 연결은 0이다. 별도 API 도메인은 자체 보호가 필요하다.
 
-- **인증 정보** — `/<name_prefix>/` 아래에 `GEOIPUPDATE_ACCOUNT_ID`, `GEOIPUPDATE_LICENSE_KEY`, `TURNSTILE_GATE_SECRET`, `TURNSTILE_GATE_SITE_KEY`, `TURNSTILE_GATE_SECRET_KEY`를 SSM SecureString으로 등록한다. 운영 갱신 작업은 `/velog-web/` 아래 두 GeoIP 값만 읽는다. ECS는 Turnstile과 GA4 설정만 읽으며 이 값들은 `secrets`에서 ARN을 대체할 수 있다.
+- **인증 정보** — `/<name_prefix>/` 아래에 `GEOIPUPDATE_ACCOUNT_ID`, `GEOIPUPDATE_LICENSE_KEY`, `TURNSTILE_GATE_SECRET`, `TURNSTILE_GATE_SITE_KEY`, `TURNSTILE_GATE_SECRET_KEY`를 SSM SecureString으로 등록한다. 운영 갱신 작업은 `/velog-web/` 아래 두 GeoIP 값만 읽는다. ECS는 Turnstile과 GA4 설정, 트래픽 정책만 읽으며 이 값들은 `secrets`에서 ARN을 대체할 수 있다.
 - **최초 설정** — Terraform으로 비공개 버킷과 역할을 만든 다음 검증한 Country MMDB를 버킷 루트의 `GeoLite2-Country.mmdb`에 한 번 올린다. GitHub 저장소 변수 `GEOIP_BUCKET`, `GEOIP_UPDATE_ROLE_ARN`에는 각각 Terraform 출력 `geoip_bucket`, `geoip_update_role_arn`을 등록한다. 기존 태스크에서 이전할 때는 새 배포와 롤백 가능 기간이 끝날 때까지 기존 실행 역할의 GeoIP 읽기 권한을 유지한다.
 - **페이지뷰 인증** — `TURNSTILE_GATE_SITE_KEY`와 `TURNSTILE_GATE_SECRET_KEY`는 페이지뷰 전용 위젯의 키 쌍이다. `TURNSTILE_GATE_SECRET`은 `vl_clear` 쿠키 서명에만 쓰며 위젯을 바꿔도 유지한다. 글쓰기 위젯은 기존 빌드 변수 `VITE_TURNSTILE_SITE_KEY`를 사용한다.
 - **자동 갱신** — [예약 작업](../.github/workflows/geoip.yml)은 KST 매일 09시 17분에 S3의 현행 파일을 기준으로 GeoIP Update를 실행한다. 변경된 파일이 Country 조회 검증을 통과할 때만 S3에 조건부로 교체한다. 실패 시 기존 파일을 유지한다. 수동 실행도 main에서 가능하다.
@@ -41,7 +41,26 @@ ECS 태스크를 시작하기 전에 `/<name_prefix>/` 아래에 숫자형 `GA_P
 
 ### 페이지 조회 제한
 
-운영 설정은 비공개로 관리한다.
+운영에서 `NODE_ENV=production`과 `TURNSTILE_GATE_MODE=enforce`를 함께 쓰면 기본으로 켜진다. `RATE_LIMIT_ENABLED=false`로 끌 수 있다. `GET /api/ip`는 요청 제한에 쓰는 IP만 반환하며 캐시하지 않는다. ALB의 XFF 모드는 `append`, 클라이언트 포트 추가는 비활성화하고 `RATE_LIMIT_TRUSTED_HOPS`와 `TURNSTILE_GATE_TRUSTED_HOPS`를 모두 1로 둔다.
+
+페이지 조회와 앱 내부 이동은 IP별로 합산한다. Redis 장애 시 요청을 통과시킨다. 운영 응답에는 조회 한도, 잔여 횟수, 해제 시각을 싣지 않는다.
+
+### 트래픽 정책 관리
+
+1. [환경변수 예시](../.env.example)의 `TRAFFIC_POLICY` 형식을 참고해 환경별 JSON을 작성한다. 예시 주소와 숫자는 테스트용이다. 운영값을 Git, Terraform 입력값, 빌드 인수, PR, 로그에 남기지 않는다.
+2. `/<name_prefix>/TRAFFIC_POLICY`를 SSM SecureString으로 등록한다. ECS 실행 역할은 이 파라미터의 ARN으로 값을 읽는다. 값 변경 후 태스크를 새로 배포한다.
+3. 운영 `enforce` 모드에서는 정책이 필수다. 형식 오류가 있으면 기동을 중단한다. 직전 버전을 복원하고 태스크를 다시 배포해 롤백한다.
+
+| JSON 필드 | 형식과 의미 |
+| --- | --- |
+| `TURNSTILE_GATE_COUNTRIES`, `RATE_LIMIT_EXEMPT_COUNTRIES` | 대문자 두 글자 국가 코드를 쉼표로 구분한다. 전자는 인증 대상이며 `*`도 가능하다. 후자는 반복 초과 차단 예외이며 빈 문자열도 가능하다. |
+| `TURNSTILE_GATE_TTL_SECONDS` | 인증 쿠키 유효 시간(초), 300~604800 |
+| `RATE_LIMIT_MAX_REQUESTS`, `RATE_LIMIT_WINDOW_SECONDS` | 허용 조회 수와 집계 기간(초) |
+| `RATE_LIMIT_STRIKE_LIMIT`, `RATE_LIMIT_STRIKE_WINDOW_SECONDS`, `RATE_LIMIT_BLOCK_SECONDS` | 반복 초과 횟수(2 이상), 집계 기간과 차단 기간(초) |
+| `CRAWLER_FEEDS` | 신뢰하는 HTTPS 주소 `url`, 형식 `format`(`json` 또는 `sail`), 소문자 토큰 배열 `agents`로 구성한다. IP만 검사하는 JSON은 토큰을 생략한다. 빈 피드 배열은 예외를 허용하지 않는다. |
+| `CRAWLER_REFRESH_SECONDS`, `CRAWLER_RETRY_SECONDS`, `CRAWLER_MAX_AGE_SECONDS` | 갱신, 실패 후 재시도, 캐시 유효 시간(초). 갱신 주기는 유효 시간 이하여야 한다. |
+
+모든 숫자는 양의 정수다. 정책의 각 필드는 개별 환경변수보다 우선한다. 크롤러 피드로 나가는 HTTPS 연결이 필요하다. 유효한 대역 정보를 얻지 못하면 해당 예외를 적용하지 않는다.
 
 ## Redis
 

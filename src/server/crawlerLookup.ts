@@ -1,20 +1,10 @@
 import { TOML } from "bun";
 import { BlockList, isIP } from "node:net";
 import type { FetchLike } from "./turnstileGate";
+import type { CrawlerFeed } from "./trafficPolicy";
+import type { EnvLike } from "./redisClient";
 
-const PUBLIC_RANGES = ["public", "other"];
-const AGENT_JSON_FEEDS = {
-  "alpha": "https://example.org/alpha.json",
-  "bravo": "https://example.org/bravo.json",
-  "charlie": "https://example.org/charlie.json",
-  "delta": "https://example.org/delta.json",
-  "echo": "https://example.org/echo.json",
-};
-const SERVICE_TOKENS = ["two", "three", "four", "one"];
-const SAIL = "https://example.org/services";
-const REFRESH_MS = 120_000;
-const RETRY_MS = 15_000;
-const MAX_AGE_MS = 10 * REFRESH_MS;
+type Timings = { refresh: number; retry: number; maxAge: number };
 
 function addPrefix(ranges: BlockList, prefix: string, family: 4 | 6, allowHost = false) {
   const width = family === 6 ? 128 : 32;
@@ -25,7 +15,7 @@ function addPrefix(ranges: BlockList, prefix: string, family: 4 | 6, allowHost =
   ranges.addSubnet(address, Number(bits), family === 6 ? "ipv6" : "ipv4");
 }
 
-async function jsonRanges(response: Response) {
+async function jsonRanges(response: Response, maxAge: number) {
   const { prefixes } = await response.json() as {
     prefixes: Array<{ ipv4Prefix?: string; ipv6Prefix?: string }>;
   };
@@ -36,10 +26,10 @@ async function jsonRanges(response: Response) {
     else if (ipv6Prefix !== undefined && ipv4Prefix === undefined) addPrefix(ranges, ipv6Prefix, 6);
     else throw new Error("Invalid crawler prefix");
   }
-  return { ranges, maxAge: MAX_AGE_MS };
+  return { ranges, maxAge };
 }
 
-async function ServiceRanges(response: Response) {
+async function serviceRanges(response: Response, agents: string[], maxAge: number) {
   const { expires_after, prefix_sets, services } = TOML.parse(await response.text()) as {
     expires_after: number;
     prefix_sets: Array<{ name: string; ipv4_prefixes?: string[]; ipv6_prefixes?: string[] }>;
@@ -50,7 +40,7 @@ async function ServiceRanges(response: Response) {
   const ranges = new Map<string, BlockList>();
   for (const service of services) {
     const agent = service.name.toLowerCase();
-    if (!SERVICE_TOKENS.includes(agent)) continue;
+    if (!agents.includes(agent)) continue;
     if (!Array.isArray(service.prefix_sets) || !service.prefix_sets.length || ranges.has(agent)) {
       throw new Error("Invalid SAIL service");
     }
@@ -63,14 +53,14 @@ async function ServiceRanges(response: Response) {
     }
     ranges.set(agent, list);
   }
-  if (!ranges.size) throw new Error("Missing Service services");
-  return { ranges, maxAge: Math.min(expires_after * 1000, MAX_AGE_MS) };
+  if (!ranges.size) throw new Error("Missing crawler services");
+  return { ranges, maxAge: Math.min(expires_after * 1000, maxAge) };
 }
 
 // Cache each feed independently and share an in-flight refresh between requests.
 function rangeCache<T>(
   url: string, parse: (response: Response) => Promise<{ ranges: T; maxAge: number }>,
-  fetchImpl: FetchLike, now: () => number,
+  fetchImpl: FetchLike, now: () => number, timings: Timings,
 ) {
   let ranges: T | undefined;
   let validUntil = 0;
@@ -79,15 +69,15 @@ function rangeCache<T>(
 
   async function refresh() {
     try {
-      const response = await fetchImpl(url, { signal: AbortSignal.timeout(2000) });
+      const response = await fetchImpl(url, { redirect: "error", signal: AbortSignal.timeout(2000) });
       if (!response.ok) throw new Error("Crawler ranges unavailable");
       const next = await parse(response);
       ranges = next.ranges;
       validUntil = now() + next.maxAge;
-      retryAt = Math.min(validUntil, now() + REFRESH_MS);
+      retryAt = Math.min(validUntil, now() + timings.refresh);
     } catch {
-      retryAt = now() + RETRY_MS;
-      console.warn(`[velog-web] Crawler range refresh failed: ${url}`);
+      retryAt = now() + timings.retry;
+      console.warn("[velog-web] Crawler range refresh failed");
     }
   }
 
@@ -100,15 +90,27 @@ function rangeCache<T>(
   };
 }
 
-export function createCrawlerLookup(fetchImpl: FetchLike = fetch, now = Date.now) {
-  const Sample = PUBLIC_RANGES.map(name =>
-    rangeCache(`https://example.org/${name}.json`, jsonRanges, fetchImpl, now));
-  const agents = new Map<string, () => Promise<BlockList | undefined>>();
-  for (const [agent, url] of Object.entries(AGENT_JSON_FEEDS)) {
-    agents.set(agent, rangeCache(url, jsonRanges, fetchImpl, now));
+export function createCrawlerLookup(
+  feeds: CrawlerFeed[], env: EnvLike, fetchImpl: FetchLike = fetch, now = Date.now,
+) {
+  const timings = {
+    refresh: Number(env.CRAWLER_REFRESH_SECONDS) * 1000,
+    retry: Number(env.CRAWLER_RETRY_SECONDS) * 1000,
+    maxAge: Number(env.CRAWLER_MAX_AGE_SECONDS) * 1000,
+  };
+  type Load = () => Promise<BlockList | undefined>;
+  const ipOnly: Load[] = [];
+  const agents = new Map<string, Load>();
+  for (const { url, format, agents: tokens = [] } of feeds) {
+    if (format === "sail") {
+      const load = rangeCache(url, res => serviceRanges(res, tokens, timings.maxAge), fetchImpl, now, timings);
+      for (const token of tokens) agents.set(token, async () => (await load())?.get(token));
+    } else {
+      const load = rangeCache(url, res => jsonRanges(res, timings.maxAge), fetchImpl, now, timings);
+      if (!tokens.length) ipOnly.push(load);
+      for (const token of tokens) agents.set(token, async () => load());
+    }
   }
-  const Service = rangeCache(SAIL, ServiceRanges, fetchImpl, now);
-  for (const agent of SERVICE_TOKENS) agents.set(agent, async () => (await Service())?.get(agent));
 
   return async (request: Request, ip: string) => {
     const family = isIP(ip);
@@ -124,7 +126,7 @@ export function createCrawlerLookup(fetchImpl: FetchLike = fetch, now = Date.now
     }
     if (loadRanges) return (await loadRanges())?.check(ip, type) ?? false;
 
-        const ranges = await Promise.all(Sample.map(load => load()));
+    const ranges = await Promise.all(ipOnly.map(load => load()));
     return ranges.some(list => list?.check(ip, type));
   };
 }

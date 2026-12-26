@@ -30,9 +30,7 @@ test('discovery documents bypass enforced Turnstile and SSR for GET and HEAD', a
       }
       const text = await res.text();
       if (robots) {
-        for (const agent of ['*']) {
-          expect(text).toContain('User-agent: ' + agent + '\n');
-        }
+        expect(text.match(/^User-agent: .*$/gm)).toEqual(['User-agent: *']);
         expect(text).toContain('Allow: /\n');
         for (const route of ['write', 'saves', 'setting', 'lists', 'notifications', 'register', 'email-login',
           'email-change', 'unsubscribe', 'stats', 'post-stats', 'api/', 'proxy/', 'demo/', 'success']) {
