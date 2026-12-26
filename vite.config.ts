@@ -12,8 +12,18 @@ import { handleLocalProxy, isProxyRequestPath, isServerRuntimeProxyMode } from '
 function velogDevProxy(): Plugin {
   return {
     name: 'velog-local-proxy',
-    // Forward allowed /proxy/* routes only when VELOG_LOCAL_PROXY=1.
     configureServer(server) {
+      // Only the Vite development server defaults to proxying. The browser
+      // reads the same flag from the SSR bootstrap in __root.tsx.
+      process.env.VELOG_LOCAL_PROXY ??= '1';
+      const http = server.httpServer;
+      http?.once('listening', () => {
+        const address = http.address();
+        if (!address || typeof address === 'string') return;
+        // Vite can select IPv6 localhost or move to the next available port.
+        const host = address.family === 'IPv6' ? '[::1]' : '127.0.0.1';
+        process.env.VELOG_DEV_PROXY_ORIGIN = `http://${host}:${address.port}`;
+      });
       server.middlewares.use((req, res, next) => {
         const pathname = (req.url ?? '').split('?')[0] ?? '';
         if (!isProxyRequestPath(pathname)) {
@@ -22,6 +32,13 @@ function velogDevProxy(): Plugin {
         }
         if (!isServerRuntimeProxyMode(process.env)) {
           res.writeHead(404).end();
+          return;
+        }
+        // This middleware runs before Vite's own host checks.
+        const peer = req.socket.remoteAddress;
+        if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(peer ?? '') ||
+            !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(req.headers.host ?? '')) {
+          res.writeHead(403).end();
           return;
         }
         void proxyNodeRequest(req, res).catch(() => {

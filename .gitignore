@@ -1,11 +1,23 @@
 node_modules
 build
 .react-router
+.tanstack/
 dist
 .env
-.env.local
+.env.*
+!.env.example
 .tempfile
-.env.*.local
+.npmrc
+.aws/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.har
+.playwright-mcp/
+playwright-report/
+test-results/
 .geoip/
 *.mmdb
 !test/fixtures/maxmind/GeoIP2-Country-Test.mmdb
@@ -13,12 +25,20 @@ GeoIP.conf
 *.log
 .DS_Store
 
+# Local reports and exported feed samples
+/V2_API_REMOVAL_REPORT.md
+/velog-category-stats.html
+/velog-jev-*.html
+/velog-jev-*.json
+
 # Local Terraform configuration, state and plans
-infra/terraform/.terraform/
-infra/terraform/*.tfstate*
+.terraform/
+*.tfstate*
+*.tfvars
+*.tfvars.json
+*.tfplan
 infra/terraform/*.tfvars*
 !infra/terraform/terraform.tfvars.example
 infra/terraform/*.hcl
 !infra/terraform/backend.hcl.example
 !infra/terraform/.terraform.lock.hcl
-infra/terraform/*.tfplan

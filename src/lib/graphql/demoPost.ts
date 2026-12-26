@@ -1,15 +1,15 @@
 import type { Post } from './types';
 
-export const DEMO_POST_BODY = `# Next.js App Router로 벨로그를 다시 그리다
+export const DEMO_POST_BODY = `# TanStack Start로 벨로그 글을 렌더링하기
 
 벨로그의 포스트 뷰는 검색 엔진과 첫 화면 체감 속도가 가장 중요한 페이지입니다.
-이 글은 **SSR 마크다운 파이프라인**을 서버 컴포넌트에서 한 번에 렌더링하는 과정을 정리합니다.
+이 글에서는 **마크다운 본문과 목차**를 한 번의 서버 요청으로 만드는 과정을 살펴봅니다.
 
 > 좋은 기술 블로그는 글이 도착하는 순간부터 읽히기 시작해야 합니다.
 
 ## 왜 서버에서 렌더링하는가
 
-기존 클라이언트는 브라우저에서 remark를 다시 돌렸습니다. 이제는 RSC에서 HTML과 TOC를 함께 만들어 내려보냅니다.
+TanStack Start의 서버 함수가 본문을 HTML로 변환하고 제목에서 목차를 추출합니다. 브라우저는 마크다운을 다시 파싱할 필요 없이 글과 목차를 함께 표시할 수 있습니다.
 
 | 계층 | 이전 | 지금 |
 | --- | --- | --- |
@@ -22,15 +22,10 @@ export const DEMO_POST_BODY = `# Next.js App Router로 벨로그를 다시 그�
 TypeScript 코드 블록은 Prism으로 서버에서 색을 입힙니다.
 
 \`\`\`typescript
-export async function renderMarkdown(markdown: string) {
-  const file = await unified()
-    .use(remarkParse)
-    .use(remarkGfm)
-    .use(remarkMath)
-    .process(markdown);
+import { renderMarkdown } from '@/lib/markdown';
 
-  return String(file);
-}
+const { html, headings } = await renderMarkdown('# 첫 번째 제목');
+console.log(headings[0].text);
 \`\`\`
 
 ## 수식도 본문에 녹인다
@@ -54,21 +49,21 @@ $$
 
 export const DEMO_POST: Post = {
   id: 'demo-post-1',
-  title: 'Next.js App Router로 벨로그를 다시 그리다',
+  title: 'TanStack Start로 벨로그 글을 렌더링하기',
   body: DEMO_POST_BODY,
   thumbnail: null,
   is_markdown: true,
   is_temp: false,
   is_private: false,
-  url_slug: 'nextjs-app-router-velog-ssr',
+  url_slug: 'tanstack-start-velog-ssr',
   likes: 128,
   liked: false,
   views: 2048,
   released_at: '2024-11-12T09:30:00.000Z',
   updated_at: '2024-11-13T02:10:00.000Z',
   short_description:
-    '벨로그 포스트 뷰를 Next.js App Router와 서버 마크다운 파이프라인으로 다시 구현한 과정을 소개합니다.',
-  tags: ['Next.js', 'SSR', 'Markdown', 'Velog'],
+    'TanStack Start에서 마크다운 본문과 목차를 렌더링하는 과정을 소개합니다.',
+  tags: ['TanStack Start', 'SSR', 'Markdown', 'Velog'],
   comments_count: 3,
   user: {
     id: 'user-velopert',
@@ -82,7 +77,7 @@ export const DEMO_POST: Post = {
       profile_links: {
         github: 'velopert',
         twitter: 'velopert',
-        email: 'public.velopert@gmail.com',
+        email: 'author@example.com',
         url: 'https://velog.io',
       },
     },
@@ -108,8 +103,8 @@ export const DEMO_POST: Post = {
         id: 'sp-2',
         post: {
           id: 'demo-post-1',
-          title: 'Next.js App Router로 벨로그를 다시 그리다',
-          url_slug: 'nextjs-app-router-velog-ssr',
+          title: 'TanStack Start로 벨로그 글을 렌더링하기',
+          url_slug: 'tanstack-start-velog-ssr',
           user: { id: 'user-velopert', username: 'velopert' },
         },
       },

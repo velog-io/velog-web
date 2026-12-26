@@ -1,4 +1,4 @@
-import { appendSessionCookies } from '../lib/api/sessionCookies';
+import { appendSessionCookies, localSessionCookies } from '../lib/api/sessionCookies';
 export { sanitizeSetCookie } from '../lib/api/sessionCookies';
 
 export const DEFAULT_V3_TARGET = 'https://v3.velog.io';
@@ -83,6 +83,11 @@ export function buildUpstreamRequestHeaders(incoming: Headers, cache = false): H
     const name = key.toLowerCase();
     if (cache && (name === 'cookie' || name === 'authorization')) return;
     if (blocked.has(name) || name === 'origin' || name === 'referer' || name === 'user-agent') return;
+    if (name === 'cookie') {
+      const cookies = localSessionCookies(value);
+      if (cookies) headers.set('cookie', cookies);
+      return;
+    }
     headers.append(key, value);
   });
   headers.set('Origin', PROXY_ORIGIN);

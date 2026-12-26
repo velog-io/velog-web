@@ -15,7 +15,7 @@ cp -n terraform.tfvars.example terraform.tfvars
 ```
 
 - `backend.hcl`에 버킷과 리전을 지정하고 전용 키, 암호화, S3 잠금을 확인한다.
-- `terraform.tfvars`에 배포 리전, 기존 VPC ID(`vpc_id`), 인증서 ARN을 입력한다. 첫 배포는 Mac에서 `AWS_PROFILE=velog`로 진행하며 `enable_github_oidc = false`를 유지한다.
+- `terraform.tfvars`에 배포 리전, 기존 VPC ID(`vpc_id`), 인증서 ARN을 입력한다. 첫 배포는 대상 계정의 AWS 프로필을 확인하고 `enable_github_oidc = false`를 유지한다.
 - `public_subnet_ids`에는 ALB용 서브넷 ID를, `private_subnet_ids`에는 태스크용 서브넷 ID를 입력한다. `assign_public_ip`의 기본값은 `false`다. NAT 없이 기존 퍼블릭 서브넷에서 태스크를 실행할 때만 `private_subnet_ids`에 해당 퍼블릭 서브넷 ID를 넣고 `assign_public_ip = true`로 설정한다.
 - `environment`에는 공개 설정만, `secrets`에는 환경 변수 이름과 SSM 또는 Secrets Manager 전체 ARN만 넣는다. 고객 관리형 KMS 키는 별도 복호화 권한이 필요하다. 로컬 설정과 계획 파일은 커밋하지 않는다.
 
@@ -134,7 +134,7 @@ Cloudflare에서 `static.velcdn.com`을 `canary.velog.io`로 프록시한다. �
 ### SSR 캐시 삭제 (선택 사항)
 
 1. 환경별로 `openssl rand -hex 32`를 한 번 실행해 키를 만든다. Redis 사용자에게 `SCAN`과 `DEL` 권한을 부여한다.
-2. ECS 태스크에 `CACHE_PURGE_API_KEY`가 필요하다. 키를 Secrets Manager 또는 SSM SecureString에 저장하고 Terraform의 `var.secrets`에 `CACHE_PURGE_API_KEY`를 이름으로, 전체 ARN을 값으로 추가한다. `var.environment`에 같은 이름으로 키 원문을 직접 넣을 수도 있지만 Terraform 상태와 태스크 정의에 평문이 남는다. 두 방식 중 하나만 사용한다.
+2. ECS 태스크에 `CACHE_PURGE_API_KEY`가 필요하다. 키를 Secrets Manager 또는 SSM SecureString에 저장하고 Terraform의 `var.secrets`에 `CACHE_PURGE_API_KEY`를 이름으로, 전체 ARN을 값으로 추가한다. Terraform 상태와 태스크 정의에 평문이 남으므로 `var.environment`에 키 원문을 넣지 않는다.
 3. 새 태스크 정의의 이미지를 확인하고 해당 리비전을 ECS 서비스에 반영한다. GitHub Actions의 저장소 Secret `CACHE_PURGE_API_KEY`에는 동일한 키 원문을, Variable `APP_BASE_URL`에는 배포 대상 앱의 HTTPS 기본 주소를 등록한다.
 4. 실제 배포에서 롤백 검사까지 통과하면 홈 캐시를 삭제한다. 두 설정 중 하나라도 비어 있으면 안내만 남기고 건너뛴다. `dry_run`에서는 이 단계를 실행하지 않는다.
 

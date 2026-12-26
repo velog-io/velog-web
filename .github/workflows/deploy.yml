@@ -37,13 +37,16 @@ jobs:
       ECS_SERVICE: ${{ vars.ECS_SERVICE }}
       FAMILY: ${{ vars.ECS_TASK_DEFINITION_FAMILY }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: aws-actions/configure-aws-credentials@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6
         if: ${{ !inputs.dry_run }}
         with:
           aws-region: ${{ vars.AWS_REGION }}
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-      - uses: aws-actions/amazon-ecr-login@v2
+          mask-aws-account-id: true
+      - uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2
         id: login
         if: ${{ !inputs.dry_run }}
       - name: Select image
@@ -55,11 +58,14 @@ jobs:
         run: |
           [[ "$TAG" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]] || exit 1
           echo "uri=${REGISTRY:-localhost}/${REPOSITORY:-velog-web}:$TAG" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
         with:
           platforms: arm64
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/build-push-action@v7
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: "false"
+          DOCKER_BUILD_SUMMARY: "false"
         with:
           context: .
           platforms: ${{ vars.DOCKER_PLATFORM || 'linux/arm64' }}
@@ -96,14 +102,14 @@ jobs:
                       + [{name: "GEOIP_BUCKET", value: $bucket}])
                 )
             ' > task.json
-      - uses: aws-actions/amazon-ecs-render-task-definition@v1
+      - uses: aws-actions/amazon-ecs-render-task-definition@312c0ac6c469114106a46ec75c89d84f232c0ddc # v1
         if: ${{ !inputs.dry_run }}
         id: render
         with:
           task-definition: task.json
           container-name: ${{ vars.ECS_CONTAINER_NAME }}
           image: ${{ steps.image.outputs.uri }}
-      - uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+      - uses: aws-actions/amazon-ecs-deploy-task-definition@9063232df05ea8445e5f7a43715a5e9b8a5cfa9f # v2
         if: ${{ !inputs.dry_run }}
         id: rollout
         with:
@@ -129,7 +135,7 @@ jobs:
             echo "::notice::Skipping homepage purge because APP_BASE_URL or CACHE_PURGE_API_KEY is unset"
             exit 0
           fi
-          curl -fsS --retry 3 --retry-delay 3 --max-time 15 -X POST \
+          curl --proto '=https' -fsS --retry 3 --retry-delay 3 --max-time 15 -X POST \
             -H "Authorization: Bearer $CACHE_PURGE_API_KEY" \
             -H 'Content-Type: application/json' \
             --data '{"paths":["/"]}' \

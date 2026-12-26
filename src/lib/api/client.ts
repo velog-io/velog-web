@@ -53,7 +53,7 @@ function nonEmpty(value: string | undefined | null): string | undefined {
 }
 
 export function isLocalHostname(hostname: string | undefined | null): boolean {
-  return hostname === 'localhost' || hostname === '127.0.0.1';
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
 }
 
 function isProxyFlag(value: unknown): boolean {
@@ -89,7 +89,8 @@ function localProxyBase(ctx: ApiHostContext): string {
     return origin ? `${origin}/proxy/${version}` : `/proxy/${version}`;
   }
   const port = nonEmpty(ctx.env?.PORT) || LOCAL_PROXY_DEFAULT_PORT;
-  return `http://127.0.0.1:${port}/proxy/${version}`;
+  const origin = nonEmpty(ctx.env?.VELOG_DEV_PROXY_ORIGIN) || `http://127.0.0.1:${port}`;
+  return `${origin}/proxy/${version}`;
 }
 
 function currentHostContext(endpoint: ApiEndpoint): ApiHostContext {

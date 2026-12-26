@@ -16,6 +16,7 @@ import {
   Link,
   Outlet,
   Scripts,
+  useLocation,
 } from '@tanstack/react-router';
 import { Header } from '@/components/common/Header';
 import { proxyBootstrapValue } from '@/lib/api/client';
@@ -109,22 +110,30 @@ export const Route = createRootRoute({
 
 function RootComponent() {
   const gaId = measurementId();
+  // Email links carry a single-use credential in the URL. Keep third-party
+  // scripts off the page until the code has been exchanged and removed.
+  const hasEmailCode = useLocation({
+    select: location => ['/email-login', '/email-change', '/register'].includes(location.pathname)
+      && new URLSearchParams(location.searchStr).has('code'),
+  });
   const { renderedAt, viewer } = Route.useLoaderData();
   return (
     <html lang="ko" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: proxyBootScript() }} />
         <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
-        <script async src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`} />
-        <script dangerouslySetInnerHTML={{ __html: gaBootstrap(gaId) }} />
-        <script async src="https://cdn.fuseplatform.net/publift/tags/2/4158/fuse.js" />
+        {!hasEmailCode && <>
+          <script async src={`https://www.googletagmanager.com/gtag/js?id=${gaId}`} />
+          <script dangerouslySetInnerHTML={{ __html: gaBootstrap(gaId) }} />
+          <script async src="https://cdn.fuseplatform.net/publift/tags/2/4158/fuse.js" />
+        </>}
         <ArticleTags />
         <HeadContent />
       </head>
       <body>
         <div id="fuse-sidebar" />
         <AppProviders initialViewer={viewer}>
-          <AnalyticsTracker />
+          {!hasEmailCode && <AnalyticsTracker />}
           <RenderTime value={renderedAt}>
             <Outlet />
           </RenderTime>

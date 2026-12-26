@@ -1,5 +1,12 @@
 const sessionNames = new Set(['access_token', 'refresh_token', 'is_logged_in', 'register_token']);
 
+// Cookies are shared across localhost ports. Leave unrelated apps' cookies on this machine.
+export function localSessionCookies(header: string) {
+  return header.split(';').map(part => part.trim())
+    .filter(part => sessionNames.has(part.split('=', 1)[0]))
+    .join('; ');
+}
+
 export function appendSessionCookies(upstream: Headers, outgoing: Headers, plainHttp = false) {
   for (const cookie of upstream.getSetCookie()) {
     if (!sessionNames.has(cookie.split('=', 1)[0])) continue;

@@ -100,7 +100,7 @@ describe('proxy header builders', () => {
   test('strips hop-by-hop headers and sets velog origin headers', () => {
     const incoming = new Headers({
       'Content-Type': 'application/json',
-      Cookie: 'a=1',
+      Cookie: 'another_app=1; access_token=abc==; refresh_token=xyz; debug=1',
       Authorization: 'Bearer t',
       'Accept-Encoding': 'gzip, br',
       Host: 'localhost:3100',
@@ -113,7 +113,7 @@ describe('proxy header builders', () => {
     });
     const upstream = buildUpstreamRequestHeaders(incoming);
     expect(upstream.get('content-type')).toBe('application/json');
-    expect(upstream.get('cookie')).toBe('a=1');
+    expect(upstream.get('cookie')).toBe('access_token=abc==; refresh_token=xyz');
     expect(upstream.get('authorization')).toBe('Bearer t');
     expect(upstream.get('accept')).toBe('application/json');
     expect(upstream.get('accept-encoding')).toBeNull();
@@ -217,7 +217,7 @@ describe('handleLocalProxy', () => {
     expect(seenUrl).toBe('https://v3.velog.io/graphql?q=react');
     expect(seenMethod).toBe('POST');
     expect(seenHeaders!.get('content-type')).toBe('application/json');
-    expect(seenHeaders!.get('cookie')).toBe('a=1');
+    expect(seenHeaders!.has('cookie')).toBe(false);
     expect(seenHeaders!.get('authorization')).toBe('Bearer t');
     expect(seenHeaders!.get('accept-encoding')).toBeNull();
     expect(seenHeaders!.get('origin')).toBe(PROXY_ORIGIN);

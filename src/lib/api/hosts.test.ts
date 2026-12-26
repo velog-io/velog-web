@@ -25,6 +25,16 @@ describe('resolveApiHost', () => {
     );
   });
 
+  test('SSR and browser use the actual Vite listener even when the default port is busy', () => {
+    const env = { VELOG_LOCAL_PROXY: '1', VELOG_DEV_PROXY_ORIGIN: 'http://[::1]:3001', PORT: '3000' };
+    const browser = { hostname: 'localhost', origin: 'http://localhost:3001', proxyFlag: 1 };
+    for (const endpoint of ['v3', 'cache'] as const) {
+      expect(resolveApiHost({ endpoint, env })).toBe(`http://[::1]:3001/proxy/${endpoint}`);
+      expect(resolveApiHost({ endpoint, browser })).toBe(`http://localhost:3001/proxy/${endpoint}`);
+    }
+    expect(resolveApiHost({ endpoint: 'v3', env: { ...env, VELOG_LOCAL_PROXY: '0' } })).toBe('https://v3.velog.io');
+  });
+
   test('explicit API host overrides win over proxy mode', () => {
     expect(
       resolveApiHost({
