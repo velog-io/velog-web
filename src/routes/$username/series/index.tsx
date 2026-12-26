@@ -4,12 +4,13 @@ import { createFileRoute, Link } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { getRequestHeader } from '@tanstack/react-start/server';
 import { Header } from '@/components/common/Header';
+import { requireProfileUser } from '@/features/velog/requireProfileUser';
 import { UserProfileHeader } from '@/features/velog/UserProfileHeader';
 import styles from '@/features/velog/VelogProfile.module.css';
 import { SeriesMoreButton } from '@/features/series/SeriesMoreButton';
 import { getUserSeriesPage, hasSeriesSlug, uniqueSeries, type SeriesPage } from '@/lib/api/series';
 import { useUserSeries } from '@/features/series/useUserSeries';
-import { getUserFollowInfo, getVelogConfig } from '@/lib/graphql/v3';
+import { getVelogConfig } from '@/lib/graphql/v3';
 import { DisplayDate } from '@/components/common/DisplayDate';
 
 const fetchUserSeriesSSR = createServerFn({ method: 'GET' })
@@ -20,7 +21,7 @@ const fetchUserSeriesSSR = createServerFn({ method: 'GET' })
       : data.usernameParam;
     const cookie = getRequestHeader('cookie') ?? undefined;
     const [userInfo, config, seriesPage] = await Promise.all([
-      getUserFollowInfo(username, cookie).catch(() => null),
+      requireProfileUser(username, cookie),
       getVelogConfig(username, cookie).catch(() => null),
       getUserSeriesPage(username, { cookieHeader: cookie }).catch(() => undefined),
     ]);
@@ -30,8 +31,8 @@ const fetchUserSeriesSSR = createServerFn({ method: 'GET' })
 export const Route = createFileRoute('/$username/series/')({
   loader: ({ params }) =>
     fetchUserSeriesSSR({ data: { usernameParam: params.username ?? '' } }),
-  head: ({ loaderData, params }) =>
-    profileHead('series', loaderData ?? { username: params.username.replace(/^@/, '') }),
+  head: ({ loaderData }) =>
+    loaderData ? profileHead('series', loaderData) : {},
   component: UserSeriesRoute,
 });
 

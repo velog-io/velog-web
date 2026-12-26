@@ -4,9 +4,10 @@ import { createServerFn } from '@tanstack/react-start';
 import { getRequestHeader } from '@tanstack/react-start/server';
 import { Header } from '@/components/common/Header';
 import { FollowListView } from '@/features/velog/FollowListView';
+import { requireProfileUser } from '@/features/velog/requireProfileUser';
 import { UserProfileHeader } from '@/features/velog/UserProfileHeader';
 import styles from '@/features/velog/VelogProfile.module.css';
-import { getFollowers, getUserFollowInfo, getVelogConfig } from '@/lib/graphql/v3';
+import { getFollowers, getVelogConfig } from '@/lib/graphql/v3';
 
 const fetchFollowersSSR = createServerFn({ method: 'GET' })
   .validator((data: { usernameParam: string }) => data)
@@ -16,7 +17,7 @@ const fetchFollowersSSR = createServerFn({ method: 'GET' })
       : data.usernameParam;
     const cookie = getRequestHeader('cookie') ?? undefined;
     const [userInfo, config, users] = await Promise.all([
-      getUserFollowInfo(username, cookie).catch(() => null),
+      requireProfileUser(username, cookie),
       getVelogConfig(username, cookie).catch(() => null),
       getFollowers({ username, limit: 30 }, cookie).catch(() => []),
     ]);

@@ -560,7 +560,8 @@ export async function getUserFollowInfo(
     variables: { input: { username } },
     cookieHeader,
   });
-  return data.user ?? null;
+  if (data.user !== null && !data.user?.id) throw new Error('Invalid GraphQL user field');
+  return data.user;
 }
 
 export async function getVelogConfig(

@@ -3,11 +3,11 @@ import { createFileRoute } from '@tanstack/react-router';
 import { createServerFn } from '@tanstack/react-start';
 import { getRequestHeader } from '@tanstack/react-start/server';
 import { Header } from '@/components/common/Header';
+import { requireProfileUser } from '@/features/velog/requireProfileUser';
 import { UserProfileHeader } from '@/features/velog/UserProfileHeader';
 import { VelogPostsView } from '@/features/velog/VelogPostsView';
 import styles from '@/features/velog/VelogProfile.module.css';
 import {
-  getUserFollowInfo,
   getUserPosts,
   getUserTags,
   getVelogConfig,
@@ -21,7 +21,7 @@ const fetchUserPostsSSR = createServerFn({ method: 'GET' })
       : data.usernameParam;
     const cookie = getRequestHeader('cookie') ?? undefined;
     const [userInfo, config, userTags, posts] = await Promise.all([
-      getUserFollowInfo(username, cookie).catch(() => null),
+      requireProfileUser(username, cookie),
       getVelogConfig(username, cookie).catch(() => null),
       getUserTags(username, cookie).catch(() => ({ tags: [], posts_count: 0 })),
       getUserPosts({ username, tag: data.tag, limit: 20 }, cookie).catch(() => []),
@@ -36,8 +36,8 @@ export const Route = createFileRoute('/$username/posts')({
   loaderDeps: ({ search }) => ({ tag: search.tag }),
   loader: ({ params, deps }) =>
     fetchUserPostsSSR({ data: { usernameParam: params.username ?? '', tag: deps.tag } }),
-  head: ({ loaderData, params }) =>
-    profileHead('posts', loaderData ?? { username: params.username.replace(/^@/, '') }),
+  head: ({ loaderData }) =>
+    loaderData ? profileHead('posts', loaderData) : {},
   component: UserPostsRoute,
 });
 
