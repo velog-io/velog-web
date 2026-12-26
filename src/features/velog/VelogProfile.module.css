@@ -272,6 +272,15 @@ body:has(main.container) {
   border-color: var(--primary1);
 }
 
+.moreButton {
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--border3);
+  border-radius: 4px;
+  background: var(--bg-element1);
+  color: var(--text1);
+  font-size: 1rem;
+}
+
 .seriesGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

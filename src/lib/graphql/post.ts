@@ -145,27 +145,12 @@ export async function setPostLiked(postId: string, liked: boolean) {
   return { liked: post.is_liked, likes: post.likes };
 }
 
-const WRITE_SERIES_LIST = `
-  seriesList(input: $input) {
-    id
-    url_slug
-    name
-  }
-`;
-
-export const GET_WRITE_SERIES_LIST = `
-  query GetWriteSeriesList($input: GetSeriesListInput!) {
-    ${WRITE_SERIES_LIST}
-  }
-`;
-
 export const GET_PUBLISH_SETTINGS = `
-  query GetPublishSettings($input: GetSeriesListInput!) {
+  query GetPublishSettings {
     currentUser {
       id
       is_trusted
     }
-    ${WRITE_SERIES_LIST}
   }
 `;
 

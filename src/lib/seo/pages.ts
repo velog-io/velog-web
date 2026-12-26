@@ -1,6 +1,7 @@
 import { optimizeImage } from '@/lib/optimizeImage';
 import type { PartialPost, PostUser, SeriesDetail, Tag } from '@/lib/graphql/types';
-import type { UserFollowInfo, UserSeriesItem, VelogConfig } from '@/lib/graphql/v3';
+import { hasSeriesSlug, type SeriesPage } from '@/lib/api/series';
+import type { UserFollowInfo, VelogConfig } from '@/lib/graphql/v3';
 import { canonicalPath, deriveDescription, extractSameAs, pageHead, schema, SITE } from './geo';
 
 type Item = { name: string; url: string };
@@ -56,7 +57,7 @@ type ProfileData = {
   userInfo?: UserFollowInfo | null;
   config?: VelogConfig | null;
   posts?: PartialPost[];
-  seriesList?: UserSeriesItem[];
+  seriesPage?: SeriesPage;
   markdown?: string;
 };
 
@@ -68,7 +69,7 @@ export function profileHead(tab: 'posts' | 'about' | 'series', data: ProfileData
   const url = canonicalPath(profile.name, tab);
   const title = (tab === 'posts' ? config?.title || username + '.log' : username + ' ' + label) + ' - velog';
   const description = deriveDescription(author.description, markdown, author.name + '님의 벨로그 ' + label);
-  const items = data.seriesList?.map(series => ({
+  const items = data.seriesPage?.items.filter(hasSeriesSlug).map(series => ({
     name: series.name, url: canonicalPath(profile.name, 'series', series.url_slug),
   })) ?? postItems(data.posts ?? []);
   return pageHead({ title, url, description, username, type: 'profile', image: author.image }, [

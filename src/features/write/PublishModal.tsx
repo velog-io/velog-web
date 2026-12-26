@@ -1,10 +1,12 @@
 import { challengePending } from '@/lib/api/challenge';
 import { optimizeImage } from '@/lib/optimizeImage';
-import { useEffect, useRef, useState } from 'react';
-import { skipToken, useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { uniqueSeries } from '@/lib/api/series';
+import { SeriesMoreButton } from '@/features/series/SeriesMoreButton';
+import { useUserSeries } from '@/features/series/useUserSeries';
 import { Globe, Image as ImageIcon, LoaderCircle, Lock, Plus, Settings } from 'lucide-react';
 import { usePublishTurnstile } from './usePublishTurnstile';
-import { fetchWriteSeriesList, type WriteSeries } from './writeApi';
+import type { WriteSeries } from './writeApi';
 import styles from './PublishModal.module.css';
 
 type SeriesSelection = {
@@ -24,7 +26,7 @@ type PublishModalProps = {
   description: string;
   isPrivate: boolean;
   urlSlug: string;
-  seriesList: WriteSeries[];
+  createdSeries: WriteSeries[];
   selectedSeries: SeriesSelection | null;
   publishing: boolean;
   error: string | null;
@@ -51,7 +53,7 @@ export function PublishModal({
   description,
   isPrivate,
   urlSlug,
-  seriesList: initialSeries,
+  createdSeries,
   selectedSeries,
   publishing,
   error,
@@ -71,14 +73,11 @@ export function PublishModal({
   const [seriesError, setSeriesError] = useState<string | null>(null);
   const [creatingSeries, setCreatingSeries] = useState(false);
   const [queued, setQueued] = useState(false);
-  const seriesQuery = useQuery({
-    queryKey: ['writeSeries', username],
-    queryFn: username ? ({ signal }) => fetchWriteSeriesList(username, signal) : skipToken,
-    enabled: Boolean(username && open && seriesOpen),
-    staleTime: 0,
-    retry: false,
-  });
-  const seriesList = seriesQuery.data ?? initialSeries;
+  const seriesQuery = useUserSeries(username, { enabled: open && seriesOpen });
+  const seriesList = useMemo(() => uniqueSeries([
+    ...createdSeries,
+    ...(seriesQuery.data?.pages.flatMap(page => page.items) ?? []),
+  ]), [createdSeries, seriesQuery.data]);
   const verify = requiresTurnstile && !isPrivate;
   // A submitted token is single-use, even if the save response never arrives.
   const turnstile = usePublishTurnstile(open && verify && !publishing);
@@ -254,7 +253,7 @@ export function PublishModal({
               )}
               {seriesOpen ? (
                 <div className={styles.seriesPanel}>
-                  {seriesQuery.isError ? (
+                  {seriesQuery.isError && !seriesQuery.isFetchNextPageError ? (
                     <div className={styles.empty} role="alert">
                       시리즈 목록을 불러오지 못했습니다.{' '}
                       <button type="button" className={styles.retry} onClick={() => void seriesQuery.refetch()}>
@@ -262,7 +261,7 @@ export function PublishModal({
                       </button>
                     </div>
                   ) : null}
-                  {seriesList.length > 0 ? (
+                  {seriesList.length > 0 || seriesQuery.hasNextPage ? (
                     <ul className={styles.seriesList}>
                       {seriesList.map((series) => {
                         const active = selectedSeries?.id === series.id;
@@ -270,6 +269,7 @@ export function PublishModal({
                           <li key={series.id}>
                             <button
                               type="button"
+                              aria-pressed={active}
                               className={active ? styles.seriesItemActive : styles.seriesItem}
                               onClick={() => {
                                 onSelectSeries({ id: series.id, name: series.name });
@@ -281,6 +281,11 @@ export function PublishModal({
                           </li>
                         );
                       })}
+                      {seriesQuery.hasNextPage && (
+                        <li>
+                          <SeriesMoreButton query={seriesQuery} className={styles.seriesItem} />
+                        </li>
+                      )}
                     </ul>
                   ) : username && (seriesQuery.isPending || seriesQuery.isFetching) ? (
                     <div className={styles.empty} role="status">시리즈 목록을 불러오는 중입니다.</div>

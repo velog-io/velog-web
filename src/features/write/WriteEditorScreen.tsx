@@ -66,7 +66,7 @@ function EditorSession({ loader, onCreated }: { loader: WriteLoaderData; onCreat
   const [description, setDescription] = useState(initial.post?.short_description ?? '');
   const [isPrivate, setIsPrivate] = useState(initial.post?.is_private ?? false);
   const [urlSlug, setUrlSlug] = useState(initial.post?.url_slug ?? slugify(initial.post?.title ?? ''));
-  const [seriesList, setSeriesList] = useState<WriteSeries[]>(initial.seriesList);
+  const [createdSeries, setCreatedSeries] = useState<WriteSeries[]>([]);
   const [selectedSeries, setSelectedSeries] = useState<SeriesSelection | null>(
     initial.post?.series ? { id: initial.post.series.id, name: initial.post.series.name } : null,
   );
@@ -205,18 +205,10 @@ function EditorSession({ loader, onCreated }: { loader: WriteLoaderData; onCreat
     const trimmed = name.trim();
     const seriesSlug = slugify(trimmed);
     if (!trimmed || !seriesSlug) throw new Error('시리즈 이름을 입력하세요.');
-    if (!initial.user) {
-      const created: WriteSeries = {
-        id: `local:${seriesSlug}:${seriesList.length}`,
-        name: trimmed,
-        url_slug: seriesSlug,
-      };
-      setSeriesList((items) => [...items, created]);
-      setSelectedSeries({ id: created.id, name: created.name });
-      return;
-    }
-    const created = await createWriteSeries(trimmed, seriesSlug);
-    setSeriesList((items) => [...items, created]);
+    const created = initial.user
+      ? await createWriteSeries(trimmed, seriesSlug)
+      : { id: `local:${seriesSlug}:${createdSeries.length}`, name: trimmed, url_slug: seriesSlug };
+    setCreatedSeries((items) => [created, ...items]);
     setSelectedSeries({ id: created.id, name: created.name });
   };
 
@@ -315,7 +307,7 @@ function EditorSession({ loader, onCreated }: { loader: WriteLoaderData; onCreat
         description={description}
         isPrivate={isPrivate}
         urlSlug={urlSlug}
-        seriesList={seriesList}
+        createdSeries={createdSeries}
         selectedSeries={selectedSeries}
         publishing={publishing || saving}
         error={publishError}

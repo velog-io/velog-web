@@ -1,6 +1,6 @@
 import { graphqlFetch } from '@/lib/graphql/client';
 import { apiFetch } from '@/lib/api/rest';
-import { EDIT_POST, GET_PUBLISH_SETTINGS, GET_WRITE_SERIES_LIST, WRITE_POST } from '@/lib/graphql/post';
+import { EDIT_POST, GET_PUBLISH_SETTINGS, WRITE_POST } from '@/lib/graphql/post';
 
 const draftTimeoutMs = 12_000;
 
@@ -41,7 +41,6 @@ export type WriteLoaderData = {
   user: WriteUser | null;
   post: EditablePost | null;
   history: PostHistory | null;
-  seriesList: WriteSeries[];
   requiresTurnstile: boolean;
 };
 
@@ -98,7 +97,7 @@ export async function loadWritePage(
 ): Promise<WriteLoaderData> {
   const [post, settings] = await Promise.all([
     postId && user ? fetchPostForEdit(postId, cookieHeader) : Promise.resolve(null),
-    user ? fetchPublishSettings(user.username, cookieHeader) : null,
+    user ? fetchPublishSettings(cookieHeader) : null,
   ]);
   const safePost = post && post.id === postId && post.user?.id === user?.id ? post : null;
 
@@ -107,7 +106,6 @@ export async function loadWritePage(
     user,
     post: safePost,
     history: safePost && !safePost.is_temp ? await fetchPostHistory(safePost.id, cookieHeader) : null,
-    seriesList: validSeries(settings?.seriesList ?? []),
     requiresTurnstile: !!user && !(settings?.currentUser?.id === user.id && settings.currentUser.is_trusted === true),
   };
 }
@@ -166,20 +164,6 @@ export async function savePost(input: SavePostInput): Promise<SavedPost> {
   return saved;
 }
 
-function validSeries(items: WriteSeries[]) {
-  return items.filter((series) => series?.id && series.name);
-}
-
-export async function fetchWriteSeriesList(username: string, signal?: AbortSignal): Promise<WriteSeries[]> {
-  const { seriesList } = await graphqlFetch<{ seriesList: WriteSeries[] | null }>({
-    query: GET_WRITE_SERIES_LIST,
-    variables: { input: { username } },
-    signal,
-  });
-  if (!Array.isArray(seriesList)) throw new Error('시리즈 목록을 불러오지 못했습니다.');
-  return validSeries(seriesList);
-}
-
 export async function createWriteSeries(name: string, urlSlug: string): Promise<WriteSeries> {
   const series = await apiFetch<WriteSeries>('/api/series/v3', {
     method: 'POST',
@@ -216,15 +200,13 @@ async function fetchPostForEdit(id: string, cookieHeader?: string): Promise<Edit
   }
 }
 
-async function fetchPublishSettings(username: string, cookieHeader?: string) {
+async function fetchPublishSettings(cookieHeader?: string) {
   try {
     return await graphqlFetch<{
       currentUser: { id: string; is_trusted: boolean } | null;
-      seriesList: WriteSeries[] | null;
     }>({
       query: GET_PUBLISH_SETTINGS,
       signal: AbortSignal.timeout(8000),
-      variables: { input: { username } },
       cookieHeader,
     });
   } catch {

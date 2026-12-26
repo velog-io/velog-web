@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { fetchWriteSeriesList, loadWritePage, savePost, savePostHistory } from './writeApi';
+import { loadWritePage, savePost, savePostHistory } from './writeApi';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => {
@@ -8,7 +8,6 @@ afterEach(() => {
 
 test('only a matching trusted author skips Turnstile in the publish settings', async () => {
   const user = { id: 'author', username: 'writer' };
-  const seriesList = [{ id: 'series', name: 'Series', url_slug: 'series' }];
   for (const [auth, required] of [
     [{ id: user.id, is_trusted: true }, false],
     [{ id: user.id, is_trusted: false }, true],
@@ -18,40 +17,36 @@ test('only a matching trusted author skips Turnstile in the publish settings', a
     let query = '';
     globalThis.fetch = (async (_, init) => {
       query = JSON.parse(String(init?.body)).query;
-      return Response.json({ data: { currentUser: auth, seriesList } });
+      return Response.json({ data: { currentUser: auth } });
     }) as typeof fetch;
     const settings = await loadWritePage(null, user);
     expect(query).toContain('is_trusted');
-    expect(query).toContain('seriesList');
+    expect(query).not.toContain('seriesList');
+    expect(query).not.toContain('$input');
     expect(settings.requiresTurnstile).toBe(required);
-    expect(settings.seriesList).toEqual(seriesList);
   }
   globalThis.fetch = (async (_url) => new Response(null, { status: 503 })) as typeof fetch;
   expect((await loadWritePage(null, user)).requiresTurnstile).toBe(true);
   expect((await loadWritePage(null, null)).requiresTurnstile).toBe(false);
 });
 
-test('refreshing series can recover independently of the initial publish settings', async () => {
+test('editing keeps the selected series without loading any series pages', async () => {
   const user = { id: 'author', username: 'writer' };
-  const series = { id: 'new', name: '새 시리즈', url_slug: 'new' };
-  globalThis.fetch = (async (_, init) => {
-    const { query, variables } = JSON.parse(String(init?.body));
-    if (query.includes('is_trusted')) return Response.json({ errors: [{ message: 'auth error' }] });
-    expect(query).toContain('seriesList(input: $input)');
-    expect(variables).toEqual({ input: { username: user.username } });
-    return Response.json({ data: { seriesList: [null, series] } });
+  const series = { id: 'old', name: '오래된 시리즈' };
+  const calls: string[] = [];
+  globalThis.fetch = (async (url, init) => {
+    calls.push(String(url));
+    const { query } = JSON.parse(String(init?.body));
+    if (query.includes('ReadPostForEdit')) {
+      expect(query).toMatch(/series\s*\{\s*id\s+name/);
+      return Response.json({ data: { post: { id: 'post', user, series, is_temp: true } } });
+    }
+    return Response.json({ errors: [{ message: 'auth error' }] });
   }) as typeof fetch;
-  expect((await loadWritePage(null, user)).seriesList).toEqual([]);
-  expect(await fetchWriteSeriesList(user.username)).toEqual([series]);
-});
-
-test('series refresh distinguishes an empty list from a failed lookup', async () => {
-  for (const result of [{ data: { seriesList: null } }, { errors: [{ message: 'failed' }] }]) {
-    globalThis.fetch = (async (_url) => Response.json(result)) as typeof fetch;
-    await expect(fetchWriteSeriesList('writer')).rejects.toThrow();
-  }
-  globalThis.fetch = (async (_url) => Response.json({ data: { seriesList: [] } })) as typeof fetch;
-  expect(await fetchWriteSeriesList('writer')).toEqual([]);
+  const result = await loadWritePage('post', user);
+  expect(result.requiresTurnstile).toBe(true);
+  expect(result.post?.series).toEqual(series);
+  expect(calls).toEqual(['https://v3.velog.io/graphql', 'https://v3.velog.io/graphql']);
 });
 
 test('only public write and edit mutations forward the Turnstile token', async () => {
@@ -91,7 +86,7 @@ test('history is requested only for the signed-in author of the published post',
       expect(variables.input.id).toBeDefined();
       return Response.json({ data: { post } });
     }
-    return Response.json({ data: { currentUser: user, seriesList: [] } });
+    return Response.json({ data: { currentUser: user } });
   }) as typeof fetch;
   expect((await loadWritePage('post', null)).history).toBeNull();
   expect((await loadWritePage('post', { ...user, id: 'other' })).history).toBeNull();

@@ -57,16 +57,6 @@ export type VelogConfig = {
   logo_image: string | null;
 };
 
-export type UserSeriesItem = {
-  id: string;
-  name: string;
-  description: string | null;
-  url_slug: string;
-  thumbnail: string | null;
-  updated_at: string;
-  posts_count: number;
-};
-
 export type UserTagsResult = {
   tags: Tag[];
   posts_count: number;
@@ -262,23 +252,6 @@ export const GET_USER_TAGS = `
         thumbnail
       }
       posts_count
-    }
-  }
-`;
-
-export const GET_USER_SERIES_LIST_V3 = `
-  query getUserSeriesList($input: GetUserInput!) {
-    user(input: $input) {
-      id
-      series_list {
-        id
-        name
-        description
-        url_slug
-        thumbnail
-        updated_at
-        posts_count
-      }
     }
   }
 `;
@@ -612,18 +585,6 @@ export async function getUserTags(
     cookieHeader,
   });
   return data.userTags ?? { tags: [], posts_count: 0 };
-}
-
-export async function getUserSeriesListV3(
-  username: string,
-  cookieHeader?: string,
-): Promise<UserSeriesItem[]> {
-  const data = await graphqlFetch<{ user: { series_list: UserSeriesItem[] | null } | null }>({
-    query: GET_USER_SERIES_LIST_V3,
-    variables: { input: { username } },
-    cookieHeader,
-  });
-  return data.user?.series_list ?? [];
 }
 
 export async function getUserAbout(

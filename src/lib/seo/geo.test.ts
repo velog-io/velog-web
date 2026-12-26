@@ -89,9 +89,11 @@ test('profiles include author identity, zero follower counts, RSS and public pos
     { '@type': 'BreadcrumbList' },
   ]);
   expect(schemas(profileHead('about', { username, markdown: '# Bio' }))[0].description).toBe('Bio');
-  const series = { id: '1', name: 'Intro', url_slug: 'intro', thumbnail: null, description: null, updated_at: '', posts_count: 1 };
-  expect(schemas(profileHead('series', { username, seriesList: [series] }))[0].mentions.itemListElement[0].url)
-    .toBe('https://velog.io/@velopert/series/intro');
+  const series = { id: '1', name: 'Intro', url_slug: 'intro', thumbnail: null, description: null, created_at: '', updated_at: '', posts_count: 1 };
+  const seriesPage = { items: [series, { ...series, id: '2', url_slug: null }], next: '2' };
+  const items = schemas(profileHead('series', { username, seriesPage }))[0].mentions.itemListElement;
+  expect(items).toHaveLength(1);
+  expect(items[0].url).toBe('https://velog.io/@velopert/series/intro');
 });
 
 test('series and tag collections list only public items with canonical URLs and breadcrumbs', () => {
