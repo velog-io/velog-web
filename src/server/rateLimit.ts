@@ -142,11 +142,13 @@ export async function applyRateLimit(
   const headers = disclose ? rateLimitHeaders(max, count, resetAt) : undefined;
   if (!blocked && !challenge) return inspect ? { limited: false } : { limited: false, headers };
 
-  const retryAfter = disclose ? Math.max(1, resetAt - Math.ceil(nowMs / 1000)) : undefined;
+  // Waiting cannot clear an enforced verification challenge.
+  const retryAfter = blocked ? result.retryAfter
+    : disclose && !enforce ? Math.max(1, resetAt - Math.ceil(nowMs / 1000)) : undefined;
   let body = "Too Many Requests";
   let contentType = "text/plain; charset=utf-8";
   if (blocked && api) {
-    body = JSON.stringify({ errors: [{ message: body, extensions: { code: "RATE_LIMIT_BLOCKED", retryAfter } }] });
+    body = JSON.stringify({ errors: [{ message: body, extensions: { code: "RATE_LIMIT_BLOCKED" } }] });
     contentType = "application/json; charset=utf-8";
   } else if (blocked) {
     body = renderRateLimitBlock(country);
@@ -158,7 +160,8 @@ export async function applyRateLimit(
       status: 429,
       headers: {
         ...headers,
-        ...(retryAfter ? { "Retry-After": String(retryAfter), "X-RateLimit-Remaining": "0" } : {}),
+        ...(disclose ? { "X-RateLimit-Remaining": "0" } : {}),
+        ...(retryAfter ? { "Retry-After": String(retryAfter) } : {}),
         "Content-Type": contentType,
         "Cache-Control": "private, no-store",
         "X-Robots-Tag": "noindex",

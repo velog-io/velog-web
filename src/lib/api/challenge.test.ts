@@ -23,7 +23,7 @@ function respond(body: unknown, status: number) {
     ? new Response(null, { status }) : Response.json(body, { status })) as typeof fetch;
 }
 
-test('one browser prompt for simultaneous queries, mutations, comments and uploads, with no write replay', async () => {
+test.each([403, 429])('one browser prompt for %i challenges, with no write replay', async status => {
   browser.window = { __VELOG_LOCAL_PROXY__: 1, location: { hostname: 'localhost', origin: 'http://localhost' } };
   const changes: boolean[] = [];
   const unsubscribe = subscribeChallenge(() => changes.push(challengePending()));
@@ -31,7 +31,7 @@ test('one browser prompt for simultaneous queries, mutations, comments and uploa
   globalThis.fetch = (async (url, init) => {
     methods.push(init?.method ?? 'GET');
     expect(init?.credentials).toBe('include');
-    return Response.json(String(url).endsWith('/graphql') ? graphql : rest, { status: 403 });
+    return Response.json(String(url).endsWith('/graphql') ? graphql : rest, { status });
   }) as typeof fetch;
   try {
     const operations = [
@@ -45,7 +45,10 @@ test('one browser prompt for simultaneous queries, mutations, comments and uploa
     ];
     for (const result of await Promise.allSettled(operations)) {
       expect(result.status).toBe('rejected');
-      if (result.status === 'rejected') expect(result.reason).toBeInstanceOf(ChallengeRequiredError);
+      if (result.status === 'rejected') {
+        expect(result.reason).toBeInstanceOf(ChallengeRequiredError);
+        expect(result.reason.status).toBe(status);
+      }
     }
     expect(changes).toEqual([true]);
     dismissChallenge();
@@ -56,7 +59,7 @@ test('one browser prompt for simultaneous queries, mutations, comments and uploa
   }
 });
 
-test('requires HTTP 403 and the matching protocol field, including the first GraphQL error only', async () => {
+test('requires a challenge status and matching protocol field, including the first GraphQL error only', async () => {
   browser.window = {};
   const forbidden = { name: 'forbidden', message: 'Challenge required' };
   for (const body of [null, forbidden, graphql]) {
@@ -69,10 +72,21 @@ test('requires HTTP 403 and the matching protocol field, including the first Gra
     respond(body, 403);
     await expect(graphqlFetch({ query: 'query Test { ok }' })).rejects.toBeInstanceOf(GraphqlError);
   }
-  for (const status of [200, 429]) {
+  for (const status of [200, 401]) {
     respond(graphql, status);
     await expect(graphqlFetch({ query: 'query Test { ok }' })).rejects.toBeInstanceOf(GraphqlError);
   }
+  expect(challengePending()).toBe(false);
+});
+
+test('a temporary block or generic 429 does not open a verification prompt', async () => {
+  browser.window = {};
+  respond({ errors: [{ extensions: { code: 'RATE_LIMIT_BLOCKED' } }] }, 429);
+  await expect(graphqlFetch({ query: 'query Test { ok }' })).rejects.toBeInstanceOf(GraphqlError);
+  respond({ code: 'RATE_LIMIT_BLOCKED' }, 429);
+  await expect(apiFetch('/api/example')).rejects.toBeInstanceOf(ApiError);
+  respond(null, 429);
+  await expect(apiFetch('/api/example')).rejects.toBeInstanceOf(ApiError);
   expect(challengePending()).toBe(false);
 });
 

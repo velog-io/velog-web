@@ -44,7 +44,8 @@ test.skipIf(!executable)('disposable Redis counts rolling views and serializes c
       expect((await run()).count).toBe(1);
       const burst = await Promise.all(Array.from({ length: 20 }, run));
       if (strike === 3) {
-        expect(burst.every(result => result.blocked)).toBe(true);
+        expect(burst.every(result => result.blocked && (result.retryAfter ?? 0) > 0)).toBe(true);
+        expect(Math.max(...burst.map(result => result.retryAfter ?? 0))).toBe(budget.blockMs / 1000);
         expect(await admin.ttl('rl:{burst}:block')).toBeGreaterThan(1795);
       } else {
         proof = burst[0].challenge;

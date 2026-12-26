@@ -95,6 +95,7 @@ test('the page view limit includes SPA navigation, excludes API, prefetch and HE
   expect((await run('/search', spa)).status).toBe(204);
   const limited = await run('/@writer/posts', spa);
   expect(limited.status).toBe(429);
+  expect(limited.headers.has('retry-after')).toBe(false);
   expect(await limited.text()).toContain('rate_limit_challenge_shown');
   advance(31_000);
   expect((await run()).status).toBe(429);
@@ -115,20 +116,48 @@ test('repeated violations outside the gate group trigger a temporary block', asy
   expect((await run()).status).toBe(200);
   const banned = await run();
   expect(banned.status).toBe(429);
-  expect(banned.headers.get('Retry-After')).toBeNull();
+  expect(banned.headers.get('Retry-After')).toBe('1800');
+  for (const field of ['limit', 'remaining', 'reset']) {
+    expect(banned.headers.has('x-ratelimit-' + field)).toBe(false);
+  }
   const html = await banned.text();
   for (const copy of ['일시적으로 접속이 제한되었습니다', 'contact@velog.io', 'rate_limit_blocked']) expect(html).toContain(copy);
   for (const detail of ['cf-widget', '198.51.100.1', '시간', '3번', '한도', '해제 시각']) expect(html).not.toContain(detail);
   expect((await verify()).status).toBe(429);
   expect(calls()).toBe(2);
   const api = await run('/api/stats');
-  expect(api.headers.has('retry-after')).toBe(false);
+  expect(api.headers.get('retry-after')).toBe('1800');
   expect(await api.json()).toEqual({ errors: [{ message: 'Too Many Requests', extensions: { code: 'RATE_LIMIT_BLOCKED' } }] });
   expect(await (await run('/@a/b', { headers: { cookie: '' } }, '198.51.100.1', 'CN')).text()).toContain('rate_limit_blocked');
-  advance(1_799_000);
-  expect((await run()).status).toBe(429);
+  advance(1_798_999);
+  expect((await run()).headers.get('retry-after')).toBe('2');
   advance(1_000);
+  const last = await run('/recent', { method: 'HEAD' });
+  expect(last.status).toBe(429);
+  expect(last.headers.get('retry-after')).toBe('1');
+  advance(1);
   expect((await run()).status).toBe(200);
+});
+
+test('single-country exemption protects documents and SPA checks until verification', async () => {
+  const policy = { TURNSTILE_GATE_COUNTRIES: '!XD' };
+  const spa = { headers: { 'x-velog-pageview': '1' } };
+  for (const country of ['XA', 'XY', 'XX', 'ZZ', 'T1', null]) {
+    const { run, verify, advance } = fixture(policy, country);
+    expect((await run()).status).toBe(403);
+    expect((await run('/tags', spa)).status).toBe(403);
+    expect((await verify()).status).toBe(200);
+    expect((await run()).status).toBe(200);
+    expect((await run('/tags', spa)).status).toBe(204);
+    advance(900_000);
+    expect((await run('/tags', spa)).status).toBe(403);
+  }
+  const { run } = fixture({ ...policy, RATE_LIMIT_MAX_REQUESTS: '2' }, 'xd');
+  expect((await run()).status).toBe(200);
+  expect((await run('/tags', spa)).status).toBe(204);
+  const challenge = await run();
+  expect(challenge.status).toBe(429);
+  expect(challenge.headers.has('retry-after')).toBe(false);
 });
 
 test.each(['XA', 'XC'])('%s: one country pass covers all page routes and SPA checks until expiry', async country => {

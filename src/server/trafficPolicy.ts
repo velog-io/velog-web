@@ -2,6 +2,11 @@ import type { EnvLike } from "./redisClient";
 
 export type CrawlerFeed = { url: string; format: "json" | "sail"; agents?: string[] };
 
+// A single !CC exempts only that country. Unknown GeoIP results must still be challenged.
+export function isCountryExclusion(value: string): boolean {
+  return /^![A-Z]{2}$/.test(value) && value !== "!XX" && value !== "!ZZ";
+}
+
 const numeric = [
   "TURNSTILE_GATE_TTL_SECONDS", "RATE_LIMIT_WINDOW_SECONDS", "RATE_LIMIT_MAX_REQUESTS",
   "RATE_LIMIT_STRIKE_LIMIT", "RATE_LIMIT_STRIKE_WINDOW_SECONDS", "RATE_LIMIT_BLOCK_SECONDS",
@@ -49,8 +54,11 @@ export function trafficPolicy(env: EnvLike) {
         policy.TURNSTILE_GATE_TTL_SECONDS < 300 || policy.TURNSTILE_GATE_TTL_SECONDS > 604800) throw Error();
     for (const key of ["TURNSTILE_GATE_COUNTRIES", "RATE_LIMIT_EXEMPT_COUNTRIES"]) {
       const codes = policy[key];
-      const special = key === "TURNSTILE_GATE_COUNTRIES" ? "*" : "";
-      if (typeof codes !== "string" || (codes !== special && !/^[A-Z]{2}(,[A-Z]{2})*$/.test(codes))) throw Error();
+      if (typeof codes !== "string") throw Error();
+      const special = key === "TURNSTILE_GATE_COUNTRIES"
+        ? codes === "*" || isCountryExclusion(codes)
+        : codes === "";
+      if (!special && !/^[A-Z]{2}(,[A-Z]{2})*$/.test(codes)) throw Error();
       result[key] = codes;
     }
     return { env: result, feeds: validateFeeds(policy.CRAWLER_FEEDS) };

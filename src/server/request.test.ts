@@ -320,6 +320,23 @@ test('production GeoIP uses the trusted client IP and ignores country headers', 
   expect(await check('10.0.0.1', 'CN')).toBe(200);
 });
 
+test('single-country exemption uses GeoIP and preserves verified crawler access', async () => {
+  const options = await productionOptions({
+    ...gate, NODE_ENV: 'production', RATE_LIMIT_ENABLED: 'false',
+    TRAFFIC_POLICY: JSON.stringify({ ...samplePolicy, TURNSTILE_GATE_COUNTRIES: '!GB' }),
+  }, async () => Response.json({ prefixes: [{ ipv4Prefix: '192.0.2.0/24' }] }));
+  const check = async (ip: string, path = '/recent') => (await handleRequest(
+    direct(path, { headers: { 'x-forwarded-for': ip, 'cf-ipcountry': 'GB' } }),
+    false, { fetch: async () => new Response('ok') }, options,
+  )).status;
+  // The MaxMind test database identifies only the first address below as GB.
+  expect(await check('81.2.69.142')).toBe(200);
+  expect(await check('2001:218::')).toBe(403);
+  expect(await check('10.0.0.1')).toBe(403);
+  expect(await check('10.0.0.1', '/graphql')).toBe(403);
+  expect(await check('192.0.2.1')).toBe(200);
+});
+
 test('production enforce requires the dedicated gate keys even with publish keys set', async () => {
   const env = {
     ...gate, NODE_ENV: 'production', TRAFFIC_POLICY: JSON.stringify(samplePolicy),
@@ -498,6 +515,7 @@ test('configured IPs pass both gates and other countries can clear a 429 immedia
   expect(await blocked.text()).toContain('/__challenge/verify');
   const api = await run(ip, 'XD', '/graphql');
   expect(api.status).toBe(429);
+  expect(api.headers.has('retry-after')).toBe(false);
   expect(await api.text()).toContain('CHALLENGE_REQUIRED');
   const cleared = await run(ip, 'XD', '/__challenge/verify', '', new URLSearchParams({ token: 'ok', returnTo: '/@a/b' }));
   expect(cleared.status).toBe(302);

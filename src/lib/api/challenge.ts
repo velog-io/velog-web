@@ -22,15 +22,14 @@ export function dismissChallenge() {
 }
 
 export class ChallengeRequiredError extends Error {
-  readonly status = 403;
-  constructor(message = '접속 인증 후 다시 시도해주세요.') {
+  constructor(message = '접속 인증 후 다시 시도해주세요.', readonly status: 403 | 429 = 403) {
     super(message);
     this.name = 'ChallengeRequiredError';
   }
 }
 
 export function checkChallenge(status: number, body: unknown, source: 'graphql' | 'rest' | 'upload') {
-  if (typeof window === 'undefined' || status !== 403 || !body || typeof body !== 'object') return;
+  if (typeof window === 'undefined' || (status !== 403 && status !== 429) || !body || typeof body !== 'object') return;
   const { code, errors } = body as { code?: unknown; errors?: unknown };
   const actual = source === 'graphql'
     ? Array.isArray(errors) && errors[0]?.extensions?.code
@@ -38,5 +37,5 @@ export function checkChallenge(status: number, body: unknown, source: 'graphql' 
   if (actual !== 'CHALLENGE_REQUIRED') return;
 
   setPending(true);
-  throw new ChallengeRequiredError(source === 'upload' ? '접속 인증 후 이미지를 다시 업로드해주세요.' : undefined);
+  throw new ChallengeRequiredError(source === 'upload' ? '접속 인증 후 이미지를 다시 업로드해주세요.' : undefined, status);
 }

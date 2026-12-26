@@ -122,7 +122,7 @@ async function uploadImage(
   }
 
   if (!response.ok) {
-    if (response.status === 403) {
+    if (response.status === 403 || response.status === 429) {
       checkChallenge(response.status, await response.json().catch(() => null), 'upload');
     }
     throw new ImageUploadError(imageUploadFailureMessage({ status: response.status }), response.status);

@@ -13,7 +13,7 @@ type Budget = {
   blockMs: number;
 };
 
-type Result = { count: number; resetAt: number; blocked?: boolean; wouldBlock?: boolean; challenge?: string };
+type Result = { count: number; resetAt: number; blocked?: boolean; retryAfter?: number; wouldBlock?: boolean; challenge?: string };
 export interface RateLimitStore {
   check(budget: Budget, nowMs: number): Promise<Result>;
 }
@@ -26,6 +26,13 @@ function boundedSet<T>(map: Map<string, T>, key: string, value: T, capacity: num
 
 type Challenge = { id: string; until: number };
 
+function temporaryBlock(nowMs: number, remainingMs: number): Result {
+  return {
+    count: 0, blocked: true, resetAt: Math.ceil((nowMs + remainingMs) / 1000),
+    retryAfter: Math.max(1, Math.ceil(remainingMs / 1000)),
+  };
+}
+
 export function createMemoryRateLimitStore(capacity = 10_000): RateLimitStore {
   const views = new Map<string, number[]>();
   const strikes = new Map<string, number[]>();
@@ -37,7 +44,7 @@ export function createMemoryRateLimitStore(capacity = 10_000): RateLimitStore {
       const duration = windowSeconds * 1000;
       const blockedUntil = blocks.get(ip);
       if (blockEligible && blockedUntil && blockedUntil > now) {
-        return { count: 0, resetAt: Math.ceil(blockedUntil / 1000), blocked: true };
+        return temporaryBlock(now, blockedUntil - now);
       }
       if (blockedUntil && blockedUntil <= now) blocks.delete(ip);
       const pending = challenges.get(ip);
@@ -67,7 +74,7 @@ export function createMemoryRateLimitStore(capacity = 10_000): RateLimitStore {
         if (blockEligible) {
           challenges.delete(ip);
           boundedSet(blocks, ip, now + blockMs, capacity);
-          return { count: 0, resetAt: Math.ceil((now + blockMs) / 1000), blocked: true };
+          return temporaryBlock(now, blockMs);
         }
         if ((observations.get(ip) ?? 0) <= now) {
           boundedSet(observations, ip, now + blockMs, capacity);
@@ -157,7 +164,8 @@ export function createRedisRateLimitStore(env: EnvLike, provider = getSharedRedi
       if (!Array.isArray(result) || result.length !== 4 || !result.slice(0, 3).every(Number.isSafeInteger)
         || typeof result[3] !== "string") throw new Error("Invalid Redis rate limit reply");
       const [count, ttlMs, status, id] = result;
-      return { count, resetAt: Math.ceil((nowMs + ttlMs) / 1000), blocked: status === 1,
+      if (status === 1) return temporaryBlock(nowMs, ttlMs);
+      return { count, resetAt: Math.ceil((nowMs + ttlMs) / 1000), blocked: false,
         wouldBlock: status === 2, challenge: id || undefined };
     },
   };

@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { gateAnalytics, type GateReason } from "./gateAnalytics";
+import { isCountryExclusion } from "./trafficPolicy";
 import { resolveClientIp, type EnvLike, type RateLimitDecision } from "./rateLimit";
 
 export const PASS_COOKIE_NAME = "vl_clear";
@@ -106,10 +107,15 @@ export function resolveGateMode(env: EnvLike): GateMode {
 }
 
 function resolveCountries(value: string | undefined): string[] {
-  return (value ?? "")
+  const countries = (value ?? "")
     .split(",")
     .map((part) => part.trim().toUpperCase())
     .filter(Boolean);
+  if (countries.some(code => code.startsWith("!")) &&
+      (countries.length !== 1 || !isCountryExclusion(countries[0]))) {
+    throw new Error("Invalid TURNSTILE_GATE_COUNTRIES exclusion");
+  }
+  return countries;
 }
 
 function resolveCookieDomain(env: EnvLike): string | undefined {
@@ -394,6 +400,9 @@ function readCookie(header: string | null, name: string): string | null {
 }
 
 export function countryIsTargeted(country: string | null, countries: string[]): boolean {
+  if (countries.length === 1 && isCountryExclusion(countries[0])) {
+    return country?.toUpperCase() !== countries[0].slice(1);
+  }
   const matchAll = countries.includes("*");
   if (!country || country === "XX" || country === "T1") return matchAll;
   if (matchAll) return true;

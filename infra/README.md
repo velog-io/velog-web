@@ -43,7 +43,7 @@ ECS 태스크를 시작하기 전에 `/<name_prefix>/` 아래에 숫자형 `GA_P
 
 운영에서 `NODE_ENV=production`과 `TURNSTILE_GATE_MODE=enforce`를 함께 쓰면 기본으로 켜진다. `RATE_LIMIT_ENABLED=false`로 끌 수 있다. `GET /api/ip`는 요청 제한에 쓰는 IP만 반환하며 캐시하지 않는다. ALB의 XFF 모드는 `append`, 클라이언트 포트 추가는 비활성화하고 `RATE_LIMIT_TRUSTED_HOPS`와 `TURNSTILE_GATE_TRUSTED_HOPS`를 모두 1로 둔다.
 
-페이지 조회와 앱 내부 이동은 IP별로 합산한다. Redis 장애 시 요청을 통과시킨다. 운영 응답에는 조회 한도, 잔여 횟수, 해제 시각을 싣지 않는다.
+페이지 조회와 앱 내부 이동은 IP별로 합산한다. Redis 장애 시 요청을 통과시킨다. 운영 응답은 조회 한도와 잔여 횟수를 숨긴다. 시간제 차단(429)에만 `Retry-After`로 남은 초를 알린다. 국가별 인증(403)과 한도 초과 재인증(429)은 `Retry-After` 없이 인증을 요구한다.
 
 ### 트래픽 정책 관리
 
@@ -53,7 +53,8 @@ ECS 태스크를 시작하기 전에 `/<name_prefix>/` 아래에 숫자형 `GA_P
 
 | JSON 필드 | 형식과 의미 |
 | --- | --- |
-| `TURNSTILE_GATE_COUNTRIES`, `RATE_LIMIT_EXEMPT_COUNTRIES` | 대문자 두 글자 국가 코드를 쉼표로 구분한다. 전자는 인증 대상이며 `*`도 가능하다. 후자는 반복 초과 차단 예외이며 빈 문자열도 가능하다. |
+| `TURNSTILE_GATE_COUNTRIES` | 인증 대상 국가 코드를 쉼표로 구분한다. `*`는 전체, `!CN`처럼 한 코드 앞에 `!`를 붙이면 해당 국가만 제외한다. 두 방식 모두 국가 미상은 인증 대상이다. |
+| `RATE_LIMIT_EXEMPT_COUNTRIES` | 반복 초과 차단에서 제외할 국가 코드를 쉼표로 구분한다. 빈 문자열도 가능하다. |
 | `TURNSTILE_GATE_TTL_SECONDS` | 인증 쿠키 유효 시간(초), 300~604800 |
 | `RATE_LIMIT_MAX_REQUESTS`, `RATE_LIMIT_WINDOW_SECONDS` | 허용 조회 수와 집계 기간(초) |
 | `RATE_LIMIT_STRIKE_LIMIT`, `RATE_LIMIT_STRIKE_WINDOW_SECONDS`, `RATE_LIMIT_BLOCK_SECONDS` | 반복 초과 횟수(2 이상), 집계 기간과 차단 기간(초) |
