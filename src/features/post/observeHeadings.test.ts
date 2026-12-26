@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { anchorShift, currentHeading, readingAnchor, readingProgress } from './observeHeadings';
+import { anchorShift, currentHeading, observeHeadings, readingAnchor, readingProgress } from './observeHeadings';
 
 test('reading progress excludes the cover and comments and follows late image growth', () => {
   expect(readingProgress(120, 2400, 800)).toBe(0);
@@ -96,4 +96,53 @@ test('does not double-correct browser anchoring or undo a new scroll', () => {
   expect(anchorShift(anchor, 4610)).toBe(0);
   expect(anchorShift(anchor, 4200)).toBe(0);
   expect(readingAnchor(section, [], 0)).toBeNull();
+});
+
+test('a queued scroll between consecutive image resizes keeps the reading anchor', () => {
+  let resize!: () => void;
+  let top = 64;
+  const section = Object.assign(heading(() => top), { id: 'story' });
+  const view = Object.assign(new EventTarget(), {
+    scrollY: 4000,
+    scrollBy(_: number, delta: number) {
+      this.scrollY += delta;
+      top -= delta;
+    },
+  });
+  const article = Object.assign(new EventTarget() as HTMLElement, {
+    querySelector: () => null,
+    querySelectorAll: () => [],
+  });
+  const mocks = {
+    window: view,
+    document: { getElementById: () => section },
+    getComputedStyle: () => ({ scrollMarginTop: '64px' }),
+    ResizeObserver: class {
+      constructor(callback: () => void) { resize = callback; }
+      observe() {}
+      disconnect() {}
+    },
+    cancelAnimationFrame: () => {},
+  };
+  const originals = Object.keys(mocks).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const);
+  const changes: (string | null)[] = [];
+  let stop: (() => void) | undefined;
+  try {
+    Object.assign(globalThis, mocks);
+    stop = observeHeadings(article, [{ id: 'story', text: 'Story', level: 2 }], id => changes.push(id), null);
+    top += 610;
+    resize();
+    top += 921;
+    view.dispatchEvent(new Event('scroll'));
+    resize();
+    expect(top).toBe(64);
+    expect(view.scrollY).toBe(5531);
+    expect(changes).toEqual(['story']);
+  } finally {
+    stop?.();
+    for (const [key, descriptor] of originals) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+  }
 });
