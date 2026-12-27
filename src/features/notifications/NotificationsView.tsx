@@ -1,21 +1,27 @@
 import { ChallengeRequiredError } from '@/lib/api/challenge';
 import { optimizeImage } from '@/lib/optimizeImage';
-import { useEffect, useState } from 'react';
+import { useEffect, useOptimistic, useRef, useState, useTransition } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useViewer } from '@/lib/currentViewer';
 import { Link } from '@tanstack/react-router';
 import userThumbnail from '@/assets/user-thumbnail.png';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
 import {
+  getNotifications,
   readAllNotifications,
-  readNotification,
+  readNotifications,
   removeAllNotifications,
   type NotificationItem,
-} from '@/lib/graphql/v3';
+  type NotificationPage,
+} from '@/lib/api/notifications';
+import { clearNotificationCount, noticeNotifications } from './notificationCount';
+import { updateNotificationList, type NotificationChange, type NotificationFilter } from './notificationList';
 import { DisplayDate } from '@/components/common/DisplayDate';
 import styles from './NotificationsView.module.css';
 
 export type NotificationsViewProps = {
-  filter: 'all' | 'unread';
-  initialItems: NotificationItem[];
+  filter: NotificationFilter;
+  firstPage: NotificationPage;
 };
 
 function describeNotification(item: NotificationItem): {
@@ -69,42 +75,55 @@ function describeNotification(item: NotificationItem): {
   };
 }
 
-export function NotificationsView({ filter, initialItems }: NotificationsViewProps) {
-  const [items, setItems] = useState<NotificationItem[]>(initialItems);
+export function NotificationsView({ filter, firstPage }: NotificationsViewProps) {
+  const viewerId = useViewer()?.id;
+  const queryClient = useQueryClient();
+  const [page, setPage] = useState(firstPage);
+  const [loadState, setLoadState] = useState<'idle' | 'loading' | 'error'>('idle');
   const [askRemoveAll, setAskRemoveAll] = useState(false);
+  const [saving, startTransition] = useTransition();
+  const [saveFailed, setSaveFailed] = useState(false);
+  const applyChange = (current: NotificationPage, change: NotificationChange) =>
+    updateNotificationList(current, filter, change);
+  const [{ items, next }, applyOptimistic] = useOptimistic(page, applyChange);
+  const busy = saving || loadState === 'loading';
 
+  const noticedViewer = useRef<string | undefined>(undefined);
   useEffect(() => {
-    setItems(initialItems);
-  }, [initialItems, filter]);
+    if (viewerId && noticedViewer.current !== viewerId) {
+      void noticeNotifications(queryClient, viewerId);
+    }
+    noticedViewer.current = viewerId;
+  }, [queryClient, viewerId]);
 
-  const handleReadOne = (id: string) => {
-    setItems((prev) =>
-      filter === 'unread'
-        ? prev.filter((item) => item.id !== id)
-        : prev.map((item) => (item.id === id ? { ...item, is_read: true } : item)),
-    );
-    void readNotification([id]).catch(cause => {
-      if (cause instanceof ChallengeRequiredError) setItems(items);
+  const loadMore = async () => {
+    if (!next || busy) return;
+    setLoadState('loading');
+    try {
+      const result = await getNotifications({ cursor: next, isRead: filter === 'unread' ? false : undefined });
+      setPage(current => ({ items: [...current.items, ...result.items], next: result.next }));
+      setLoadState('idle');
+    } catch {
+      setLoadState('error');
+    }
+  };
+
+  const save = (change: NotificationChange) => {
+    setSaveFailed(false);
+    startTransition(async () => {
+      applyOptimistic(change);
+      try {
+        if (change.type === 'read') await readNotifications([change.id]);
+        else if (change.type === 'read-all') await readAllNotifications();
+        else {
+          await removeAllNotifications();
+          if (viewerId) clearNotificationCount(queryClient, viewerId);
+        }
+        setPage(current => applyChange(current, change));
+      } catch (cause) {
+        if (!(cause instanceof ChallengeRequiredError)) setSaveFailed(true);
+      }
     });
-  };
-
-  const handleReadAll = async () => {
-    setItems((prev) => (filter === 'unread' ? [] : prev.map((item) => ({ ...item, is_read: true }))));
-    try {
-      await readAllNotifications();
-    } catch (cause) {
-      if (cause instanceof ChallengeRequiredError) setItems(items);
-    }
-  };
-
-  const handleRemoveAll = async () => {
-    setAskRemoveAll(false);
-    setItems([]);
-    try {
-      await removeAllNotifications();
-    } catch (cause) {
-      if (cause instanceof ChallengeRequiredError) setItems(items);
-    }
   };
 
   return (
@@ -128,16 +147,17 @@ export function NotificationsView({ filter, initialItems }: NotificationsViewPro
         </nav>
 
         <div className={styles.actions}>
-          <button type="button" className={styles.actionBtn} onClick={() => void handleReadAll()}>
+          <button type="button" className={styles.actionBtn} disabled={busy} onClick={() => save({ type: 'read-all' })}>
             모두 읽음
           </button>
-          <button type="button" className={styles.actionBtn} onClick={() => setAskRemoveAll(true)}>
+          <button type="button" className={styles.actionBtn} disabled={busy} onClick={() => setAskRemoveAll(true)}>
             모두 삭제
           </button>
         </div>
       </div>
 
-      {items.length === 0 ? (
+      {saveFailed && <p role="alert">알림을 변경하지 못했습니다. 다시 시도해 주세요.</p>}
+      {items.length === 0 && !next ? (
         <div className={styles.empty}>
           {filter === 'unread' ? '읽지 않은 알림이 없습니다.' : '알림이 없습니다.'}
         </div>
@@ -150,7 +170,7 @@ export function NotificationsView({ filter, initialItems }: NotificationsViewPro
                 key={item.id}
                 to={desc.href as string}
                 className={[styles.item, !item.is_read ? styles.itemUnread : ''].filter(Boolean).join(' ')}
-                onClick={() => handleReadOne(item.id)}
+                onClick={() => { if (!item.is_read) save({ type: 'read', id: item.id }); }}
               >
                 <img
                   src={optimizeImage(desc.actorThumbnail) || userThumbnail}
@@ -168,6 +188,13 @@ export function NotificationsView({ filter, initialItems }: NotificationsViewPro
         </div>
       )}
 
+      {next && (
+        <button type="button" className={styles.moreButton} disabled={busy} onClick={loadMore}>
+          {loadState === 'loading' ? '알림을 불러오는 중입니다.'
+            : loadState === 'error' ? '불러오기 실패 · 다시 시도' : '더 보기'}
+        </button>
+      )}
+
       <ConfirmModal
         visible={askRemoveAll}
         title="알림 전체 삭제"
@@ -176,7 +203,10 @@ export function NotificationsView({ filter, initialItems }: NotificationsViewPro
         cancelLabel="취소"
         destructive
         onCancel={() => setAskRemoveAll(false)}
-        onConfirm={() => void handleRemoveAll()}
+        onConfirm={() => {
+          setAskRemoveAll(false);
+          save({ type: 'remove-all' });
+        }}
       />
     </main>
   );

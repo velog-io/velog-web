@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import {
   followUser,
   unfollowUser,
-  getNotifications,
   getTrendingPosts,
   getUserFollowInfo,
   searchPosts,
@@ -44,7 +43,7 @@ describe('v3 graphql helpers', () => {
     expect(search.count).toBe(2);
   });
 
-  test('passes input objects for user, follow, and notifications queries', async () => {
+  test('passes input objects for user and follow queries', async () => {
     const calls: Array<{ body: { variables?: Record<string, unknown> } }> = [];
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
       calls.push({ body: JSON.parse(String(init?.body ?? '{}')) });
@@ -54,7 +53,6 @@ describe('v3 graphql helpers', () => {
             user: null,
             follow: true,
             unfollow: true,
-            notifications: [],
           },
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -63,15 +61,12 @@ describe('v3 graphql helpers', () => {
 
     await getUserFollowInfo('velopert');
     const followed = await followUser('user-1');
-    const list = await getNotifications({ is_read: false });
     const unfollowed = await unfollowUser('user-2');
 
     expect(calls[0]?.body.variables).toEqual({ input: { username: 'velopert' } });
     expect(calls[1]?.body.variables).toEqual({ input: { followingUserId: 'user-1' } });
-    expect(calls[2]?.body.variables).toEqual({ input: { is_read: false } });
     expect(followed).toBe(true);
-    expect(calls[3]?.body.variables).toEqual({ input: { followingUserId: 'user-2' } });
+    expect(calls[2]?.body.variables).toEqual({ input: { followingUserId: 'user-2' } });
     expect(unfollowed).toBe(true);
-    expect(list).toEqual([]);
   });
 });
