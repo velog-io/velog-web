@@ -96,11 +96,24 @@ test('profiles include author identity, zero follower counts, RSS and public pos
   expect(items[0].url).toBe('https://velog.io/@velopert/series/intro');
 });
 
+test('series with no public posts opt out of indexing', () => {
+  const series = { id: '1', name: 'Intro', user: DEMO_POST.user };
+  for (const series_posts of [
+    [],
+    [{ id: '1', index: 0, post: privatePost }],
+    [{ id: '2', index: 0, post: null }],
+  ]) {
+    const head = seriesHead({ ...series, series_posts }, 'intro');
+    expect(head.meta).toContainEqual({ name: 'robots', content: 'noindex' });
+  }
+});
+
 test('series and tag collections list only public items with canonical URLs and breadcrumbs', () => {
   const series = seriesHead({
     id: '1', name: 'Intro', user: DEMO_POST.user,
     series_posts: [privatePost, DEMO_POST].map((post, index) => ({ id: String(index), index, post })),
   }, 'intro');
+  expect(series.meta).not.toContainEqual(expect.objectContaining({ name: 'robots' }));
   const tag = tagHead('C#', null, [privatePost, DEMO_POST]);
   for (const head of [series, tag]) {
     expect(schemas(head)).toMatchObject([
