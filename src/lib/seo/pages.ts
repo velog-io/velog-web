@@ -100,11 +100,13 @@ export function seriesHead(series: SeriesDetail, slug: string) {
   const items = posts.map(post => ({
     name: post.title, url: canonicalPath(profile.name, post.url_slug),
   }));
-  return collectionHead({
+  const head = collectionHead({
     url, username, title: series.name + ' - ' + username + '.log',
     description: deriveDescription(null, items.map(item => item.name).join(' · '), series.name + ' 시리즈'),
     image: optimizeImage(posts[0]?.thumbnail),
   }, items, profile, { name: '시리즈', url: canonicalPath(profile.name, 'series') }, { name: series.name, url });
+  if (posts.length === 0) head.meta.push({ name: 'robots', content: 'noindex' });
+  return head;
 }
 
 export function tagHead(tag: string, info?: Tag | null, posts: PartialPost[] = []) {
