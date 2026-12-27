@@ -2,13 +2,14 @@ import { velogWordmark } from './velogWordmark';
 import { challengePending } from '@/lib/api/challenge';
 import { optimizeImage } from '@/lib/optimizeImage';
 import { useViewer, viewerKey } from '@/lib/currentViewer';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useRouter } from '@tanstack/react-router';
 import { Bell, ChevronDown, Search } from 'lucide-react';
 import userThumbnail from '@/assets/user-thumbnail.png';
 import { logoutApi } from '@/lib/api/auth';
-import { getNotNoticeNotificationCount, getV3CurrentUser } from '@/lib/graphql/v3';
+import { notificationCountOptions } from '@/features/notifications/notificationCount';
+import { getV3CurrentUser } from '@/lib/graphql/v3';
 import { AuthModal } from './AuthModal';
 import { trackHeaderScroll } from './headerScroll';
 import styles from './Header.module.css';
@@ -16,6 +17,7 @@ import styles from './Header.module.css';
 type HeaderProps = {
   username?: string | null;
   velogTitle?: string | null;
+  notificationsOpen?: boolean;
 };
 
 function VelogWordmark() {
@@ -50,13 +52,13 @@ export async function logoutSession() {
   }
 }
 
-export function Header({ username, velogTitle }: HeaderProps) {
+export function Header({ username, velogTitle, notificationsOpen }: HeaderProps) {
   const navigate = useNavigate();
   const router = useRouter();
   const [authVisible, setAuthVisible] = useState(false);
   const currentUser = useViewer();
   const queryClient = useQueryClient();
-  const [unreadCount, setUnreadCount] = useState(0);
+  const { data: notNoticedCount } = useQuery(notificationCountOptions(currentUser?.id, notificationsOpen));
   const [menuOpen, setMenuOpen] = useState(false);
   const [revealed, setRevealed] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -65,18 +67,6 @@ export function Header({ username, velogTitle }: HeaderProps) {
   const searchTo = username ? '/search?username=' + encodeURIComponent(username) : '/search';
 
   useEffect(() => trackHeaderScroll(setRevealed), []);
-
-  useEffect(() => {
-    setUnreadCount(0);
-    if (!currentUser) return;
-    let active = true;
-    getNotNoticeNotificationCount()
-      .then((count) => {
-        if (active) setUnreadCount(count);
-      })
-      .catch(() => {});
-    return () => { active = false; };
-  }, [currentUser]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -98,7 +88,7 @@ export function Header({ username, velogTitle }: HeaderProps) {
     }
     await queryClient.cancelQueries({ queryKey: viewerKey });
     queryClient.setQueryData(viewerKey, null);
-    setUnreadCount(0);
+    queryClient.removeQueries({ queryKey: notificationCountOptions(currentUser?.id).queryKey });
     router.clearCache();
     await navigate({ to: '/' });
     await router.invalidate();
@@ -134,8 +124,8 @@ export function Header({ username, velogTitle }: HeaderProps) {
           {currentUser ? (
             <Link to="/notifications" className={styles.iconButton} aria-label="알림">
               <Bell size={21} strokeWidth={1.75} />
-              {unreadCount > 0 && (
-                <span className={styles.badge}>{unreadCount > 99 ? '99+' : unreadCount}</span>
+              {notNoticedCount > 0 && (
+                <span className={styles.badge}>{notNoticedCount > 99 ? '99+' : notNoticedCount}</span>
               )}
             </Link>
           ) : null}

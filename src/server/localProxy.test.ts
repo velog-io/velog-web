@@ -461,11 +461,13 @@ test('web REST routes forward only their declared methods and preflights', async
   const base = 'http://localhost/proxy/v3/api/';
   const routes = {
     GET: ['auth/v3/code/code', 'auth/v3/social/profile', 'auth/v3/social/redirect/github',
-      'comments/v3/id/replies', 'posts/v3/id/history/latest', 'series/v3?username=writer&limit=20&cursor=last'],
+      'comments/v3/id/replies', 'posts/v3/id/history/latest', 'series/v3?username=writer&limit=20&cursor=last',
+      'notifications/v3?limit=20&cursor=last&is_read=false', 'notifications/v3/not-noticed-count'],
     POST: ['auth/v3/sendmail', 'auth/v3/register/local', 'auth/v3/logout', 'auth/v3/social/register',
-      'comments/v3', 'posts/v3/id/history', 'series/v3'],
+      'comments/v3', 'posts/v3/id/history', 'series/v3',
+      'notifications/v3/noticed', 'notifications/v3/read', 'notifications/v3/read-all'],
     PATCH: ['comments/v3/id', 'series/v3/id'],
-    DELETE: ['comments/v3/id', 'series/v3/id', 'posts/v3/id'],
+    DELETE: ['comments/v3/id', 'series/v3/id', 'posts/v3/id', 'notifications/v3'],
   };
   for (const [method, paths] of Object.entries(routes)) {
     for (const path of paths) {
@@ -486,7 +488,8 @@ test('web REST routes forward only their declared methods and preflights', async
       expect((await handleLocalProxy(new Request(base + path, { method: 'PUT' }))).status).toBe(405);
     }
   }
-  for (const path of ['tags/v3', 'auth/v3/unknown', 'series/v3/id/more', 'posts/v3/id/view', 'comments/v3/id/edit']) {
+  for (const path of ['tags/v3', 'auth/v3/unknown', 'series/v3/id/more', 'posts/v3/id/view', 'comments/v3/id/edit',
+    'notifications/v3/unknown']) {
     expect((await handleLocalProxy(new Request(base + path))).status).toBe(404);
   }
 });

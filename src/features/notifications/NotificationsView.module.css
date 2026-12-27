@@ -61,6 +61,24 @@
   text-decoration: underline;
 }
 
+.moreButton {
+  display: block;
+  margin: 1.5rem auto 0;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--border3);
+  border-radius: 4px;
+  background: var(--bg-element1);
+  color: var(--text1);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.moreButton:disabled,
+.actionBtn:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
 .list {
   display: flex;
   flex-direction: column;

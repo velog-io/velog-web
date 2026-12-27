@@ -62,28 +62,6 @@ export type UserTagsResult = {
   posts_count: number;
 };
 
-// The notifications query returns the action payload directly, without the mutation's type wrapper.
-export type NotificationAction = {
-  actor_display_name?: string;
-  actor_thumbnail?: string | null;
-  actor_username?: string;
-  post_title?: string;
-  post_url_slug?: string;
-  post_writer_username?: string;
-  comment_text?: string;
-  reply_comment_text?: string;
-};
-
-export type NotificationItem = {
-  id: string;
-  type: 'comment' | 'commentReply' | 'postLike' | 'follow';
-  action: NotificationAction | null;
-  actor_id: string | null;
-  action_id: string | null;
-  is_read: boolean;
-  created_at: string;
-};
-
 export type V3CurrentUser = {
   id: string;
   username: string;
@@ -319,44 +297,6 @@ export const FOLLOW_USER = `
 export const UNFOLLOW_USER = `
   mutation unfollow($input: UnfollowInput!) {
     unfollow(input: $input)
-  }
-`;
-
-export const GET_NOTIFICATIONS = `
-  query notification($input: NotificationsInput!) {
-    notifications(input: $input) {
-      id
-      type
-      action
-      actor_id
-      action_id
-      is_read
-      created_at
-    }
-  }
-`;
-
-export const GET_NOT_NOTICE_NOTIFICATION_COUNT = `
-  query notNoticeNotificationCount {
-    notNoticeNotificationCount
-  }
-`;
-
-export const READ_NOTIFICATION = `
-  mutation readNotication($input: ReadNotificationInput!) {
-    readNotification(input: $input)
-  }
-`;
-
-export const READ_ALL_NOTIFICATIONS = `
-  mutation readAllNotifications {
-    readAllNotifications
-  }
-`;
-
-export const REMOVE_ALL_NOTIFICATIONS = `
-  mutation removeAllNotifications {
-    removeAllNotifications
   }
 `;
 
@@ -656,51 +596,6 @@ export async function unfollowUser(followingUserId: string, cookieHeader?: strin
     cookieHeader,
   });
   return Boolean(data.unfollow);
-}
-
-export async function getNotifications(
-  input: { is_read?: boolean },
-  cookieHeader?: string,
-): Promise<NotificationItem[]> {
-  const data = await graphqlFetch<{ notifications: NotificationItem[] | null }>({
-    query: GET_NOTIFICATIONS,
-    variables: { input: { is_read: input.is_read } },
-    cookieHeader,
-  });
-  return data.notifications ?? [];
-}
-
-export async function getNotNoticeNotificationCount(cookieHeader?: string): Promise<number> {
-  const data = await graphqlFetch<{ notNoticeNotificationCount: number | null }>({
-    query: GET_NOT_NOTICE_NOTIFICATION_COUNT,
-    cookieHeader,
-  });
-  return data.notNoticeNotificationCount ?? 0;
-}
-
-export async function readNotification(notificationIds: string[], cookieHeader?: string): Promise<boolean> {
-  const data = await graphqlFetch<{ readNotification: boolean }>({
-    query: READ_NOTIFICATION,
-    variables: { input: { notification_ids: notificationIds } },
-    cookieHeader,
-  });
-  return Boolean(data.readNotification);
-}
-
-export async function readAllNotifications(cookieHeader?: string): Promise<boolean> {
-  const data = await graphqlFetch<{ readAllNotifications: boolean }>({
-    query: READ_ALL_NOTIFICATIONS,
-    cookieHeader,
-  });
-  return Boolean(data.readAllNotifications);
-}
-
-export async function removeAllNotifications(cookieHeader?: string): Promise<boolean> {
-  const data = await graphqlFetch<{ removeAllNotifications: boolean }>({
-    query: REMOVE_ALL_NOTIFICATIONS,
-    cookieHeader,
-  });
-  return Boolean(data.removeAllNotifications);
 }
 
 export async function getV3CurrentUser(cookieHeader?: string): Promise<V3CurrentUser | null> {

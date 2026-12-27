@@ -1,7 +1,9 @@
-import { expect, test } from 'bun:test';
+import { afterEach, expect, test } from 'bun:test';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { renderToString } from 'react-dom/server';
-import type { NotificationItem } from '@/lib/graphql/v3';
+import { AppProviders } from '@/providers/AppProviders';
+import { getNotifications, type NotificationItem } from '@/lib/api/notifications';
+import { updateNotificationList, type NotificationFilter } from './notificationList';
 import { NotificationsView } from './NotificationsView';
 
 const base = {
@@ -13,10 +15,17 @@ const base = {
 const actor = { actor_display_name: '봄', actor_username: 'spring', actor_thumbnail: '/spring.png' };
 const post = { ...actor, post_writer_username: 'writer', post_url_slug: 'hello' };
 
-async function renderNotifications(items: NotificationItem[]) {
+const originalFetch = globalThis.fetch;
+afterEach(() => { globalThis.fetch = originalFetch; });
+
+async function renderNotifications(items: NotificationItem[], next: string | null = null, filter: NotificationFilter = 'all') {
   const router = createRouter({
     routeTree: createRootRoute({
-      component: () => <NotificationsView filter="all" initialItems={items} />,
+      component: () => (
+        <AppProviders initialViewer={null}>
+          <NotificationsView filter={filter} firstPage={{ items, next }} />
+        </AppProviders>
+      ),
     }),
     history: createMemoryHistory({ initialEntries: ['/notifications'] }),
   });
@@ -46,4 +55,69 @@ test('renders flat v3 actions with the actor, notification details and destinati
 test('keeps the generic message when action data is missing', async () => {
   const html = await renderNotifications([{ ...base, id: '1', type: 'comment', action: null }]);
   expect(html).toContain('새로운 알림이 도착했습니다.');
+});
+
+const pageItems = Array.from({ length: 20 }, (_, i): NotificationItem => ({
+  ...base, id: String(i + 1), type: 'follow', action: actor,
+}));
+
+test('continues from the raw unread page boundary after reading the last row and stops on a short page', async () => {
+  const requests: string[] = [];
+  globalThis.fetch = (async (url, init) => {
+    requests.push(String(url));
+    expect(init?.method).toBe('GET');
+    if (requests.length === 1) {
+      expect(new Headers(init?.headers).get('Cookie')).toBe('access_token=test');
+      return Response.json(pageItems);
+    }
+    return Response.json([{ ...pageItems[0], id: '21' }]);
+  }) as typeof fetch;
+
+  const first = await getNotifications({ cookieHeader: 'access_token=test', isRead: false });
+  expect(first.next).toBe('20');
+  const updated = updateNotificationList(first, 'unread', { type: 'read', id: '20' });
+  expect(updated.items).toEqual(pageItems.slice(0, 19));
+  expect(await renderNotifications(updated.items, updated.next, 'unread')).toContain('더 보기');
+
+  const second = await getNotifications({ cursor: updated.next, isRead: false });
+  expect(requests).toEqual([
+    'https://v3.velog.io/api/notifications/v3?limit=20&is_read=false',
+    'https://v3.velog.io/api/notifications/v3?limit=20&cursor=20&is_read=false',
+  ]);
+  expect(second.next).toBeNull();
+  const html = await renderNotifications([...updated.items, ...second.items], second.next, 'unread');
+  expect(html.match(/팔로우했습니다/g)).toHaveLength(20);
+  expect(html).not.toContain('더 보기');
+});
+
+test('the all tab omits is_read and an empty page after a full page ends pagination', async () => {
+  globalThis.fetch = (async (url) => {
+    expect(String(url)).toBe('https://v3.velog.io/api/notifications/v3?limit=20');
+    return Response.json(pageItems);
+  }) as typeof fetch;
+  const first = await getNotifications();
+  expect(await renderNotifications(first.items, first.next)).toContain('더 보기');
+  globalThis.fetch = (async (url) => {
+    expect(String(url)).toBe('https://v3.velog.io/api/notifications/v3?limit=20&cursor=20');
+    return Response.json([]);
+  }) as typeof fetch;
+  expect(await getNotifications({ cursor: first.next })).toEqual({ items: [], next: null });
+});
+
+test('bulk changes cover all loaded pages and retain a cursor only for read-all on the all tab', async () => {
+  const items = [...pageItems, ...pageItems.map(item => ({ ...item, id: 'next-' + item.id }))];
+  const list = { items, next: 'next-20' };
+  const read = updateNotificationList(list, 'all', { type: 'read', id: 'next-1' });
+  expect(read.items.filter(item => item.is_read).map(item => item.id)).toEqual(['next-1']);
+  const allRead = updateNotificationList(read, 'all', { type: 'read-all' });
+  expect(allRead.items).toEqual(items.map(item => ({ ...item, is_read: true })));
+  expect(allRead.next).toBe(list.next);
+
+  const empty = { items: [], next: null };
+  expect(updateNotificationList(list, 'unread', { type: 'read-all' })).toEqual(empty);
+  expect(updateNotificationList(list, 'unread', { type: 'remove-all' })).toEqual(empty);
+  expect(updateNotificationList(allRead, 'all', { type: 'remove-all' })).toEqual(empty);
+  const html = await renderNotifications([], null, 'unread');
+  expect(html).toContain('읽지 않은 알림이 없습니다.');
+  expect(html).not.toContain('더 보기');
 });
