@@ -71,6 +71,10 @@ export function observeHeadings(
   let frame = 0;
 
   const update = () => {
+    // A scroll event from the previous correction can arrive after the next image
+    // grows, before ResizeObserver runs. Reconcile before replacing the anchor.
+    const shift = anchorShift(anchor, window.scrollY);
+    if (shift) window.scrollBy(0, shift);
     const current = currentHeading(elements, offset);
     anchor = readingAnchor(current, images, window.scrollY);
     if (percent?.offsetWidth && body) {
@@ -85,8 +89,6 @@ export function observeHeadings(
   };
 
   const measure = () => {
-    const shift = anchorShift(anchor, window.scrollY);
-    if (shift) window.scrollBy(0, shift);
     if (!elements[0]?.isConnected) {
       elements = headings.flatMap(({ id }) => document.getElementById(id) ?? []);
     }
