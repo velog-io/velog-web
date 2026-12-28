@@ -20,11 +20,6 @@ export type TrendingWriter = {
   }>;
 };
 
-export type SearchPostsResult = {
-  count: number;
-  posts: PartialPost[];
-};
-
 export type UserFollowInfo = {
   id: string;
   username: string;
@@ -143,41 +138,6 @@ export const TRENDING_WRITERS = `
       posts {
         title
         url_slug
-      }
-    }
-  }
-`;
-
-// Some published posts have a null updated_at even though the schema marks it
-// non-null, and selecting it fails the whole searchPosts response.
-const SEARCH_POST_FIELDS = `
-  id
-  title
-  short_description
-  thumbnail
-  likes
-  user {
-    id
-    username
-    profile {
-      id
-      thumbnail
-      display_name
-    }
-  }
-  url_slug
-  released_at
-  is_private
-  comments_count
-  tags
-`;
-
-export const SEARCH_POSTS = `
-  query searchPosts($input: GetSearchPostsInput!) {
-    searchPosts(input: $input) {
-      count
-      posts {
-        ${SEARCH_POST_FIELDS}
       }
     }
   }
@@ -443,34 +403,6 @@ export async function getTrendingWriters(
     cookieHeader,
   });
   return data.trendingWriters ?? [];
-}
-
-export async function searchPosts(
-  input: { keyword: string; username?: string; offset?: number; limit?: number },
-  cookieHeader?: string,
-): Promise<SearchPostsResult> {
-  const data = await graphqlFetch<{
-    searchPosts: { count: number; posts: Array<PartialPost & { updated_at?: string | null }> } | null;
-  }>({
-    query: SEARCH_POSTS,
-    variables: {
-      input: {
-        keyword: input.keyword,
-        username: input.username || undefined,
-        offset: input.offset ?? 0,
-        limit: input.limit ?? 20,
-      },
-    },
-    cookieHeader,
-  });
-  const result = data.searchPosts ?? { count: 0, posts: [] };
-  return {
-    count: result.count,
-    posts: result.posts.map((post) => ({
-      ...post,
-      updated_at: post.updated_at || post.released_at,
-    })),
-  };
 }
 
 export async function getUserPosts(

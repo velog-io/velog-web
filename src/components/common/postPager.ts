@@ -6,6 +6,8 @@ export type PostPage<Key> = {
   posts: PartialPost[];
   next: Key | null;
   total?: number;
+  // Search may filter every hit on a page after checking visibility.
+  continueOnEmpty?: boolean;
 };
 
 export function cursorPage(posts: PartialPost[]): PostPage<string> {
@@ -55,7 +57,7 @@ export function createPostPager<Key extends string | number>(initial: PostPage<K
         const added = unique(page.posts);
         update({
           posts: state.posts.concat(added),
-          next: added.length && page.next !== key ? page.next : null,
+          next: (added.length || page.continueOnEmpty) && page.next !== key ? page.next : null,
           total: page.total ?? state.total,
           status: 'idle',
         });

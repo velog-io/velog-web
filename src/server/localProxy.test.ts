@@ -461,6 +461,7 @@ test('web REST routes forward only their declared methods and preflights', async
   const base = 'http://localhost/proxy/v3/api/';
   const routes = {
     GET: ['auth/v3/code/code', 'auth/v3/social/profile', 'auth/v3/social/redirect/github',
+      'posts/v3/search?keyword=react&sort=latest&cursor=next',
       'comments/v3/id/replies', 'posts/v3/id/history/latest', 'series/v3?username=writer&limit=20&cursor=last',
       'notifications/v3?limit=20&cursor=last&is_read=false', 'notifications/v3/not-noticed-count'],
     POST: ['auth/v3/sendmail', 'auth/v3/register/local', 'auth/v3/logout', 'auth/v3/social/register',
