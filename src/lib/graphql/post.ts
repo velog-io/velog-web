@@ -44,6 +44,7 @@ export const READ_POST = `
         id
         username
         is_followed
+        is_trusted_writer
         profile {
           id
           display_name

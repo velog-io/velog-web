@@ -25,7 +25,7 @@ export type TocHeading = {
 const previewBlocks = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'li', 'tr', 'pre', 'hr', 'div']);
 
 // Reserve foreign elements and inline layout styles for generated math.
-function restrictAuthorMarkup({ preview }: { preview: boolean }) {
+function restrictAuthorMarkup({ preview, nofollowLinks }: { preview: boolean; nofollowLinks: boolean }) {
   return (tree: Root) => {
     visit(tree, 'element', (node, index, parent) => {
       if (parent && index !== undefined && katexWhitelist.tags.includes(node.tagName)) {
@@ -35,6 +35,10 @@ function restrictAuthorMarkup({ preview }: { preview: boolean }) {
       // Reference-style images resolve only after Markdown parsing.
       if (node.tagName === 'img' && typeof node.properties.src === 'string') {
         node.properties.src = optimizeImage(node.properties.src);
+      }
+      if (nofollowLinks && node.tagName === 'a' && node.properties.href) {
+        const rel = Array.isArray(node.properties.rel) ? node.properties.rel : [];
+        node.properties.rel = ['ugc', 'nofollow', ...rel.filter(token => !/^(ugc|nofollow)$/i.test(String(token)))];
       }
       delete node.properties.style;
       if (preview) {
@@ -170,7 +174,7 @@ export function sanitizeMarkdownHtml(html: string, preview = false): string {
 
 export async function renderMarkdown(
   markdown: string,
-  { preview = false } = {},
+  { preview = false, nofollowLinks = false } = {},
 ): Promise<{ html: string; headings: TocHeading[] }> {
   const file = await unified()
     .use(remarkParse)
@@ -181,7 +185,7 @@ export async function renderMarkdown(
     .use(prismPlugin)
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(rehypeRaw)
-    .use(restrictAuthorMarkup, { preview })
+    .use(restrictAuthorMarkup, { preview, nofollowLinks })
     .use(rehypeSlug)
     .use(rehypeKatex)
     .use(rehypeStringify, { allowDangerousHtml: true })

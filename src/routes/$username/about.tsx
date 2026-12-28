@@ -28,7 +28,9 @@ const fetchUserAboutSSR = createServerFn({ method: 'GET' })
       requestViewer(getRequest()).catch(() => null),
     ]);
     const markdown = aboutData?.about ?? '';
-    const { html } = markdown ? await renderMarkdown(markdown) : { html: '' };
+    const { html } = markdown
+      ? await renderMarkdown(markdown, { nofollowLinks: userInfo.is_trusted_writer === false })
+      : { html: '' };
     const isOwner = Boolean(currentUser && currentUser.username === username);
     return { username, userInfo, config, markdown, html, isOwner };
   });
@@ -45,10 +47,19 @@ function UserAboutRoute() {
   const { username, userInfo, config, markdown, html, isOwner } = Route.useLoaderData();
   return (
     <div>
-      <Header username={username} velogTitle={config?.title} />
+      <Header
+        username={username}
+        velogTitle={config?.title}
+        isTrustedWriter={userInfo.is_trusted_writer}
+      />
       <main className={styles.container}>
         <UserProfileHeader username={username} userInfo={userInfo} activeTab="about" />
-        <VelogAboutView initialMarkdown={markdown} initialHtml={html} isOwner={isOwner} />
+        <VelogAboutView
+          initialMarkdown={markdown}
+          initialHtml={html}
+          isOwner={isOwner}
+          nofollowLinks={userInfo.is_trusted_writer === false}
+        />
       </main>
     </div>
   );
