@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { renderMarkdown } from './renderMarkdown';
 
 describe('renderMarkdown', () => {
@@ -98,6 +98,21 @@ $$
 
     expect(html).toContain('katex');
     expect(html).toMatch(/E\s*=\s*mc/);
+  });
+
+  test('SSR skips KaTeX Unicode and font warnings while preserving other warnings', async () => {
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const { html } = await renderMarkdown('$가 ➝\uFE0E 나$');
+      expect(html).toContain('class="katex"');
+      expect(html).toContain('➝');
+      expect(warn).not.toHaveBeenCalled();
+
+      await renderMarkdown('$a%$');
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('[commentAtEnd]'));
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   test('converts Velog youtube embed syntax into a safe iframe', async () => {

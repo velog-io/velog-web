@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import { fileURLToPath } from 'node:url';
 import { DEMO_POST } from '../lib/graphql/demoPost';
 import { handleRequest, serverConfig, productionOptions } from '../../server';
+import serverEntry from '../server';
 import { createMemoryRateLimitStore } from './rateLimit';
 import type { SsrCacheStore } from './ssrCache';
 import { PASS_COOKIE_NAME, signPassCookie, userAgentFingerprint } from './turnstileGate';
@@ -15,6 +16,37 @@ test('proxy mode defaults to loopback and honors explicit HOST', () => {
   expect(serverConfig({}).hostname).toBe('0.0.0.0');
   expect(serverConfig({ VELOG_LOCAL_PROXY: '1' }).hostname).toBe('127.0.0.1');
   expect(serverConfig({ VELOG_LOCAL_PROXY: '1', HOST: 'localhost' }).hostname).toBe('localhost');
+});
+
+test('Start handles client disconnects before its default 500 error logger', async () => {
+  const controller = new AbortController();
+  const request = direct('/demo/post', { signal: controller.signal });
+  controller.abort(new DOMException('The connection was closed.', 'AbortError'));
+  const response = await serverEntry.fetch(request);
+  expect(response.status).toBe(499);
+  expect(response.headers.get('Cache-Control')).toBe('no-store');
+});
+
+test('SSR compression only handles cancellation from the current request', async () => {
+  const render = (disconnected: boolean) => {
+    const controller = new AbortController();
+    const request = direct('/demo/post', { signal: controller.signal, headers: { 'Accept-Encoding': 'gzip' } });
+    const ssr = {
+      async fetch() {
+        const body = new ReadableStream({
+          pull(stream) {
+            controller.abort();
+            stream.error(disconnected ? request.signal.reason : new DOMException('Upstream failed', 'AbortError'));
+          },
+        });
+        return new Response(body, { headers: { 'Content-Type': 'text/html' } });
+      },
+    };
+    return handleRequest(request, false, ssr, { env: {} });
+  };
+
+  expect((await render(true)).status).toBe(499);
+  await expect(render(false)).rejects.toThrow('Upstream failed');
 });
 
 test('old subscriptions and email links redirect without forwarding query strings or rendering HTML', async () => {
