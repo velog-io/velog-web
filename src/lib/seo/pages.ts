@@ -7,9 +7,10 @@ import { canonicalPath, deriveDescription, extractSameAs, pageHead, schema, SITE
 type Item = { name: string; url: string };
 
 export function breadcrumbs(...items: Item[]) {
+  const trail = [{ name: 'Home', url: SITE + '/' }, ...items.filter(item => item.name?.trim())];
   return {
     '@context': schema, '@type': 'BreadcrumbList',
-    itemListElement: [{ name: 'Home', url: SITE + '/' }, ...items].map(({ name, url }, i) => ({
+    itemListElement: trail.map(({ name, url }, i) => ({
       '@type': 'ListItem', position: i + 1, name, item: url,
     })),
   };
