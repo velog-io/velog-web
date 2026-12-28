@@ -23,6 +23,8 @@ export type TocHeading = {
 };
 
 const previewBlocks = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'li', 'tr', 'pre', 'hr', 'div']);
+const isSSR = import.meta.env.SSR ?? typeof window === 'undefined';
+const ignoredSsrMathWarnings = new Set(['unicodeTextInMathMode', 'unknownSymbol', 'symbolNotInFont']);
 
 // Reserve foreign elements and inline layout styles for generated math.
 function restrictAuthorMarkup({ preview, nofollowLinks }: { preview: boolean; nofollowLinks: boolean }) {
@@ -187,7 +189,11 @@ export async function renderMarkdown(
     .use(rehypeRaw)
     .use(restrictAuthorMarkup, { preview, nofollowLinks })
     .use(rehypeSlug)
-    .use(rehypeKatex)
+    .use(rehypeKatex, {
+      strict(code) {
+        return isSSR && ignoredSsrMathWarnings.has(code) ? 'ignore' : 'warn';
+      },
+    })
     .use(rehypeStringify, { allowDangerousHtml: true })
     .process(optimizeImagesFromPost(markdown));
 
