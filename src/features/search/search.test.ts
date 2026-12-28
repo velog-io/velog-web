@@ -78,3 +78,26 @@ test.skipIf(!existsSync(serverEntry))('SSR distinguishes empty results from retr
     if (status === 503) expect(response.headers.get('cache-control')).toContain('no-store');
   }
 });
+
+test.skipIf(!existsSync(serverEntry))('SSR highlights escaped search cards and prioritizes a matching tag', async () => {
+  const { default: handler } = await import(serverEntry);
+  const post = {
+    ...DEMO_POST, title: 'Recat <b>기초</b>', thumbnail: null,
+    short_description: '첫 문장이 길어도 '.repeat(8) + 'React 예시',
+    tags: ['JavaScript', 'Web', 'React'],
+  };
+  globalThis.fetch = (async _url => Response.json({
+    count: 2, posts: [post, { ...post, id: 'two', thumbnail: 'https://example.org/thumbnail.jpg' }],
+    next_cursor: null,
+  })) as typeof fetch;
+  const response = await handler.fetch(new Request('http://localhost/search?q=react'));
+  const html = await response.text();
+  const cards = html.match(/<article\b.*?<\/article>/gs) ?? [];
+  expect(cards).toHaveLength(2);
+  expect(cards[0]).toContain('<mark>Recat</mark> &lt;b&gt;기초&lt;/b&gt;');
+  expect(cards[0]).toMatch(/<p>….*<mark>React<\/mark> 예시<\/p>/);
+  expect(cards[0]).toContain('href="/tags/React"');
+  expect(cards[0]).toContain('#<mark>React</mark>');
+  expect(cards[0]).toContain('placeholder');
+  expect(cards[1]).toContain('src="https://example.org/thumbnail.jpg"');
+});

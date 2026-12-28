@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { Search, X } from 'lucide-react';
-import { FlatPostList } from '@/components/common/FlatPostList';
 import { usePostPagination } from '@/components/common/PostPagination';
 import { ArrowDropDownIcon } from '@/features/home/HomeTabIcons';
 import { searchPosts, type SearchSort } from '@/lib/api/posts';
 import { useViewer } from '@/lib/currentViewer';
 import { searchParams, searchSort, type SearchParams } from './search';
+import { SearchResults } from './SearchResults';
 import styles from './SearchView.module.css';
 
 type SearchPage = Awaited<ReturnType<typeof searchPosts>>;
@@ -146,7 +146,7 @@ export function SearchView({ initial, ...committed }: SearchViewProps) {
             <div className={styles.empty}>검색 결과가 없습니다.</div>
           ) : (
             <>
-              <FlatPostList key={listKey} posts={posts} loading={loading || !data} hideUser={!!username} />
+              <SearchResults key={listKey} query={q} posts={posts} loading={loading || !data} hideUser={!!username} />
               {pagination}
             </>
           )}
