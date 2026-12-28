@@ -104,7 +104,9 @@ describe('request pipeline order', () => {
       headers: [['Content-Type', 'text/html'], ['X-Robots-Tag', 'nofollow'],
         ['Set-Cookie', 'a=1'], ['Set-Cookie', 'b=2']],
     }) };
-    const get = (path: string) => handleRequest(new Request('https://canary.velog.io' + path), false, ssr, { env: {} });
+    const get = (path: string) => handleRequest(new Request('https://canary.velog.io' + path), false, ssr, {
+      env: {}, geo: { getSitemaps: async () => ['https://velog.io/sitemap/general.xml'] },
+    });
     const home = await get('/');
     expect(home.headers.get('X-Robots-Tag')).toBe('nofollow, noindex');
     expect(home.headers.getSetCookie()).toEqual(['a=1', 'b=2']);

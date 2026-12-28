@@ -1,13 +1,17 @@
 import { getPostBySlug } from '../lib/graphql/post';
 import type { Post } from '../lib/graphql/types';
 import { canonicalPath, deriveDescription } from '../lib/seo/geo';
+import { createSitemapList, sitemapCacheControl } from './sitemap';
 import { isPostDetailPath } from './turnstileGate';
 
 export type GeoOptions = {
   fetchPost?: (username: string, urlSlug: string) => Promise<Post | null>;
+  getSitemaps?: () => Promise<string[]>;
 };
 
-const robots = `User-agent: *
+const cachedSitemaps = createSitemapList();
+
+const robots = (sitemaps: string[]) => `User-agent: *
 Allow: /
 Disallow: /write
 Disallow: /saves
@@ -25,7 +29,7 @@ Disallow: /proxy/
 Disallow: /demo/
 Disallow: /success
 
-Sitemap: https://velog.io/sitemap/sitemap.xml
+${sitemaps.map(url => 'Sitemap: ' + url).join('\n')}
 # llms.txt: https://velog.io/llms.txt
 `;
 
@@ -63,15 +67,17 @@ const llms = `# velog
 - [Privacy policy](https://velog.io/policy/privacy)
 `;
 
-export function discoveryResponse(method: string, path: string): Response | null {
+export async function discoveryResponse(
+  method: string, path: string, { getSitemaps = cachedSitemaps }: GeoOptions = {},
+): Promise<Response | null> {
   if (method !== 'GET' && method !== 'HEAD') return null;
   if (path !== '/robots.txt' && path !== '/llms.txt') return null;
-  const body = path === '/robots.txt' ? robots : llms;
+  const body = path === '/robots.txt' ? robots(await getSitemaps()) : llms;
   return new Response(method === 'HEAD' ? null : body, {
     headers: {
       'Content-Type': path === '/robots.txt' ? 'text/plain; charset=utf-8' : 'text/markdown; charset=utf-8',
       'Content-Length': String(Buffer.byteLength(body)),
-      'Cache-Control': 'public, max-age=3600',
+      'Cache-Control': path === '/robots.txt' ? sitemapCacheControl() : 'public, max-age=3600',
     },
   });
 }

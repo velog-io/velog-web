@@ -3,6 +3,7 @@ import { handleRequest } from '../../server';
 import { buildPostHead } from '../features/post/postMeta';
 import { DEMO_POST } from '../lib/graphql/demoPost';
 import { prefersMarkdown } from './geoEndpoints';
+import { createSitemapList } from './sitemap';
 
 const ssr = { fetch: async () => { throw Error('Unexpected SSR'); } };
 const post = {
@@ -13,16 +14,20 @@ const post = {
 };
 
 test('discovery documents bypass enforced Turnstile and SSR for GET and HEAD', async () => {
+  const fetchList = mock(async () => Response.json({ sitemaps: [
+    'https://velog.io/sitemap/general.xml', 'https://velog.io/sitemap/posts-7days.xml',
+  ] }));
+  const geo = { getSitemaps: createSitemapList(fetchList) };
   const env = { TURNSTILE_GATE_MODE: 'enforce', TURNSTILE_GATE_SECRET: 'secret', TURNSTILE_GATE_SECRET_KEY: 'key',
     TURNSTILE_GATE_SITE_KEY: 'site', TURNSTILE_GATE_COUNTRIES: '*' };
   for (const path of ['/robots.txt', '/llms.txt']) {
     const robots = path === '/robots.txt';
     for (const method of ['GET', 'HEAD']) {
       const request = new Request('https://velog.io' + path, { method });
-      const res = await handleRequest(request, false, ssr, { env });
+      const res = await handleRequest(request, false, ssr, { env, geo });
       expect(res.status).toBe(200);
       expect(res.headers.get('content-type')).toBe(robots ? 'text/plain; charset=utf-8' : 'text/markdown; charset=utf-8');
-      expect(res.headers.get('cache-control')).toBe('public, max-age=3600');
+      expect(res.headers.get('cache-control')).toBe(robots ? 'public, max-age=300, s-maxage=300' : 'public, max-age=3600');
       expect(res.headers.has('x-velog-cache')).toBe(false);
       if (method === 'HEAD') {
         expect(res.body).toBeNull();
@@ -36,7 +41,9 @@ test('discovery documents bypass enforced Turnstile and SSR for GET and HEAD', a
           'email-change', 'unsubscribe', 'stats', 'post-stats', 'api/', 'proxy/', 'demo/', 'success']) {
           expect(text).toContain('Disallow: /' + route + '\n');
         }
-        expect(text.match(/^Sitemap: .*$/gm)).toEqual(['Sitemap: https://velog.io/sitemap/sitemap.xml']);
+        expect(text.match(/^Sitemap: .*$/gm)).toEqual([
+          'Sitemap: https://velog.io/sitemap/general.xml', 'Sitemap: https://velog.io/sitemap/posts-7days.xml',
+        ]);
         expect(text).toContain('# llms.txt: https://velog.io/llms.txt');
       } else {
         expect(text).toStartWith('# velog\n\n> ');
@@ -54,6 +61,69 @@ test('discovery documents bypass enforced Turnstile and SSR for GET and HEAD', a
       }
     }
   }
+  expect(fetchList).toHaveBeenCalledTimes(1);
+});
+
+test('robots shares a refresh, filters unsafe or duplicate URLs and follows new quarters after 5 minutes', async () => {
+  const base = 'https://velog.io/sitemap/';
+  const general = base + 'general.xml';
+  const quarter = base + 'posts-2026-4Q.xml';
+  const next = base + 'posts-2027-1Q.xml';
+  let now = Date.parse('2026-12-31T14:59:00Z');
+  let sitemaps: unknown[] = [
+    general, 42, null, quarter, general, 'http://velog.io/sitemap/general.xml',
+    'https://velog.io.evil.test/sitemap/general.xml', 'https://user@velog.io/sitemap/general.xml',
+    'https://velog.io:444/sitemap/general.xml', 'https://velog.io/other.xml', '/sitemap/general.xml',
+    base + '../sitemap/general.xml', base + '%67eneral.xml', base + 'posts-2026-5Q.xml',
+    base + 'posts-2026-02-29.xml', general + '?x=1', general + '#frag', general + '\nDisallow: /',
+  ];
+  const fetchList = mock(async (_url: unknown, _init?: RequestInit) => Response.json({ sitemaps }));
+  const geo = { getSitemaps: createSitemapList(fetchList, () => now) };
+  const get = (method = 'GET') => handleRequest(new Request('https://velog.io/robots.txt', { method }), false, ssr, { geo });
+  const [head, first] = await Promise.all([get('HEAD'), get()]);
+  expect(head.body).toBeNull();
+  const body = await first.text();
+  expect(head.headers.get('content-length')).toBe(String(Buffer.byteLength(body)));
+  expect(body.match(/^Sitemap: .*$/gm)).toEqual(['Sitemap: ' + general, 'Sitemap: ' + quarter]);
+  expect(body).not.toContain('Disallow: /\n');
+  expect(fetchList.mock.calls[0][0]).toBe('https://cache.velcdn.com/api/sitemaps');
+  expect(fetchList.mock.calls[0][1]?.redirect).toBe('error');
+  sitemaps = [general, next, quarter];
+  now += 299_999;
+  expect(await (await get()).text()).toBe(body);
+  expect(fetchList).toHaveBeenCalledTimes(1);
+  now++;
+  const updated = await (await get()).text();
+  expect(updated.match(/^Sitemap: .*$/gm)).toEqual([
+    'Sitemap: ' + general, 'Sitemap: ' + next, 'Sitemap: ' + quarter,
+  ]);
+  expect(fetchList).toHaveBeenCalledTimes(2);
+});
+
+test('robots uses the legacy index on cold failure, then retains the last valid list through outages', async () => {
+  const base = 'https://velog.io/sitemap/';
+  let now = 0;
+  let load = async (): Promise<Response> => { throw new Error('offline'); };
+  const geo = { getSitemaps: createSitemapList(() => load(), () => now) };
+  const read = async () => {
+    const response = await handleRequest(new Request('https://velog.io/robots.txt'), false, ssr, { geo });
+    return (await response.text()).match(/^Sitemap: .*$/gm);
+  };
+  expect(await read()).toEqual(['Sitemap: ' + base + 'sitemap.xml']);
+  load = async () => Response.json({ sitemaps: [base + 'general.xml'] });
+  expect(await read()).toEqual(['Sitemap: ' + base + 'general.xml']);
+  now += 300_000;
+  for (const failure of [
+    async () => new Response(null, { status: 503 }), async () => new Response('{'),
+    async () => Response.json({}), async () => Response.json({ sitemaps: [] }),
+    async () => Response.json({ sitemaps: ['https://evil.test/general.xml'] }),
+    async () => { throw new Error('timeout'); },
+  ]) {
+    load = failure;
+    expect(await read()).toEqual(['Sitemap: ' + base + 'general.xml']);
+  }
+  load = async () => Response.json({ sitemaps: [base + 'posts-7days.xml'] });
+  expect(await read()).toEqual(['Sitemap: ' + base + 'posts-7days.xml']);
 });
 
 test('alternate links and negotiated posts round-trip encoded slugs and YAML', async () => {

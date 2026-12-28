@@ -94,6 +94,7 @@ export type HandleRequestOptions = {
   env?: EnvLike;
   cachePurge?: CachePurgeOptions;
   geo?: GeoOptions;
+  sitemap?: { fetchImpl?: FetchLike; now?: () => number };
   turnstile?: TurnstileGateOptions;
   rateLimit?: RateLimitOptions;
   ssrCache?: SsrCacheOptions;
@@ -184,6 +185,14 @@ async function routeRequest(
     });
   }
 
+  // Public XML bypasses bot checks, IP bans and the buffering response compressor.
+  if (decodedPath.startsWith('/sitemap/')) {
+    if (decodedPath !== url.pathname) {
+      return new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    }
+    const path = url.pathname.slice('/sitemap/'.length);
+    return proxySitemap(request, path, options.sitemap?.fetchImpl, options.sitemap?.now?.());
+  }
   const response = await dispatch(request, proxyMode, ssrHandler, options, url, decodedPath);
   return compressResponse(request, response);
 }
@@ -213,13 +222,12 @@ async function dispatch(
   options: HandleRequestOptions, url: URL, decodedPath: string,
 ) {
   const env = options.env ?? process.env;
-  const discovery = discoveryResponse(request.method, decodedPath);
+  const discovery = await discoveryResponse(request.method, decodedPath, options.geo);
   if (discovery) return discovery;
 
   if (decodedPath === '/api/ip') return clientIpResponse(request, env);
 
-  const sitemap = decodedPath.startsWith('/sitemap/');
-  const staticRes = sitemap ? null : tryServeStatic(request, decodedPath);
+  const staticRes = tryServeStatic(request, decodedPath);
   if (staticRes) return staticRes;
   // A different task may already have this chunk during a rolling deployment.
   if (decodedPath.startsWith('/assets/')) {
@@ -268,7 +276,6 @@ async function dispatch(
   if (pageView && request.headers.get('x-velog-pageview') === '1') {
     return new Response(null, { status: 204, headers: { ...limitHeaders, 'Cache-Control': 'private, no-store' } });
   }
-  if (sitemap) return proxySitemap(request, decodedPath.slice('/sitemap/'.length));
 
   const markdown = await markdownResponse(request, url.pathname, options.geo);
   const response = markdown ?? await applySsrCache(request, () => ssrHandler.fetch(request), { ...options.ssrCache, env });

@@ -10,6 +10,7 @@ create_dns_record = false
 # domain_name = "staging.velog.io"
 # dualstack = true
 # alb_ingress_cidrs = ["0.0.0.0/0", "::/0"]
+# moderator_instance_id = "i-REPLACE" # Keep the current ID for rollback. /sitemap/* goes to the web service.
 
 image_tag   = "latest"
 # Pre-create the eight GA4, GeoIP and Turnstile SSM parameters under /<name_prefix>/
