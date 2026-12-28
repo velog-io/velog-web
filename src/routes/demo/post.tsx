@@ -8,7 +8,9 @@ import { DEMO_POST } from '@/lib/graphql/demoPost';
 import { renderMarkdown } from '@/lib/markdown';
 
 const fetchDemoPostSSR = createServerFn({ method: 'GET' }).handler(async () => {
-  const { html, headings } = await renderMarkdown(DEMO_POST.body);
+  const { html, headings } = await renderMarkdown(DEMO_POST.body, {
+    nofollowLinks: DEMO_POST.user.is_trusted_writer === false,
+  });
   const siteUrl = getRequestUrl().origin;
 
   return {
@@ -31,7 +33,11 @@ function DemoPostRoute() {
 
   return (
     <div>
-      <Header username={post.user.username} velogTitle={post.user.velog_config?.title} />
+      <Header
+        username={post.user.username}
+        velogTitle={post.user.velog_config?.title}
+        isTrustedWriter={post.user.is_trusted_writer}
+      />
       <PostViewer post={post} html={html} headings={headings} renderedAt={renderedAt} />
     </div>
   );

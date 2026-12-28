@@ -17,6 +17,7 @@ import styles from './Header.module.css';
 type HeaderProps = {
   username?: string | null;
   velogTitle?: string | null;
+  isTrustedWriter?: boolean;
   notificationsOpen?: boolean;
 };
 

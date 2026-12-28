@@ -35,7 +35,11 @@ function FollowersRoute() {
   const { username, userInfo, config, users } = Route.useLoaderData();
   return (
     <div>
-      <Header username={username} velogTitle={config?.title} />
+      <Header
+        username={username}
+        velogTitle={config?.title}
+        isTrustedWriter={userInfo.is_trusted_writer}
+      />
       <main className={styles.container}>
         <UserProfileHeader username={username} userInfo={userInfo} showTabs={false} />
         <FollowListView title="팔로워" initialUsers={users} />

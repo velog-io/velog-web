@@ -44,13 +44,13 @@ describe('v3 graphql helpers', () => {
   });
 
   test('passes input objects for user and follow queries', async () => {
-    const calls: Array<{ body: { variables?: Record<string, unknown> } }> = [];
+    const calls: Array<{ body: { query: string; variables?: Record<string, unknown> } }> = [];
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
       calls.push({ body: JSON.parse(String(init?.body ?? '{}')) });
       return new Response(
         JSON.stringify({
           data: {
-            user: null,
+            user: { id: 'user-1', username: 'velopert', is_trusted_writer: true },
             follow: true,
             unfollow: true,
           },
@@ -59,10 +59,12 @@ describe('v3 graphql helpers', () => {
       );
     }) as typeof fetch;
 
-    await getUserFollowInfo('velopert');
+    const user = await getUserFollowInfo('velopert');
     const followed = await followUser('user-1');
     const unfollowed = await unfollowUser('user-2');
 
+    expect(user?.is_trusted_writer).toBe(true);
+    expect(calls[0]?.body.query).toMatch(/\buser\(input: \$input\)\s*\{[^{}]*\bis_trusted_writer\b/);
     expect(calls[0]?.body.variables).toEqual({ input: { username: 'velopert' } });
     expect(calls[1]?.body.variables).toEqual({ input: { followingUserId: 'user-1' } });
     expect(followed).toBe(true);

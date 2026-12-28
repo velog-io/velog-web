@@ -8,9 +8,10 @@ export type VelogAboutViewProps = {
   initialMarkdown: string;
   initialHtml: string;
   isOwner: boolean;
+  nofollowLinks?: boolean;
 };
 
-export function VelogAboutView({ initialMarkdown, initialHtml, isOwner }: VelogAboutViewProps) {
+export function VelogAboutView({ initialMarkdown, initialHtml, isOwner, nofollowLinks }: VelogAboutViewProps) {
   const [editing, setEditing] = useState(false);
   const [markdown, setMarkdown] = useState(initialMarkdown);
   const [html, setHtml] = useState(initialHtml);
@@ -20,7 +21,7 @@ export function VelogAboutView({ initialMarkdown, initialHtml, isOwner }: VelogA
     setSaving(true);
     try {
       const saved = await updateAbout(markdown);
-      const rendered = await renderMarkdown(saved);
+      const rendered = await renderMarkdown(saved, { nofollowLinks });
       setMarkdown(saved);
       setHtml(rendered.html);
       setEditing(false);

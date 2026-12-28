@@ -9,6 +9,7 @@ export type ProfileLinks = {
 export type PostUser = {
   id: string;
   username: string;
+  is_trusted_writer: boolean;
   is_followed?: boolean;
   profile: {
     id: string;
@@ -106,7 +107,7 @@ export type PartialPost = {
   title: string;
   short_description: string;
   thumbnail: string | null;
-  user: PostUser;
+  user: Omit<PostUser, 'is_trusted_writer'>;
   url_slug: string;
   is_private: boolean;
   released_at: string;

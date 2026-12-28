@@ -64,7 +64,11 @@ function PostRoute() {
 
   return (
     <div>
-      <Header username={post.user.username} velogTitle={post.user.velog_config?.title} />
+      <Header
+        username={post.user.username}
+        velogTitle={post.user.velog_config?.title}
+        isTrustedWriter={post.user.is_trusted_writer}
+      />
       <PostViewer enableAds post={post} html={html} headings={headings} renderedAt={renderedAt} />
     </div>
   );
