@@ -63,6 +63,32 @@ test('article falls back to first tag and publication date without a series or e
   expect(JSON.parse(head.scripts[1].children).itemListElement).toHaveLength(3);
 });
 
+test('untitled posts keep only the named ancestors in the breadcrumb trail', () => {
+  for (const series of [null, post.series]) {
+    const head = buildPostHead({ ...post, title: '', series });
+    const [article, trail] = head.scripts.map(script => JSON.parse(script.children));
+    expect(article.headline).toBeUndefined();
+    expect(trail.itemListElement).toMatchObject([
+      { position: 1, name: 'Home' },
+      { position: 2, name: '@velopert', item: 'https://velog.io/@velopert/posts' },
+      ...(series ? [{ position: 3, name: 'Basics', item: article.isPartOf.url }] : []),
+    ]);
+  }
+});
+
+test('an unnamed series leaves no gap in the breadcrumb positions', () => {
+  for (const name of ['', ' \t ']) {
+    const head = buildPostHead({ ...post, series: { ...post.series, name } });
+    const [article, trail] = head.scripts.map(script => JSON.parse(script.children));
+    expect(trail.itemListElement).toMatchObject([
+      { position: 1, name: 'Home' }, { position: 2, name: '@velopert' },
+      { position: 3, name: post.title, item: url },
+    ]);
+    expect(article.isPartOf).toBeUndefined();
+    expect(article.articleSection).toBe('C#');
+  }
+});
+
 test('shared previews use the public canonical and escape spaces in legacy thumbnails', () => {
   const head = buildPostHead({ ...post, thumbnail: 'https://images.velog.io/Group 9.png' }, 'https://canary.velog.io');
   const image = 'https://velog.velcdn.com/Group%209.png';

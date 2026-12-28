@@ -120,6 +120,16 @@ test('series with no public posts opt out of indexing', () => {
   }
 });
 
+test('a whitespace-only series name is omitted from the series page breadcrumbs', () => {
+  const head = seriesHead({
+    id: '1', name: '  ', user: DEMO_POST.user, series_posts: [{ id: '1', index: 0, post: DEMO_POST }],
+  }, 'intro');
+  expect(schemas(head)[1].itemListElement).toMatchObject([
+    { position: 1, name: 'Home' }, { position: 2, name: '@velopert' },
+    { position: 3, name: '시리즈', item: 'https://velog.io/@velopert/series' },
+  ]);
+});
+
 test('series and tag collections list only public items with canonical URLs and breadcrumbs', () => {
   const series = seriesHead({
     id: '1', name: 'Intro', user: DEMO_POST.user,

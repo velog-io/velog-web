@@ -33,16 +33,16 @@ export function buildPostHead(post: Post, _siteUrl?: string) {
 
   const author = person(user.username, user);
   const modified = post.updated_at || post.released_at;
-  const seriesItem = series ? {
+  const seriesItem = series?.name?.trim() ? {
     name: series.name, url: canonicalPath(profile.name, 'series', series.url_slug),
   } : undefined;
   const article = {
     '@context': schema, '@type': 'BlogPosting', '@id': url + '#article',
     mainEntityOfPage: { '@type': 'WebPage', '@id': url },
-    headline: title, description, image,
+    headline: title?.trim() || undefined, description, image,
     datePublished: post.released_at, dateModified: modified,
     inLanguage: detectLanguage(title + ' ' + post.body), wordCount: estimateWordCount(post.body),
-    keywords: tags, articleSection: series?.name || tags[0],
+    keywords: tags, articleSection: seriesItem?.name || tags[0],
     isPartOf: seriesItem && { '@type': 'CreativeWorkSeries', ...seriesItem },
     author, publisher: organization,
     interactionStatistic: [
