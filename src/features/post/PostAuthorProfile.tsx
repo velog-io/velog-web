@@ -34,6 +34,7 @@ function Avatar({ src, name }: { src: string | null; name: string }) {
 
 export function PostAuthorProfile({ user, followed, onToggleFollow, followPending }: PostAuthorProfileProps) {
   const links = user.profile.profile_links ?? {};
+  const socialRel = user.is_trusted_writer === false ? 'ugc nofollow noreferrer' : 'noreferrer';
   const displayName = user.profile.display_name || user.username;
   const profileUrl = `/@${user.username}/posts`;
   const [hovering, setHovering] = useState(false);
@@ -69,12 +70,12 @@ export function PostAuthorProfile({ user, followed, onToggleFollow, followPendin
       <div className={styles.divider} />
       <div className={styles.links}>
         {links.github && (
-          <a href={`https://github.com/${socialId(links.github)}`} target="_blank" rel="noreferrer" aria-label="GitHub">
+          <a href={`https://github.com/${socialId(links.github)}`} target="_blank" rel={socialRel} aria-label="GitHub">
             <Github size={28} strokeWidth={1.75} />
           </a>
         )}
         {links.twitter && (
-          <a href={`https://twitter.com/${socialId(links.twitter)}`} target="_blank" rel="noreferrer" aria-label="Twitter">
+          <a href={`https://twitter.com/${socialId(links.twitter)}`} target="_blank" rel={socialRel} aria-label="Twitter">
             <Twitter size={28} strokeWidth={1.75} />
           </a>
         )}
@@ -82,14 +83,14 @@ export function PostAuthorProfile({ user, followed, onToggleFollow, followPendin
           <a
             href={`https://facebook.com/${socialId(links.facebook)}`}
             target="_blank"
-            rel="noreferrer"
+            rel={socialRel}
             aria-label="Facebook"
           >
             <Facebook size={28} strokeWidth={1.75} />
           </a>
         )}
         {links.url && (
-          <a href={withProtocol(links.url)} target="_blank" rel="noreferrer" aria-label="웹사이트">
+          <a href={withProtocol(links.url)} target="_blank" rel={socialRel} aria-label="웹사이트">
             <House size={28} strokeWidth={1.75} />
           </a>
         )}

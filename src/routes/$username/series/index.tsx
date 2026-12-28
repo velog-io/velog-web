@@ -40,7 +40,11 @@ function UserSeriesRoute() {
   const { username, userInfo, config, seriesPage } = Route.useLoaderData();
   return (
     <div>
-      <Header username={username} velogTitle={config?.title} />
+      <Header
+        username={username}
+        velogTitle={config?.title}
+        isTrustedWriter={userInfo.is_trusted_writer}
+      />
       <main className={styles.container}>
         <UserProfileHeader username={username} userInfo={userInfo} activeTab="series" />
         {!seriesPage ? (

@@ -1,6 +1,6 @@
 import { getPostBySlug } from '../lib/graphql/post';
 import type { Post } from '../lib/graphql/types';
-import { canonicalPath, deriveDescription } from '../lib/seo/geo';
+import { canonicalPath, deriveDescription, NO_INDEX } from '../lib/seo/geo';
 import { createSitemapList, sitemapCacheControl } from './sitemap';
 import { isPostDetailPath } from './turnstileGate';
 
@@ -141,7 +141,7 @@ export async function markdownResponse(
 
   const url = canonicalPath('@' + post.user.username, post.url_slug);
   headers.set('Content-Type', 'text/markdown; charset=utf-8');
-  headers.set('X-Robots-Tag', 'noindex');
+  headers.set('X-Robots-Tag', post.user.is_trusted_writer === false ? NO_INDEX.content : 'noindex');
   headers.set('Cache-Control', 'public, max-age=60, s-maxage=300');
   headers.set('Link', '<' + url + '>; rel="canonical"');
   return new Response(head ? null : formatMarkdown(post, url), { headers });

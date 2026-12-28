@@ -68,6 +68,7 @@ export const DEMO_POST: Post = {
   user: {
     id: 'user-velopert',
     username: 'velopert',
+    is_trusted_writer: false,
     is_followed: false,
     profile: {
       id: 'profile-velopert',

@@ -81,9 +81,11 @@ describe('graphql helpers', () => {
   });
 
   test('post detail keeps viewer state and sends SSR cookies separately from input', async () => {
-    const calls = mockGraphql({ post: { id: 'p1', liked: true } });
+    const calls = mockGraphql({ post: { id: 'p1', liked: true, user: { is_trusted_writer: false } } });
     const post = await getPostBySlug('velog', 'slug', 'a=1');
     expect(post?.liked).toBe(true);
+    expect(post?.user.is_trusted_writer).toBe(false);
+    expect(calls[0]?.body.query).toMatch(/\buser\s*\{[^{}]*\bis_trusted_writer\b/);
     expect(calls[0]?.cookie).toBe('a=1');
     expect(calls[0]?.body.query).toContain('liked: is_liked');
     expect(calls[0]?.body.variables).toEqual({ input: { username: 'velog', url_slug: 'slug' } });

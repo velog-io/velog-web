@@ -10,7 +10,7 @@ const post = {
   ...DEMO_POST, title: 'Title: "quoted" #tag\n---\nkey: value', body: '# Hello **world**\n\n---\n본문\n',
   url_slug: '한글/테스트 C#?%23', updated_at: '', short_description: '',
   tags: ['C#', 'a: b', 'true', 'line\nbreak'], series: { id: '1', name: 'A: "B"', url_slug: 'series' },
-  user: { ...DEMO_POST.user, profile: { ...DEMO_POST.user.profile, display_name: 'Author #1' } },
+  user: { ...DEMO_POST.user, is_trusted_writer: true, profile: { ...DEMO_POST.user.profile, display_name: 'Author #1' } },
 };
 
 test('discovery documents bypass enforced Turnstile and SSR for GET and HEAD', async () => {
@@ -158,6 +158,13 @@ test('alternate links and negotiated posts round-trip encoded slugs and YAML', a
       });
     }
   }
+});
+
+test('Markdown for untrusted writers also opts out of link following', async () => {
+  const fetchPost = async () => ({ ...post, user: { ...post.user, is_trusted_writer: false } });
+  const request = new Request('https://velog.io/@velopert/post.md');
+  const res = await handleRequest(request, false, ssr, { env: {}, geo: { fetchPost } });
+  expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
 });
 
 test('private, draft and missing posts never return content even for a signed-in reader', async () => {

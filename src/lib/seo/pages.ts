@@ -2,7 +2,7 @@ import { optimizeImage } from '@/lib/optimizeImage';
 import type { PartialPost, PostUser, SeriesDetail, Tag } from '@/lib/graphql/types';
 import { hasSeriesSlug, type SeriesPage } from '@/lib/api/series';
 import type { UserFollowInfo, VelogConfig } from '@/lib/graphql/v3';
-import { canonicalPath, deriveDescription, extractSameAs, pageHead, schema, SITE } from './geo';
+import { canonicalPath, deriveDescription, extractSameAs, NO_INDEX, pageHead, schema, SITE } from './geo';
 
 type Item = { name: string; url: string };
 
@@ -73,7 +73,7 @@ export function profileHead(tab: 'posts' | 'about' | 'series', data: ProfileData
   const items = data.seriesPage?.items.filter(hasSeriesSlug).map(series => ({
     name: series.name, url: canonicalPath(profile.name, 'series', series.url_slug),
   })) ?? postItems(data.posts ?? []);
-  return pageHead({ title, url, description, username, type: 'profile', image: author.image }, [
+  const head = pageHead({ title, url, description, username, type: 'profile', image: author.image }, [
     {
       '@context': schema, '@type': 'ProfilePage', '@id': url, url, name: title,
       description, mainEntity: author,
@@ -81,6 +81,8 @@ export function profileHead(tab: 'posts' | 'about' | 'series', data: ProfileData
     },
     breadcrumbs(profile, ...(tab === 'posts' ? [] : [{ name: label, url }])),
   ]);
+  if (userInfo?.is_trusted_writer === false) head.meta.push(NO_INDEX);
+  return head;
 }
 
 function collectionHead(page: Parameters<typeof pageHead>[0], items: Item[], ...trail: Item[]) {

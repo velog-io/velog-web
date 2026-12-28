@@ -53,6 +53,7 @@ export function buildPostHead(post: Post, _siteUrl?: string) {
   return {
     meta: [
       ...head.meta,
+      ...(user.is_trusted_writer === false ? [NO_INDEX] : []),
       { name: 'author', content: author.name },
       { property: 'article:published_time', content: post.released_at },
       { property: 'article:modified_time', content: modified },
