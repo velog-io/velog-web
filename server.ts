@@ -15,6 +15,7 @@ import {
 } from './src/server/localProxy';
 import { applyRateLimit, rateLimitIp, type RateLimitOptions } from './src/server/rateLimit';
 import type { EnvLike } from './src/server/redisClient';
+import { handleRequestAbort } from './src/server/requestAbort';
 import { proxySitemap } from './src/server/sitemap';
 import { applySsrCache, type SsrCacheOptions } from './src/server/ssrCache';
 import {
@@ -194,7 +195,8 @@ async function routeRequest(
     return proxySitemap(request, path, options.sitemap?.fetchImpl, options.sitemap?.now?.());
   }
   const response = await dispatch(request, proxyMode, ssrHandler, options, url, decodedPath);
-  return compressResponse(request, response);
+  // The client can disconnect while compression reads the SSR stream.
+  return compressResponse(request, response).catch(error => handleRequestAbort(request, error));
 }
 
 function isPageView(request: Request, pathname: string): boolean {
