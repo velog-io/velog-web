@@ -12,6 +12,7 @@ const post = {
 };
 const path = '/%40writer/' + encodeURIComponent(post.url_slug);
 const slack = 'Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)';
+const linkedin = 'LinkedInBot/1.0 (compatible; Mozilla/5.0; Apache-HttpClient +http://www.linkedin.com)';
 
 function fixture(result: unknown = post, max = 100) {
   const calls: RequestInit[] = [];
@@ -39,11 +40,13 @@ function fixture(result: unknown = post, max = 100) {
 
 test('link crawlers receive escaped card metadata without cookies, article HTML or a challenge', async () => {
   const { calls, run } = fixture();
-  for (const agent of [
+  const agents = [
     'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
     'FacebookExternalHit/1.1', 'Twitterbot/1.0', 'kakaotalk-scrap/1.0',
     'facebookexternalhit/1.1; kakaotalk-scrap/1.0; +https://devtalk.kakao.com/t/scrap/33984', slack,
-  ]) {
+    linkedin,
+  ];
+  for (const agent of agents) {
     const res = await run(agent, path + '?ref=share', 'GET', { range: 'bytes=0-524288' });
     expect(res.status).toBe(200);
     expect(res.headers.get('cache-control')).toBe('private, no-store');
@@ -58,7 +61,7 @@ test('link crawlers receive escaped card metadata without cookies, article HTML 
     expect(html).toContain('<body></body>');
     expect(html).not.toMatch(/never expose|<script|turnstile/i);
   }
-  expect(calls).toHaveLength(6);
+  expect(calls).toHaveLength(agents.length);
   for (const call of calls) {
     expect(new Headers(call.headers).has('cookie')).toBe(false);
     expect(new Headers(call.headers).has('authorization')).toBe(false);
@@ -70,9 +73,11 @@ test('link crawlers receive escaped card metadata without cookies, article HTML 
 
 test('missing, private, draft or incomplete visibility never produces a card', async () => {
   for (const result of [null, { ...post, is_private: true }, { ...post, is_temp: true }, { ...post, is_temp: null }]) {
-    const res = await fixture(result).run();
-    expect(res.status).toBe(404);
-    expect(await res.text()).toBe('');
+    for (const agent of [slack, linkedin]) {
+      const res = await fixture(result).run(agent);
+      expect(res.status).toBe(404);
+      expect(await res.text()).toBe('');
+    }
   }
   const { run } = fixture(new Response(null, { status: 503 }));
   expect((await run()).status).toBe(502);
@@ -80,11 +85,12 @@ test('missing, private, draft or incomplete visibility never produces a card', a
 
 test('preview user agents grant no general exemption', async () => {
   const { calls, run } = fixture();
-  for (const agent of ['Mozilla/5.0', 'FakeTwitterbot', 'Slackbot', 'Slackbot-LinkExpanding-extra', 'meta-externalagent/1.1']) {
+  for (const agent of ['Mozilla/5.0', 'FakeTwitterbot', 'Slackbot', 'Slackbot-LinkExpanding-extra', 'meta-externalagent/1.1',
+    'FakeLinkedInBot/1.0', 'LinkedInBot-extra/1.0']) {
     expect((await run(agent)).status).toBe(403);
   }
   for (const url of ['/@writer/posts', '/write', '/graphql', path + '.md', '/@writer/series/example']) {
-    expect((await run(slack, url)).status).toBe(403);
+    for (const agent of [slack, linkedin]) expect((await run(agent, url)).status).toBe(403);
   }
   expect((await run(slack, '/graphql', 'POST')).status).toBe(403);
   expect((await run(slack, path, 'GET', { accept: 'text/markdown' })).status).toBe(403);
@@ -211,6 +217,7 @@ test('only known categories on public feed routes qualify for preview responses'
   expect((await run('Mozilla/5.0', '/?category=retrospective')).status).toBe(403);
   expect((await run(slack, '/?category=ai', 'GET', { 'x-velog-pageview': '1' })).status).toBe(403);
   expect(await (await run('Twitterbot/1.0', '/?category=cs')).text()).toContain('/og/categories/computer-science.png');
+  expect(await (await run(linkedin, '/?category=ai')).text()).toContain('property="og:image" content="https://velog.io/og/categories/ai.png"');
 });
 
 test('category cards remain available and log excess requests', async () => {
