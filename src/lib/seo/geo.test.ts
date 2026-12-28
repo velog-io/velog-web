@@ -96,6 +96,18 @@ test('profiles include author identity, zero follower counts, RSS and public pos
   expect(items[0].url).toBe('https://velog.io/@velopert/series/intro');
 });
 
+test('profile tabs opt out of indexing only for an explicitly untrusted profile owner', () => {
+  const userInfo = { ...DEMO_POST.user, followers_count: 0, followings_count: 0, is_followed: false };
+  for (const tab of ['posts', 'about', 'series'] as const) {
+    const head = profileHead(tab, { username, userInfo: { ...userInfo, is_trusted_writer: false } });
+    expect(head.meta).toContainEqual({ name: 'robots', content: 'noindex, nofollow' });
+    for (const owner of [{ ...userInfo, is_trusted_writer: true }, undefined]) {
+      const trusted = profileHead(tab, { username, userInfo: owner });
+      expect(trusted.meta).not.toContainEqual(expect.objectContaining({ name: 'robots' }));
+    }
+  }
+});
+
 test('series with no public posts opt out of indexing', () => {
   const series = { id: '1', name: 'Intro', user: DEMO_POST.user };
   for (const series_posts of [

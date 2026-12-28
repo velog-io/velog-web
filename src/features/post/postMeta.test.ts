@@ -98,6 +98,16 @@ test('shared previews use the public canonical and escape spaces in legacy thumb
   expect(JSON.parse(head.scripts[0].children).image).toBe(image);
 });
 
+test('only an explicitly untrusted author opts a public article out of indexing', () => {
+  const headFor = (is_trusted_writer: boolean) =>
+    buildPostHead({ ...post, user: { ...post.user, is_trusted_writer } });
+  const trusted = headFor(true);
+  const untrusted = headFor(false);
+  expect(trusted.meta).not.toContainEqual(expect.objectContaining({ name: 'robots' }));
+  expect(untrusted.meta).toContainEqual({ name: 'robots', content: 'noindex, nofollow' });
+  expect(untrusted.meta).toContainEqual({ property: 'og:url', content: url });
+});
+
 test('private posts and drafts omit previews, discovery and structured data', () => {
   for (const flags of [{ is_private: true }, { is_temp: true }]) {
     const head = buildPostHead({

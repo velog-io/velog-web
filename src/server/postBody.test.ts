@@ -13,6 +13,28 @@ test('readers reuse public Markdown only while the exact source still matches', 
   expect((await page({ ...post, body: 'newest' }, post.user.id)).html).toBe('newest');
 });
 
+test('writer trust changes invalidate link attributes even when the post body is unchanged', async () => {
+  const page = createPostRenderer();
+  const body = [
+    '[external](https://example.org) [internal](/posts)',
+    '<a href="//example.org" rel="noopener noreferrer NOFOLLOW ugc">raw</a>',
+    '<a name="section"></a>',
+  ].join('\n\n');
+  const trusted = { ...post, body, user: { ...post.user, is_trusted_writer: true } };
+  const untrusted = { ...trusted, user: { ...trusted.user, is_trusted_writer: false } };
+  const first = await page(trusted, null);
+  expect(first.html).not.toContain('rel="ugc nofollow');
+  for (const viewer of [null, 'reader', post.user.id, undefined]) {
+    const { html } = await page(untrusted, viewer);
+    expect(html).toContain('href="https://example.org" rel="ugc nofollow"');
+    expect(html).toContain('href="/posts" rel="ugc nofollow"');
+    expect(html).toContain('rel="ugc nofollow noopener noreferrer"');
+    expect(html).toContain('<a name="section"></a>');
+  }
+  await page(untrusted, null);
+  expect((await page(trusted, null)).html).toBe(first.html);
+});
+
 test('authors, unknown sessions, drafts and private posts skip shared Markdown', async () => {
   const page = createPostRenderer(render);
   const first = await page(post, 'reader');

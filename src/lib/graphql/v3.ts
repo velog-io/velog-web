@@ -28,6 +28,7 @@ export type SearchPostsResult = {
 export type UserFollowInfo = {
   id: string;
   username: string;
+  is_trusted_writer: boolean;
   profile: {
     id: string;
     display_name: string;
@@ -196,6 +197,7 @@ export const GET_USER_FOLLOW_INFO = `
     user(input: $input) {
       id
       username
+      is_trusted_writer
       profile {
         id
         display_name

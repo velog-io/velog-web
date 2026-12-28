@@ -34,6 +34,7 @@ export function UserProfileHeader({
   const followersCount = Math.max(0, (userInfo?.followers_count ?? 0) + Number(followed) - Number(initialFollowed));
   const emailTooltipId = useId();
   const socialLinks = buildSocialLinks(userInfo?.profile.profile_links);
+  const socialRel = userInfo?.is_trusted_writer === false ? 'ugc nofollow noopener noreferrer' : 'noopener noreferrer';
   const atUsername = '@' + username;
 
   return (
@@ -71,7 +72,7 @@ export function UserProfileHeader({
                 className={styles.socialLink}
                 aria-label={item.label}
                 title={item.title}
-                {...(item.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                {...(item.external ? { target: '_blank', rel: socialRel } : {})}
                 {...(item.tooltip ? { 'aria-describedby': emailTooltipId } : {})}
               >
                 <Icon />

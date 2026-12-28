@@ -22,6 +22,7 @@ test('an existing user can have an empty profile', async () => {
   const user = {
     id: '1',
     username: 'empty',
+    is_trusted_writer: false,
     profile: { id: '2', display_name: 'Empty', short_bio: '', thumbnail: null, profile_links: null },
     followers_count: 0,
     followings_count: 0,
