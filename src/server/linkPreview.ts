@@ -7,7 +7,7 @@ import { isPostDetailPath } from './turnstileGate';
 
 // This selects a public representation only. A User-Agent is never proof of identity.
 // KakaoTalk can send both facebookexternalhit and kakaotalk-scrap in one request.
-const PREVIEW_AGENTS = ['kakaotalk-scrap', 'facebookexternalhit', 'twitterbot', 'slackbot-linkexpanding'];
+const PREVIEW_AGENTS = ['kakaotalk-scrap', 'facebookexternalhit', 'twitterbot', 'slackbot-linkexpanding', 'linkedinbot'];
 
 function categoryPreview({ pathname, searchParams }: URL) {
   const categories = searchParams.getAll('category');
