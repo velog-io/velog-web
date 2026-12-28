@@ -20,6 +20,27 @@ run "local_first_deploy" {
   }
 }
 
+run "sitemaps_use_web_with_existing_moderator" {
+  command = plan
+  variables {
+    moderator_instance_id = "i-00000000000000001"
+  }
+  override_resource {
+    target          = aws_lb_target_group.app
+    override_during = plan
+    values          = { arn = "arn:aws:elasticloadbalancing:ap-northeast-2:111122223333:targetgroup/web/0000000000000001" }
+  }
+  assert {
+    condition = (
+      aws_lb_listener_rule.sitemap[0].priority == 100 &&
+      one(one(aws_lb_listener_rule.sitemap[0].condition).path_pattern).values == toset(["/sitemap/*"]) &&
+      aws_lb_listener_rule.sitemap[0].action[0].target_group_arn == aws_lb_target_group.app.arn &&
+      aws_lb_target_group_attachment.moderator[0].target_id == var.moderator_instance_id
+    )
+    error_message = "Route only /sitemap/* to the web service and retain the moderator registration."
+  }
+}
+
 run "cpu_only_defaults" {
   command = plan
   assert {
