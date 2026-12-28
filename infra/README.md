@@ -19,6 +19,31 @@ cp -n terraform.tfvars.example terraform.tfvars
 - `public_subnet_ids`에는 ALB용 서브넷 ID를, `private_subnet_ids`에는 태스크용 서브넷 ID를 입력한다. `assign_public_ip`의 기본값은 `false`다. NAT 없이 기존 퍼블릭 서브넷에서 태스크를 실행할 때만 `private_subnet_ids`에 해당 퍼블릭 서브넷 ID를 넣고 `assign_public_ip = true`로 설정한다.
 - `environment`에는 공개 설정만, `secrets`에는 환경 변수 이름과 SSM 또는 Secrets Manager 전체 ARN만 넣는다. 고객 관리형 KMS 키는 별도 복호화 권한이 필요하다. 로컬 설정과 계획 파일은 커밋하지 않는다.
 
+## 사이트맵
+
+서울 운영 환경의 HTTPS 리스너에서 우선순위 100인 `aws_lb_listener_rule.sitemap[0]`은 모든 호스트의 `/sitemap/*` 요청을 처리한다. [sitemap.tf](terraform/sitemap.tf)는 이 규칙의 전달 대상을 `aws_lb_target_group.moderator[0]`에서 `aws_lb_target_group.app`으로 변경한다. 경로 조건과 우선순위, 기본 동작, 다른 API 경로는 유지한다. **운영의 `moderator_instance_id` 값을 그대로 둔다.** 이 값을 제거하면 롤백에 필요한 대상 그룹, EC2 등록, 보안 그룹 연결까지 제거된다. 이 변수가 없는 신규 환경에서는 기본 HTTPS 동작이 웹으로 전달한다.
+
+### 배포 및 전환 순서
+
+1. 웹 태스크에서 `cache.velcdn.com`과 `ops-storage.velcdn.com`에 HTTPS로 접근할 수 있는지 확인한다. R2 키는 필요 없다. 기존 ALB 규칙을 유지한 채 velog-web을 먼저 배포하고 모든 ECS 태스크가 새 버전으로 교체되어 정상 상태인지 확인한다.
+2. ALB 전환 전에는 태스크의 3000번 포트에 직접 요청해 `/robots.txt`, `/sitemap/general.xml`, `/sitemap/posts-7days.xml`, 분기 및 일별 XML의 GET과 HEAD를 확인한다. 이 기간에 공개 robots.txt가 새 분기 URL을 먼저 안내할 수 있으므로 전환 간격을 짧게 둔다. 공개 `/sitemap/*`는 아직 moderator로 전달된다.
+3. 웹 배포 후 운영 상태를 사용하는 `infra/terraform`에서 새로 `terraform plan -out=sitemap-web.tfplan`을 생성한다. 기존 규칙의 전달 대상만 제자리에서 변경되는지 검토한다. 규칙 생성·교체, 리소스 삭제 또는 다른 변경이 있다면 적용을 보류하고 상태와 변수를 확인한다. **별도 승인 후에만** 검토한 계획을 `terraform apply sitemap-web.tfplan`으로 적용한다.
+4. 전환 후 `https://velog.io`에서 같은 경로를 재검증한다. 리다이렉트 없이 XML이 반환되고 HEAD에 본문이 없으며 아래 캐시 정책이 적용되는지 확인한다. 기존 `/sitemap/sitemap.xml`과 잘못된 날짜의 404, ALB 및 웹 태스크의 5xx도 확인한다.
+5. 롤백 시 우선순위 100 규칙의 `target_group_arn`만 `aws_lb_target_group.moderator[0].arn`으로 되돌려 새 계획을 검토하고 승인 후 적용한다. 등록된 moderator의 TCP 3000과 `/sitemap/sitemap.xml` 헬스 체크를 확인한 뒤 필요하면 웹을 롤백한다.
+
+### 원본과 캐시
+
+웹 프로세스마다 `https://cache.velcdn.com/api/sitemaps`의 유효한 목록을 5분간 보관한다. 장애 시 마지막 정상 목록을 쓰고, 초기 조회부터 실패하면 `https://velog.io/sitemap/sitemap.xml`을 쓴다. robots.txt의 HTTP 캐시도 5분이다.
+
+| `/sitemap/` 아래 파일 | 원본 | HTTP 캐시 |
+| --- | --- | --- |
+| `posts-YYYY-NQ.xml` | R2 | 5분 |
+| KST 과거 날짜의 `posts-YYYY-MM-DD.xml` | R2 | 24시간 |
+| KST 오늘 날짜의 XML, `posts-7days.xml` | moderator | 5분 |
+| `sitemap.xml`, `general.xml`, `posts-recent.xml`, `posts-past.xml`, `posts/숫자.xml` | moderator | 1시간 |
+
+KST 00:00 이상 00:15 미만에 어제 파일이 R2에서 404일 때만 moderator를 조회한다. 임시 응답과 오류는 저장하지 않는다. 스팸 필터로 제외한 과거 날짜는 404를 유지한다.
+
 ## GA4 통계
 
 ECS 태스크를 시작하기 전에 `/<name_prefix>/` 아래에 숫자형 `GA_PROPERTY_ID`, 해당 속성을 읽을 수 있는 서비스 계정의 `GA_CLIENT_EMAIL`과 `GA_PRIVATE_KEY`를 SSM SecureString으로 등록한다. 아래 GeoIP·Turnstile 설정까지 총 9개가 필요하다. 이 중 GeoIP 2개는 예약 작업 전용이다. 나머지 7개의 ARN만 ECS 태스크에 전달한다. 로컬 전용 `VELOG_STATS_ENV_FILE`과 공개 측정 ID는 이 용도로 사용할 수 없다.
