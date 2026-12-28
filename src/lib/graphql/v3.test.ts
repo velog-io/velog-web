@@ -4,7 +4,6 @@ import {
   unfollowUser,
   getTrendingPosts,
   getUserFollowInfo,
-  searchPosts,
 } from './v3';
 
 const originalFetch = globalThis.fetch;
@@ -14,7 +13,7 @@ afterEach(() => {
 });
 
 describe('v3 graphql helpers', () => {
-  test('routes trendingPosts and searchPosts to the v3 GraphQL endpoint', async () => {
+  test('routes trendingPosts to the v3 GraphQL endpoint', async () => {
     const calls: Array<{ url: string; body: { query: string; variables?: Record<string, unknown> } }> = [];
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       calls.push({
@@ -25,7 +24,6 @@ describe('v3 graphql helpers', () => {
         JSON.stringify({
           data: {
             trendingPosts: [],
-            searchPosts: { count: 2, posts: [] },
           },
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } },
@@ -33,14 +31,9 @@ describe('v3 graphql helpers', () => {
     }) as typeof fetch;
 
     await getTrendingPosts({ timeframe: 'month', limit: 12, offset: 24 });
-    const search = await searchPosts({ keyword: 'tanstack', username: 'velopert' });
 
     expect(calls[0]?.url).toContain('v3.velog.io/graphql');
     expect(calls[0]?.body.variables).toEqual({ input: { timeframe: 'month', limit: 12, offset: 24 } });
-    expect(calls[1]?.body.variables).toEqual({
-      input: { keyword: 'tanstack', username: 'velopert', offset: 0, limit: 20 },
-    });
-    expect(search.count).toBe(2);
   });
 
   test('passes input objects for user and follow queries', async () => {

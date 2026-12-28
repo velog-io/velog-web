@@ -140,6 +140,7 @@ const apiRoutes: Array<[RegExp, string[]]> = [
   [/^\/api\/series\/v3$/, ['GET', 'POST']],
   [/^\/api\/(comments|series)\/v3\/[^/]+$/, ['PATCH', 'DELETE']],
   [/^\/api\/comments\/v3\/[^/]+\/replies$/, ['GET']],
+  [/^\/api\/posts\/v3\/search$/, ['GET']],
   [/^\/api\/posts\/v3\/[^/]+$/, ['DELETE']],
   [/^\/api\/posts\/v3\/[^/]+\/history$/, ['POST']],
   [/^\/api\/posts\/v3\/[^/]+\/history\/latest$/, ['GET']],

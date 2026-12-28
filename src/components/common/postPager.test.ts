@@ -27,7 +27,7 @@ test('failed pages keep their cursor for retry and stop on a repeated cursor', a
   expect(pager.getSnapshot()).toMatchObject({ status: 'idle', next: null, posts: posts.slice(0, 2) });
 });
 
-test('search respects updated totals and stops on empty pages', () => {
+test('offset pagination respects updated totals and stops on empty pages', () => {
   expect(offsetPage(posts, 0, 20, 21).next).toBe(20);
   expect(offsetPage([posts[0]], 20, 1, 21).next).toBeNull();
   expect(offsetPage([], 20, 0, 100).next).toBeNull();
@@ -52,4 +52,27 @@ test('an empty response ends loading even if the server sends another cursor', a
   expect(pager.getSnapshot()).toMatchObject({ posts, status: 'idle', next: null });
   await pager.load(async () => { throw new Error('should never fetch again'); });
   expect(states).toEqual(['loading', 'idle']);
+});
+
+test('search follows advancing cursors across empty and duplicate pages until null', async () => {
+  const pager = createPostPager<string>({ posts: [posts[0]], next: 'a', total: 162575 });
+  const cursors: string[] = [];
+  const load = () => pager.load(async cursor => {
+    cursors.push(cursor);
+    const options = { continueOnEmpty: true, total: 162576 };
+    if (cursor === 'a') return { ...options, posts: [], next: 'b' };
+    if (cursor === 'b') return { ...options, posts: [posts[0]], next: 'c' };
+    return { ...options, posts: [posts[1]], next: null };
+  });
+  for (let i = 0; i < 4; i++) await load();
+  expect(cursors).toEqual(['a', 'b', 'c']);
+  expect(pager.getSnapshot()).toMatchObject({ posts: posts.slice(0, 2), total: 162576, next: null });
+});
+
+test('a late page only updates its originating pager after a sort change', async () => {
+  const previous = createPostPager({ posts: [posts[0]], next: 'a' });
+  const request = previous.load(async () => ({ posts: [posts[1]], next: null }));
+  const current = createPostPager({ posts: [posts[2]], next: 'b' });
+  await request;
+  expect(current.getSnapshot()).toMatchObject({ posts: [posts[2]], next: 'b' });
 });
