@@ -1,5 +1,5 @@
 import { optimizeImage } from '@/lib/optimizeImage';
-import { useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentPropsWithoutRef } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Minus, Plus } from 'lucide-react';
 import { ApiError } from '@/lib/api/rest';
@@ -14,6 +14,7 @@ type PostCommentsProps = {
   viewerId?: string;
   authorId: string;
   comments: Comment[];
+  commentHtml?: string[];
   count: number;
   renderedAt: string;
 };
@@ -141,10 +142,32 @@ function Avatar({ src, name }: { src: string | null | undefined; name: string })
 }
 
 type Thread = Pick<PostCommentsProps, 'postId' | 'viewerId' | 'authorId' | 'renderedAt'> & {
+  initialHtml: Map<string, string>;
   onReply: (parentId: string, text: string, parentLevel: number) => Promise<void>;
   onLoadReplies: (parentId: string) => void;
   onChange: (id: string, text: string | null) => void;
 };
+
+// The server renders the initial list. Load the parser only for replies, edits
+// and new comments, and show escaped text if the chunk cannot be loaded.
+function CommentMarkdown({ text, initialHtml }: { text: string; initialHtml?: string }) {
+  const [html, setHtml] = useState(initialHtml);
+  useEffect(() => {
+    if (initialHtml !== undefined) return;
+    let active = true;
+    void import('@/lib/markdown/renderCommentMarkdown')
+      .then(({ renderCommentMarkdown }) => {
+        if (active) setHtml(renderCommentMarkdown(text));
+      })
+      .catch(() => {
+        // Leave the original text visible if the dynamic import fails.
+      });
+    return () => { active = false; };
+  }, [initialHtml, text]);
+
+  if (html === undefined) return <p className={styles.plain}>{text}</p>;
+  return <div className={`${styles.text} velog-typography atom-one`} dangerouslySetInnerHTML={{ __html: html }} />;
+}
 
 function CommentBody({ comment, thread }: { comment: Comment; thread: Thread }) {
   const { postId, renderedAt, onReply, onLoadReplies, onChange } = thread;
@@ -252,10 +275,14 @@ function CommentBody({ comment, thread }: { comment: Comment; thread: Thread }) 
             </button>
           </div>
         </div>
+      ) : comment.deleted ? (
+        <p className={styles.deleted}>삭제된 댓글입니다.</p>
       ) : (
-        <p className={comment.deleted ? styles.deleted : styles.text}>
-          {comment.deleted ? '삭제된 댓글입니다.' : comment.text}
-        </p>
+        <CommentMarkdown
+          key={comment.text}
+          text={comment.text ?? ''}
+          initialHtml={thread.initialHtml.get(comment.text ?? '')}
+        />
       )}
       {error && <p role="alert" className={styles.error}>{error}</p>}
       {confirming && (
@@ -300,7 +327,16 @@ function CommentBody({ comment, thread }: { comment: Comment; thread: Thread }) 
   );
 }
 
-export function PostComments({ postId, viewerId, authorId, comments, count, renderedAt }: PostCommentsProps) {
+export function PostComments({ postId, viewerId, authorId, comments, commentHtml, count, renderedAt }: PostCommentsProps) {
+  // Key by source so edited comments never reuse the old rendering.
+  const [initialHtml] = useState(() => {
+    const entries = new Map<string, string>();
+    comments.forEach(({ text, deleted }, index) => {
+      const html = commentHtml?.[index];
+      if (text && !deleted && html !== undefined) entries.set(text, html);
+    });
+    return entries;
+  });
   const [items, setItems] = useState<Comment[]>(() =>
     comments.map((comment) => ({
       ...comment,
@@ -344,7 +380,7 @@ export function PostComments({ postId, viewerId, authorId, comments, count, rend
   };
 
   const thread: Thread = {
-    postId, viewerId, authorId, renderedAt, onReply: publish, onLoadReplies,
+    postId, viewerId, authorId, renderedAt, initialHtml, onReply: publish, onLoadReplies,
     onChange(id, text) {
       setItems(current => updateComment(current, id, text));
       if (text === null) setTotal(current => Math.max(0, current - 1));

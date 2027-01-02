@@ -18,12 +18,13 @@ import styles from './PostViewer.module.css';
 export type PostViewerProps = {
   enableAds?: boolean;
   post: Post;
+  commentHtml?: string[];
   html: string;
   headings: TocHeading[];
   renderedAt: string;
 };
 
-export function PostViewer({ enableAds = false, post, html, headings, renderedAt }: PostViewerProps) {
+export function PostViewer({ enableAds = false, post, html, headings, renderedAt, commentHtml }: PostViewerProps) {
   const viewer = useViewer();
   const demo = post.id.startsWith('demo-');
   const isAuthor = Boolean(viewer && viewer.id === post.user.id);
@@ -71,6 +72,7 @@ export function PostViewer({ enableAds = false, post, html, headings, renderedAt
           viewerId={demo ? 'local-user' : viewer?.id}
           authorId={post.user.id}
           comments={post.comments}
+          commentHtml={commentHtml}
           count={post.comments_count}
           renderedAt={renderedAt}
         />

@@ -5,6 +5,7 @@ import { Header } from '@/components/common/Header';
 import { PostViewer } from '@/features/post/PostViewer';
 import { buildPostHead } from '@/features/post/postMeta';
 import { getPostBySlug } from '@/lib/graphql/post';
+import { renderInitialComments } from '@/lib/markdown/renderCommentMarkdown';
 import { renderPostBody } from '@/server/postBody';
 import { viewerForPublicCache } from '@/server/requestViewer';
 
@@ -33,6 +34,7 @@ const fetchPostSSR = createServerFn({ method: 'GET' })
 
     return {
       post,
+      commentHtml: renderInitialComments(post.comments),
       html,
       headings,
       renderedAt: new Date().toISOString(),
@@ -60,7 +62,7 @@ export const Route = createFileRoute('/$username/$urlSlug')({
 });
 
 function PostRoute() {
-  const { post, html, headings, renderedAt } = Route.useLoaderData();
+  const { post, html, headings, renderedAt, commentHtml } = Route.useLoaderData();
 
   return (
     <div>
@@ -69,7 +71,7 @@ function PostRoute() {
         velogTitle={post.user.velog_config?.title}
         isTrustedWriter={post.user.is_trusted_writer}
       />
-      <PostViewer enableAds post={post} html={html} headings={headings} renderedAt={renderedAt} />
+      <PostViewer enableAds post={post} html={html} headings={headings} renderedAt={renderedAt} commentHtml={commentHtml} />
     </div>
   );
 }
