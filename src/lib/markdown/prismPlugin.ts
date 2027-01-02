@@ -24,6 +24,9 @@ import 'prismjs/components/prism-cpp';
 import 'prismjs/components/prism-diff';
 import 'prismjs/components/prism-markdown';
 
+// Loading the comment renderer must not re-highlight the entire article.
+Prism.manual = true;
+
 const LANGUAGE_ALIASES: Record<string, string> = {
   js: 'javascript',
   ts: 'typescript',
@@ -50,30 +53,32 @@ function escapeHtml(value: string): string {
 function resolveLanguage(lang?: string | null): string | null {
   if (!lang) return null;
   const normalized = lang.trim().toLowerCase();
-  return LANGUAGE_ALIASES[normalized] ?? normalized;
+  if (!/^[a-z0-9_+.-]+$/.test(normalized)) return null;
+  return Object.hasOwn(LANGUAGE_ALIASES, normalized) ? LANGUAGE_ALIASES[normalized] : normalized;
+}
+
+export function highlightCode(node: Code) {
+  const lang = resolveLanguage(node.lang);
+  const grammar = lang && Object.hasOwn(Prism.languages, lang) ? Prism.languages[lang] : undefined;
+  let highlighted: string;
+  if (lang && grammar && typeof grammar === 'object') {
+    try {
+      highlighted = Prism.highlight(node.value, grammar, lang);
+    } catch {
+      highlighted = escapeHtml(node.value);
+    }
+  } else {
+    highlighted = escapeHtml(node.value);
+  }
+  return `<pre><code class="language-${lang ?? 'text'}">${highlighted}</code></pre>`;
 }
 
 const prismPlugin: Plugin<[], Root> = () => {
   return (tree) => {
     visit(tree, 'code', (node: Code) => {
-      const lang = resolveLanguage(node.lang);
-      const grammar = lang ? Prism.languages[lang] : undefined;
-      let highlighted: string;
-
-      if (grammar && lang) {
-        try {
-          highlighted = Prism.highlight(node.value, grammar, lang);
-        } catch {
-          highlighted = escapeHtml(node.value);
-        }
-      } else {
-        highlighted = escapeHtml(node.value);
-      }
-
-      const className = lang ? `language-${lang}` : 'language-text';
       const htmlNode = node as unknown as { type: string; value: string };
+      htmlNode.value = highlightCode(node);
       htmlNode.type = 'html';
-      htmlNode.value = `<pre><code class="${className}">${highlighted}</code></pre>`;
     });
   };
 };

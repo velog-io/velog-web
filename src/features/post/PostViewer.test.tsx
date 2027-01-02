@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { AppProviders } from '@/providers/AppProviders';
 import { DEMO_POST } from '@/lib/graphql/demoPost';
+import { renderInitialComments } from '@/lib/markdown/renderCommentMarkdown';
 import { PostHead } from './PostHead';
 import { PostViewer } from './PostViewer';
 
@@ -23,6 +24,28 @@ const headProps = {
 };
 
 const olderPostRender = '2026-01-01T00:00:00Z';
+
+test('SSR renders comment Markdown while keeping deleted text and raw HTML out of the page', async () => {
+  const comments = [
+    { ...DEMO_POST.comments[0], text: 'hidden comment', deleted: true },
+    { ...DEMO_POST.comments[1], text: '# 요약\n\n![그림](/diagram.png) <b>예시</b>' },
+  ];
+  const html = await markup(
+    <PostViewer
+      post={{ ...DEMO_POST, comments }}
+      commentHtml={renderInitialComments(comments)}
+      html=""
+      headings={[]}
+      renderedAt={olderPostRender}
+    />,
+  );
+  expect(html).toContain('삭제된 댓글입니다.');
+  expect(html).not.toContain('hidden comment');
+  expect(html).toContain('<p><strong>요약</strong></p>');
+  expect(html).toContain('<a href="/diagram.png" rel="ugc nofollow">그림</a>');
+  expect(html).toContain('&lt;b&gt;예시&lt;/b&gt;');
+  expect(html).not.toContain('src="/diagram.png"');
+});
 
 test('SSR keeps the buttons on recent posts and when ads are disabled', async () => {
   const recent = await markup(
